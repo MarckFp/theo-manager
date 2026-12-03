@@ -6,11 +6,20 @@ use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 use theo_i18n::tr;
 
 /// The number of steps of the wizard (see [`steps`]).
-const STEPS: usize = 5;
+const STEPS: usize = 6;
+/// The steps a congregation from an export file skips (its details and meetings come from it).
+const STORAGE_STEP: usize = 3;
 
 /// The names of the steps, in the language in use.
 fn steps() -> Vec<String> {
-    vec![tr("common-congregation"), tr("common-meetings"), tr("account-step-storage"), tr("account-step-security"), tr("account-step-review")]
+    vec![
+        tr("account-step-start"),
+        tr("common-congregation"),
+        tr("common-meetings"),
+        tr("account-step-storage"),
+        tr("account-step-security"),
+        tr("account-step-review"),
+    ]
 }
 
 fn options(list: &[(&str, &str)]) -> Vec<SelectOption> {
@@ -61,7 +70,8 @@ pub(super) fn weekend_days() -> Vec<SelectOption> {
     days(&["Saturday", "Sunday"])
 }
 
-/// Create a congregation: the minimum data, then Local or Cloud, then the congregation password.
+/// Create a congregation: from zero (the minimum data) or from an export file (its data), then
+/// Local or Cloud, then the congregation password.
 #[component]
 pub fn NewCongregation() -> Element {
     let mut state = use_app_state();
@@ -70,6 +80,13 @@ pub fn NewCongregation() -> Element {
 
     let mut step = use_signal(|| 0usize);
     let mut tried = use_signal(|| false);
+    // Step 0: from zero, or from an export file (opened with its password on "Next").
+    let mut start = use_signal(|| "new".to_string());
+    let mut file = use_signal(|| None::<(String, Vec<u8>)>);
+    let mut file_password = use_signal(String::new);
+    let mut file_error = use_signal(|| None::<String>);
+    let mut opening = use_signal(|| false);
+    let mut imported = use_signal(|| None::<crate::backup::Backup>);
     // Step 1
     let mut name = use_signal(String::new);
     let mut number = use_signal(String::new);
@@ -105,19 +122,20 @@ pub fn NewCongregation() -> Element {
     let has_any = !state.my_congregations().is_empty();
     let score = crate::password::strength(&custom(), &[name().trim()]);
     let t = tried();
-    let name_err = (t && step() == 0 && name().trim().is_empty()).then(|| tr("account-enter-congregation-name"));
-    let first_err = (t && step() == 0 && my_first().trim().is_empty()).then(|| tr("account-enter-first-name"));
-    let last_err = (t && step() == 0 && my_last().trim().is_empty()).then(|| tr("account-enter-last-name"));
-    let gender_err = (t && step() == 0 && my_gender().is_empty()).then(|| tr("account-choose-one"));
-    let custom_err = (t && step() == 3 && own() && !crate::password::meets_rules(&custom())).then(|| tr("account-password-rules-unmet"));
-    let custom2_err = (t && step() == 3 && own() && custom2() != custom()).then(|| tr("account-passwords-differ"));
-    let saved_err = (t && step() == 3 && !saved()).then(|| tr("account-confirm-saved"));
+    let name_err = (t && step() == 1 && name().trim().is_empty()).then(|| tr("account-enter-congregation-name"));
+    let first_err = (t && step() == 1 && my_first().trim().is_empty()).then(|| tr("account-enter-first-name"));
+    let last_err = (t && step() == 1 && my_last().trim().is_empty()).then(|| tr("account-enter-last-name"));
+    let gender_err = (t && step() == 1 && my_gender().is_empty()).then(|| tr("account-choose-one"));
+    let custom_err = (t && step() == 4 && own() && !crate::password::meets_rules(&custom())).then(|| tr("account-password-rules-unmet"));
+    let custom2_err = (t && step() == 4 && own() && custom2() != custom()).then(|| tr("account-passwords-differ"));
+    let saved_err = (t && step() == 4 && !saved()).then(|| tr("account-confirm-saved"));
 
     let step_valid = move |s: usize| -> bool {
         match s {
-            0 => !name().trim().is_empty() && !my_first().trim().is_empty() && !my_last().trim().is_empty() && !my_gender().is_empty(),
-            2 => mode() == "local" || has_cloud,
-            3 => saved() && if own() { crate::password::meets_rules(&custom()) && custom2() == custom() } else { !generated().is_empty() },
+            0 => start() == "new" || (file().is_some() && !file_password().is_empty()),
+            1 => !name().trim().is_empty() && !my_first().trim().is_empty() && !my_last().trim().is_empty() && !my_gender().is_empty(),
+            3 => mode() == "local" || has_cloud,
+            4 => saved() && if own() { crate::password::meets_rules(&custom()) && custom2() == custom() } else { !generated().is_empty() },
             _ => true,
         }
     };
@@ -126,6 +144,9 @@ pub fn NewCongregation() -> Element {
     let create_server = cloud_server.clone().unwrap_or_default();
     let final_password = if own() { custom() } else { generated() };
     let is_last = step() + 1 == STEPS;
+    let from_file = start() == "import";
+    let file_missing = (t && step() == 0 && from_file && file().is_none()).then(|| tr("settings-choose-backup"));
+    let chosen = file().map(|(n, b)| tr!("settings-file-size", name = n, size = b.len().div_ceil(1024))).unwrap_or_else(|| tr("settings-no-file"));
 
     rsx! {
         WizardLayout {
@@ -147,6 +168,40 @@ pub fn NewCongregation() -> Element {
                         return;
                     }
                     tried.set(false);
+                    // From an export file: open it (its password is checked here), take its
+                    // details and meetings, and go on with storage.
+                    if step() == 0 && start() == "import" {
+                        if imported().is_some() {
+                            step.set(STORAGE_STEP);
+                            return;
+                        }
+                        let Some((_, bytes)) = file() else { return };
+                        opening.set(true);
+                        spawn(async move {
+                            // Let the spinner appear before the (deliberately slow) key derivation.
+                            theo_ui::sleep(std::time::Duration::from_millis(60)).await;
+                            match crate::backup::open(&bytes, &file_password()) {
+                                Ok(b) => {
+                                    name.set(b.details.name.clone());
+                                    number.set(b.details.number.clone());
+                                    language.set(b.details.language.clone());
+                                    tz.set(b.details.time_zone.clone());
+                                    mid_day.set(b.details.midweek.day.clone());
+                                    mid_time.set(b.details.midweek.time.clone());
+                                    wk_day.set(b.details.weekend.day.clone());
+                                    wk_time.set(b.details.weekend.time.clone());
+                                    imported.set(Some(b));
+                                    step.set(STORAGE_STEP);
+                                }
+                                Err(e) => file_error.set(Some(e)),
+                            }
+                            opening.set(false);
+                        });
+                        return;
+                    }
+                    if step() == 0 {
+                        imported.set(None);
+                    }
                     if step() + 1 < STEPS {
                         step.set(step() + 1);
                         return;
@@ -164,8 +219,10 @@ pub fn NewCongregation() -> Element {
                         password,
                         my_first_name: my_first(),
                         my_last_name: my_last(),
-                        my_gender: my_gender(),
+                        // From a file the people come from it (you are linked to its owner).
+                        my_gender: if imported().is_some() && my_gender().is_empty() { "male".into() } else { my_gender() },
                     };
+                    let from = imported();
                     creating.set(true);
                     spawn(async move {
                         // Let the spinner appear before the (deliberately slow) key derivation.
@@ -174,7 +231,14 @@ pub fn NewCongregation() -> Element {
                         creating.set(false);
                         match result {
                             Ok(_) => {
-                                toaster.success(tr!("account-congregation-ready", name = name().trim()));
+                                match from {
+                                    Some(b) => {
+                                        let people = b.directory.people.len();
+                                        state.restore(b);
+                                        toaster.success(tr!("account-congregation-ready-imported", name = name().trim(), count = people));
+                                    }
+                                    None => toaster.success(tr!("account-congregation-ready", name = name().trim())),
+                                }
                                 nav.replace(Route::Dashboard {});
                             }
                             Err(e) => toaster.error(tr!("account-congregation-not-created", error = e)),
@@ -183,12 +247,53 @@ pub fn NewCongregation() -> Element {
                 },
                 actions: rsx! {
                     if step() > 0 {
-                        ActionButton { action: Action::Back, onclick: move |_| { tried.set(false); step.set(step() - 1); } }
+                        ActionButton {
+                            action: Action::Back,
+                            onclick: move |_| {
+                                tried.set(false);
+                                // From a file, storage comes right after the start.
+                                step.set(if imported().is_some() && step() == STORAGE_STEP { 0 } else { step() - 1 });
+                            },
+                        }
                     }
-                    ActionButton { action: if is_last { Action::Finish } else { Action::Next }, kind: ButtonKind::Submit, loading: creating() }
+                    ActionButton { action: if is_last { Action::Finish } else { Action::Next }, kind: ButtonKind::Submit, loading: creating() || opening() }
                 },
                 match step() {
                     0 => rsx! {
+                        Heading { level: HeadingLevel::H3, {tr("account-start-title")} }
+                        ChoiceCards {
+                            value: start(),
+                            onchange: move |v| start.set(v),
+                            choices: vec![
+                                Choice { value: "new".into(), title: tr("account-start-new"), icon: Icon::Sparkles,
+                                    description: tr("account-start-new-help") },
+                                Choice { value: "import".into(), title: tr("account-start-import"), icon: Icon::Upload,
+                                    description: tr("account-start-import-help") },
+                            ],
+                        }
+                        if from_file {
+                            Field { label: tr("settings-export-file"), required: true, error: file_missing.clone(),
+                                Cluster { gap: Gap::Sm,
+                                    FileButton {
+                                        label: tr("settings-choose-file"),
+                                        icon: Icon::Upload,
+                                        accept: ".{crate::backup::EXTENSION}",
+                                        on_file: move |f| { file.set(Some(f)); imported.set(None); file_error.set(None); },
+                                    }
+                                    Text { tone: TextTone::Small, "{chosen}" }
+                                }
+                            }
+                            Field { label: tr("settings-file-password"), required: true, error: file_error(),
+                                PasswordInput {
+                                    value: file_password(),
+                                    autocomplete: "current-password",
+                                    invalid: file_error().is_some(),
+                                    oninput: move |v| { file_password.set(v); imported.set(None); file_error.set(None); },
+                                }
+                            }
+                        }
+                    },
+                    1 => rsx! {
                         Heading { level: HeadingLevel::H3, {tr("account-about-congregation")} }
                         Field { label: tr("account-congregation-name"), required: true, error: name_err.clone(),
                             TextInput { value: name(), oninput: move |v| name.set(v), placeholder: tr("account-congregation-name-example"), invalid: name_err.is_some(), autofocus: true }
@@ -223,7 +328,7 @@ pub fn NewCongregation() -> Element {
                             }
                         }
                     },
-                    1 => rsx! {
+                    2 => rsx! {
                         Heading { level: HeadingLevel::H3, {tr("account-meeting-times")} }
                         Text { tone: TextTone::Muted, {tr("account-meeting-times-help")} }
                         Grid { cols: 2,
@@ -241,7 +346,7 @@ pub fn NewCongregation() -> Element {
                             }
                         }
                     },
-                    2 => rsx! {
+                    3 => rsx! {
                         Heading { level: HeadingLevel::H3, {tr("account-where-data")} }
                         ChoiceCards {
                             value: mode(),
@@ -265,7 +370,7 @@ pub fn NewCongregation() -> Element {
                             }
                         }
                     },
-                    3 => rsx! {
+                    4 => rsx! {
                         Heading { level: HeadingLevel::H3, {tr("account-congregation-password")} }
                         Alert { tone: Tone::Warning, title: tr("account-no-recovery"),
                             {tr("account-no-recovery-help")}
@@ -308,6 +413,11 @@ pub fn NewCongregation() -> Element {
                                 ListEntry { icon: storage.icon(), title: storage.label(), subtitle: match &storage { StorageMode::Cloud { server } => server.clone(), StorageMode::Local => tr("account-nothing-leaves-device") }, meta: String::new() },
                                 ListEntry { icon: Icon::Key, title: tr("account-congregation-password"), subtitle: if own() { tr("account-own-password-short") } else { tr("account-generated-passphrase") }, meta: tr!("account-characters", count = final_password.chars().count()) },
                             ],
+                        }
+                        if let Some(b) = imported() {
+                            Alert { tone: Tone::Info, title: tr!("account-review-imported", count = b.directory.people.len()),
+                                {tr("account-review-imported-help")}
+                            }
                         }
                     },
                 }

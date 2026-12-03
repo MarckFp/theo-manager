@@ -32,6 +32,13 @@ fn main() {
     prefs::set_device_locale(&sys_locale::get_locale().unwrap_or_default());
     // Before the router starts: it drops the fragment, where invite links keep their token.
     platform::capture_location_fragment();
+    // Windows and Linux: no menu bar (Dioxus adds "Window" and "Edit"; the webview handles
+    // Ctrl+C, V, X and Z itself). macOS keeps it: its menu bar is what makes Cmd+C, V and Q work.
+    #[cfg(all(feature = "desktop", any(target_os = "windows", target_os = "linux")))]
+    {
+        dioxus::LaunchBuilder::desktop().with_cfg(dioxus::desktop::Config::new().with_menu(None::<dioxus::desktop::muda::Menu>)).launch(App);
+    }
+    #[cfg(not(all(feature = "desktop", any(target_os = "windows", target_os = "linux"))))]
     dioxus::launch(App);
 }
 

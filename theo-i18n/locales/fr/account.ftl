@@ -373,3 +373,20 @@ account-crypto-bad-signature = La signature n’est pas valide.
 account-db-damaged-value = Une valeur enregistrée est endommagée.
 account-db-damaged-key-version = Une version de clé enregistrée est endommagée.
 account-db-database-newer = Cette base de données a été créée avec une version plus récente de Theo Manager.
+
+# Assistant : de zéro ou à partir d’un fichier exporté
+account-step-start = Début
+account-start-title = Comment voulez-vous commencer ?
+account-start-new = De zéro
+account-start-new-help = Saisissez maintenant les informations de l’assemblée et ajoutez les personnes ensuite.
+account-start-import = À partir d’un fichier exporté
+account-start-import-help = Un fichier exporté depuis Theo Manager (Paramètres › Exporter) : ses personnes, réunions, rapports et paramètres sont repris.
+account-review-imported = { $count ->
+    [one] Du fichier exporté : 1 personne et tout le reste qu’il contient
+   *[other] Du fichier exporté : { $count } personnes et tout le reste qu’il contient
+}
+account-review-imported-help = L’assemblée reçoit le nouveau mot de passe d’assemblée que vous avez choisi. Vous en devenez le propriétaire.
+account-congregation-ready-imported = { $count ->
+    [one] { $name } est prête, avec 1 personne du fichier.
+   *[other] { $name } est prête, avec { $count } personnes du fichier.
+}

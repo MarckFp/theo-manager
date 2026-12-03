@@ -25,7 +25,8 @@ The full design, with every decision and its reasons, is in [`REQUIREMENTS.md`](
 
 ## What works today
 
-- **Accounts and congregations:** sign up on this device or on the Cloud, a congregation wizard,
+- **Accounts and congregations:** sign up on this device or on the Cloud, a congregation wizard
+  (from zero, or from an export file),
   unlock with the congregation password or a passkey (fingerprint, face or PIN, in the browser),
   *Stay unlocked*, invites with roles and permissions, removing members, moving a congregation
   between this device and the Cloud. A Cloud account can create up to 3 congregations.
@@ -48,7 +49,7 @@ The full design, with every decision and its reasons, is in [`REQUIREMENTS.md`](
 | Weekend meeting, public talks, outgoing talks | Not built yet (the menu shows "coming soon"). |
 | Departments (audio and video, attendants, microphones, cleaning, maintenance), elderly care | Not built yet. The *Duties this week* widget shows sample data. |
 | Fingerprint unlock in the desktop and phone apps | Simulated. The web app uses real passkeys; the apps need the systems' key stores. |
-| Android app | Crashes on start in release 0.0.10; under investigation. |
+| Android app | Release 0.0.10 closes on start; fixed for the next release. The CI job *Android start check* starts the app in an emulator. |
 | Security | No independent review of the cryptography and the server rules yet. |
 | Packages | Android is signed; Windows, macOS and iOS packages are not. |
 

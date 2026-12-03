@@ -15,6 +15,23 @@ fn site() -> Option<Result<String, String>> {
     }
 }
 
+/// Submits the form and waits for `done`. If the app says the server could not be reached, it
+/// submits once more, as a user would: on some machines (seen on Windows with Edge and a local
+/// SurrealDB in Docker) the browser now and then cancels a request (net::ERR_ABORTED) with no
+/// navigation and no error in the page.
+fn submit_until(b: &mut Browser, done: &str, secs: u64) -> Result<(), String> {
+    b.submit()?;
+    let unreachable = "(document.querySelector('[role=alert]') || {}).innerText?.includes('could not be reached') === true";
+    let either = format!("({done}) || ({unreachable})");
+    b.wait(&either, secs)?;
+    if b.eval(done)?.as_bool() == Some(true) {
+        return Ok(());
+    }
+    eprintln!("warning: the browser cancelled a request; submitting again");
+    b.submit()?;
+    b.wait(done, secs)
+}
+
 /// Signs in to the demo and opens its first congregation (password `demo`).
 fn open_demo(b: &mut Browser, url: &str) -> Result<(), String> {
     b.open(&format!("{url}/login"))?;
@@ -121,6 +138,7 @@ fn a_local_account_creates_a_congregation() -> Result<(), String> {
     b.type_into("form input", first + 3, "correct-horse-battery-staple-91")?;
     b.submit()?;
     b.wait("location.pathname.startsWith('/congregations/new')", 60)?;
+    b.submit()?; // start: from zero
     // Details: congregation name, then your first and last name and gender.
     b.type_into("form input", 0, "Brookside")?;
     b.type_into("form input", 2, "Lena")?;
@@ -170,8 +188,8 @@ fn the_home_layout_follows_a_cloud_account() -> Result<(), String> {
     first.type_into("form input", 1, &user)?;
     first.type_into("form input", 2, password)?;
     first.type_into("form input", 3, password)?;
-    first.submit()?;
-    first.wait("location.pathname.startsWith('/congregations/new')", 90)?;
+    submit_until(&mut first, "location.pathname.startsWith('/congregations/new')", 90)?;
+    first.submit()?; // start: from zero
     first.type_into("form input", 0, "Hilltop")?;
     first.type_into("form input", 2, "Cleo")?;
     first.type_into("form input", 3, "Cloud")?;
@@ -182,8 +200,7 @@ fn the_home_layout_follows_a_cloud_account() -> Result<(), String> {
     first.submit()?;
     first.eval("(() => { const i = [...document.querySelectorAll('form input[type=checkbox]')].pop(); if (i && !i.checked) i.click(); return true; })()")?;
     first.submit()?;
-    first.submit()?;
-    first.wait("location.pathname.startsWith('/app')", 120)?;
+    submit_until(&mut first, "location.pathname.startsWith('/app')", 120)?;
     first.wait("document.querySelectorAll('[data-span]').length > 0", 30)?;
     first.click("Customize")?;
     first.eval("document.querySelectorAll('button[aria-label^=Remove]')[0].click(); true")?;
@@ -198,20 +215,93 @@ fn the_home_layout_follows_a_cloud_account() -> Result<(), String> {
     second.click("Cloud")?;
     second.type_into("form input", 0, &user)?;
     second.type_into("form input", 1, password)?;
-    second.submit()?;
-    second.wait("location.pathname.startsWith('/unlock')", 90)?;
+    submit_until(&mut second, "location.pathname.startsWith('/unlock')", 90)?;
     second.wait("!!document.querySelector('form button[type=submit]')", 30)?;
     // No passkey in a headless browser.
     second.eval("(() => { const s = document.querySelector('form input[type=checkbox]:checked'); if (s) s.click(); return true; })()")?;
     if second.eval("!!document.querySelector('form input[type=password]')")?.as_bool() == Some(true) {
         second.type_into("form input[type=password]", 0, password)?;
     }
-    second.submit()?;
-    second.wait("location.pathname.startsWith('/app')", 120)?;
+    submit_until(&mut second, "location.pathname.startsWith('/app')", 120)?;
     second.wait("document.querySelectorAll('[data-span]').length > 0", 30)?;
     let shown = second.widgets();
     if shown != arranged {
         return Err(format!("the second device shows {shown:?}, the first arranged {arranged:?}"));
     }
+    Ok(())
+}
+
+/// An export of the demo starts a new Local congregation in the wizard, with all its people.
+#[test]
+fn an_export_file_starts_a_new_congregation() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    // 1. Export the demo; the download is caught in the page.
+    let mut demo = Browser::launch("en-US")?;
+    open_demo(&mut demo, &url)?;
+    demo.eval(
+        "window.__exported = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { fetch(this.href).then(r => r.arrayBuffer()).then(buf => { let s = ''; for (const x of new Uint8Array(buf)) s += String.fromCharCode(x); window.__exported = btoa(s); }); return; } return click.call(this); }; true",
+    )?;
+    demo.go("/app/settings")?;
+    demo.click("Export")?;
+    demo.wait("!!document.querySelector('[role=dialog] code')", 10)?;
+    let password = demo.eval("document.querySelector('[role=dialog] code').innerText.trim()")?.as_str().unwrap_or_default().to_string();
+    demo.eval("document.querySelector('[role=dialog] input[type=checkbox]').click(); true")?;
+    demo.eval("[...document.querySelectorAll('[role=dialog] button')].filter(b => b.innerText.trim() === 'Export').pop().click(); true")?;
+    demo.wait("typeof window.__exported === 'string'", 60)?;
+    let file = demo.eval("window.__exported")?.as_str().unwrap_or_default().to_string();
+    drop(demo);
+
+    // 2. A new account on another device creates its congregation from that file.
+    let mut b = Browser::launch("en-US")?;
+    b.open(&format!("{url}/signup"))?;
+    b.wait("document.querySelectorAll('form input').length >= 4", 90)?;
+    let n = b.eval("document.querySelectorAll('form input').length")?.as_u64().unwrap_or(4) as usize;
+    let first = n - 4;
+    b.type_into("form input", first, "Ivo Import")?;
+    b.type_into("form input", first + 1, "ivo-import")?;
+    b.type_into("form input", first + 2, "correct-horse-battery-staple-91")?;
+    b.type_into("form input", first + 3, "correct-horse-battery-staple-91")?;
+    b.submit()?;
+    b.wait("location.pathname.startsWith('/congregations/new')", 60)?;
+    b.click("From an export file")?;
+    b.wait("!!document.querySelector('form input[type=file]')", 10)?;
+    b.eval(&format!(
+        "(() => {{ const bin = atob({file:?}); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); const dt = new DataTransfer(); dt.items.add(new File([bytes], 'demo.theobackup')); const input = document.querySelector('form input[type=file]'); input.files = dt.files; input.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()"
+    ))?;
+    b.wait("document.querySelector('form').innerText.includes('demo.theobackup')", 10)?;
+    b.type_into("form input[type=password]", 0, &password)?;
+    b.submit()?; // opens the file and goes to storage
+    b.wait("[...document.querySelectorAll('form *')].some(e => e.innerText && e.innerText.trim() === 'Local')", 60)?;
+    b.click("Local")?;
+    b.submit()?; // to the security step
+    b.eval("(() => { const i = [...document.querySelectorAll('form input[type=checkbox]')].pop(); if (i && !i.checked) i.click(); return true; })()")?;
+    b.submit()?; // to the review step
+    b.wait("document.querySelector('form').innerText.includes('From the export file')", 10)?;
+    b.submit()?; // create
+    b.wait("location.pathname.startsWith('/app')", 90)?;
+    b.go("/app/users/all")?;
+    b.wait("document.querySelector('main').innerText.includes('Samuel Okafor')", 15)?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Tablet width (icon rail): hovering a section shows its pages; clicking it opens its page.
+#[test]
+fn the_tablet_rail_opens_sections_on_click_and_pages_on_hover() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(900, 800)?;
+    // The rail's own button for Users (the desktop one is hidden at this width).
+    let users = "aside nav button[title='Users']:not([aria-expanded])";
+    b.hover(users)?;
+    let flyout = "[...document.querySelectorAll('aside nav button')].some(x => x.innerText.trim() === 'Privileges' && x.offsetParent !== null)";
+    b.wait(flyout, 5)?;
+    b.eval(&format!("document.querySelector({users:?}).click(); true"))?;
+    b.wait("location.pathname === '/app/users'", 10)?;
     Ok(())
 }

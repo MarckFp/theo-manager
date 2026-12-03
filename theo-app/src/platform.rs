@@ -296,7 +296,10 @@ static FRAGMENT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 /// token does not stay on screen. Installed apps: a launch argument with an invite link
 /// (`theomanager:/join#s=…&t=…`), for when the system opens the app with one.
 pub fn capture_location_fragment() {
-    #[cfg(not(target_arch = "wasm32"))]
+    // Desktop apps get an invite link as an argument. Not on phones: there the app is started
+    // without real arguments (Android passes garbage as their count, so `std::env::args()`
+    // aborts the app with "capacity overflow"); invite links are pasted on the join screen.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if let Some(arg) = std::env::args().skip(1).find(|a| a.contains("#s=") && a.contains("&t="))
         && let Ok(mut f) = FRAGMENT.lock()
     {

@@ -336,6 +336,23 @@ impl Browser {
         Ok(())
     }
 
+    /// Shows the page at `width`×`height` CSS pixels (a tablet or a phone, for example).
+    pub fn size(&mut self, width: u32, height: u32) -> Result<(), String> {
+        self.call("Emulation.setDeviceMetricsOverride", json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false }))?;
+        std::thread::sleep(Duration::from_millis(500));
+        Ok(())
+    }
+
+    /// Moves the mouse to the middle of the first element matching `selector` (hover).
+    pub fn hover(&mut self, selector: &str) -> Result<(), String> {
+        let js = format!("(() => {{ const r = document.querySelector({selector:?}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()");
+        let at = self.eval(&js)?;
+        let (x, y) = (at[0].as_f64().unwrap_or(0.0), at[1].as_f64().unwrap_or(0.0));
+        self.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x, "y": y }))?;
+        std::thread::sleep(Duration::from_millis(400));
+        Ok(())
+    }
+
     /// The page title (`h1` of the main area, or of the page).
     pub fn heading(&mut self) -> String {
         self.eval("(document.querySelector('main h1') || document.querySelector('h1') || {}).innerText || ''")

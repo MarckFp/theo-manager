@@ -9,6 +9,8 @@ push (job *Browser tests*).
 | `every_page_opens_with_its_texts` | The demo opens; every page has its title, shows no text id instead of a text, and throws no JavaScript error. |
 | `the_users_language_is_used` | Choosing Spanish in *Me* shows Spanish (and `<html lang="es">`). |
 | `a_local_account_creates_a_congregation` | A new account on this device creates a Local congregation (stored in the browser) and adds a person. |
+| `an_export_file_starts_a_new_congregation` | An export of the demo creates a new congregation in the wizard (*From an export file*), with all its people. |
+| `the_tablet_rail_opens_sections_on_click_and_pages_on_hover` | At tablet width, hovering a section in the icon rail shows its pages and clicking it opens the section. |
 | `the_home_layout_follows_a_cloud_account` | Cloud only: the home layout arranged on one device shows on a second device of the same account. |
 
 ## Run them

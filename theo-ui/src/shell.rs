@@ -3,7 +3,8 @@
 //!
 //! Sub-menus, the same model on every screen size:
 //! - **Desktop (lg+):** sidebar sections expand in place (accordion).
-//! - **Tablet (md):** icon rail; clicking a section opens a flyout with its pages.
+//! - **Tablet (md):** icon rail; clicking a section opens its page, hovering it shows a flyout
+//!   with its pages.
 //! - **Phone:** the dock opens the section's hub page ([`NavHub`]) with its pages. To change
 //!   page, tap the dock item again (it returns to the hub) and choose another page.
 //!
@@ -164,16 +165,38 @@ pub fn AppShell(
                             };
                             rsx! {
                                 div { key: "{n.id}", class: "relative",
+                                    // Rail (tablet): hovering a section shows its pages.
+                                    onmouseenter: {
+                                        let id = n.id.clone();
+                                        move |_| if has_children { flyout.set(Some(id.clone())) }
+                                    },
+                                    onmouseleave: move |_| flyout.set(None),
+                                    // Rail (tablet): a click opens the section's page.
                                     button {
                                         r#type: "button",
-                                        class: row_class,
+                                        class: "{row_class} lg:hidden",
+                                        "aria-current": if is_active && active_page.is_none() { "page" } else { "false" },
+                                        title: "{n.label}",
+                                        onclick: {
+                                            let id = n.id.clone();
+                                            move |_| {
+                                                flyout.set(None);
+                                                on_navigate.call(id.clone());
+                                            }
+                                        },
+                                        span { class: if is_active { "animate-pop" } else { "" },
+                                            IconView { icon: n.icon, size: IconSize::Md }
+                                        }
+                                    }
+                                    // Desktop: the section opens or closes its pages (accordion).
+                                    button {
+                                        r#type: "button",
+                                        class: "{row_class} max-lg:hidden",
                                         "aria-current": if is_active && active_page.is_none() { "page" } else { "false" },
                                         "aria-expanded": if has_children { if is_open { "true" } else { "false" } } else { "false" },
                                         title: "{n.label}",
                                         onclick: move |_| {
                                             if has_children {
-                                                // Rail (tablet): toggle the flyout. Desktop: accordion.
-                                                flyout.set(if flyout_open { None } else { Some(id.clone()) });
                                                 if !is_active {
                                                     opened.write().insert(id.clone());
                                                     closed.write().remove(&id);
@@ -186,7 +209,6 @@ pub fn AppShell(
                                                     opened.write().insert(id.clone());
                                                 }
                                             } else {
-                                                flyout.set(None);
                                                 on_navigate.call(id.clone());
                                             }
                                         },
@@ -225,10 +247,11 @@ pub fn AppShell(
                                                 }
                                             }
                                         }
-                                        // Tablet rail flyout.
+                                        // Tablet rail flyout. The gap to the rail is padding of the flyout, so
+                                        // the pointer can cross it without leaving (and closing) it.
                                         if flyout_open {
-                                            div { class: "fixed inset-0 z-40 lg:hidden", onclick: move |_| flyout.set(None) }
-                                            div { class: "absolute left-full top-0 z-50 ml-3 w-64 origin-left animate-fade-in rounded-box border border-base-300 bg-base-100 p-1.5 shadow-xl shadow-base-content/10 lg:hidden",
+                                            div { class: "absolute left-full top-0 z-50 pl-3 lg:hidden",
+                                            div { class: "w-64 origin-left animate-fade-in rounded-box border border-base-300 bg-base-100 p-1.5 shadow-xl shadow-base-content/10",
                                                 div { class: "px-2.5 pb-1 pt-1.5 text-xs font-semibold text-base-content/60", "{n.label}" }
                                                 for c in n.children.iter().cloned() {
                                                     {
@@ -249,6 +272,7 @@ pub fn AppShell(
                                                         }
                                                     }
                                                 }
+                                            }
                                             }
                                         }
                                     }

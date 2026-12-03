@@ -373,3 +373,20 @@ account-crypto-bad-signature = La firma no es válida.
 account-db-damaged-value = Un valor guardado está dañado.
 account-db-damaged-key-version = Una versión de clave guardada está dañada.
 account-db-database-newer = Esta base de datos se creó con una versión más reciente de Theo Manager.
+
+# Asistente: desde cero o desde un archivo exportado
+account-step-start = Inicio
+account-start-title = ¿Cómo quieres empezar?
+account-start-new = Desde cero
+account-start-new-help = Escribe ahora los datos de la congregación y agrega a las personas después.
+account-start-import = Desde un archivo exportado
+account-start-import-help = Un archivo exportado desde Theo Manager (Ajustes › Exportar): incluye sus personas, reuniones, informes y ajustes.
+account-review-imported = { $count ->
+    [one] Del archivo exportado: 1 persona y todo lo demás que contiene
+   *[other] Del archivo exportado: { $count } personas y todo lo demás que contiene
+}
+account-review-imported-help = La congregación tendrá la nueva contraseña de la congregación que elegiste. Tú serás su propietario.
+account-congregation-ready-imported = { $count ->
+    [one] { $name } está lista, con 1 persona del archivo.
+   *[other] { $name } está lista, con { $count } personas del archivo.
+}
