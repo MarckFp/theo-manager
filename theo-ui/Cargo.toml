@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 # Texts of the components in the user's language.
 theo-i18n = { path = "../theo-i18n" }
-dioxus = { version = "0.7.10" }
+dioxus = { version = "0.7.11" }
 dioxus-free-icons = { version = "0.10.0", features = ["lucide"] }
 futures-timer = "3"
 

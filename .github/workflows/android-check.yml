@@ -1,0 +1,99 @@
+# Starts the Android app in an emulator and keeps its log (logcat), to see why it closes on start
+# and to check later releases. Built like the release (Gradle release build, shrunk by R8), but for
+# the emulator's processor (x86_64) and signed with a throwaway key.
+#
+# Run it from the Actions tab ("Run workflow"); it also runs weekly. The log is in the job output
+# ("App log") and in the artifact `android-logcat`.
+
+name: Android start check 🤖
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DX_VERSION: "0.7.10"
+  NDK_VERSION: "30.0.16248370"
+  JAVA_VERSION: "21"
+  ANDROID_BUILD_TOOLS: "35.0.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  start:
+    name: The app starts 🤖
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@v7
+
+      - name: Setup Rust 🦀
+        run: rustup target add x86_64-linux-android
+
+      - name: Setup Java ☕
+        uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android 🤖
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android NDK and build tools 🤖
+        run: |
+          sdkmanager "ndk;$NDK_VERSION" "build-tools;$ANDROID_BUILD_TOOLS"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install Cargo Binstall 🛠️
+        uses: cargo-bins/cargo-binstall@main
+
+      - name: Install Dioxus CLI 🛠️
+        run: cargo binstall "dioxus-cli@$DX_VERSION" -y --force
+
+      - name: Build for the emulator 🏗️
+        working-directory: theo-app
+        run: dx bundle --release --platform android --target x86_64-linux-android --out-dir "$GITHUB_WORKSPACE/dist"
+
+      - name: Release APK with a throwaway key 🔑
+        run: |
+          project=target/dx/theo-manager/release/android/app
+          (cd "$project" && chmod +x gradlew && ./gradlew --no-daemon assembleRelease)
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/check.jks" -alias check -keyalg RSA -keysize 2048 \
+            -validity 2 -storepass checkcheck -keypass checkcheck -dname "CN=check"
+          "$tools/zipalign" -p -f 4 "$project/app/build/outputs/apk/release/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/check.jks" --ks-pass pass:checkcheck --out "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/aligned.apk"
+          echo "APK=$RUNNER_TEMP/app.apk" >> "$GITHUB_ENV"
+
+      - name: Enable KVM 🖥️
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start the app in an emulator 📱
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/android-start-check.sh "$APK" "$RUNNER_TEMP/logcat.txt"
+
+      - name: Keep the log 📄
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: android-logcat
+          path: |
+            ${{ runner.temp }}/logcat.txt
+            ${{ runner.temp }}/screen.png
+          if-no-files-found: ignore

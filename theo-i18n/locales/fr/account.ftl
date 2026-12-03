@@ -249,7 +249,6 @@ account-downloaded = { $name } téléchargé.
 account-no-home-folder = Aucun dossier personnel trouvé.
 account-file-not-saved = Impossible d’enregistrer le fichier : { $error }
 account-file-saved = Enregistré dans { $path }.
-account-export-not-on-phones = L’export n’est pas encore disponible sur les téléphones.
 account-download-failed = Le navigateur n’a pas pu le télécharger.
 account-server-answered = Le serveur a répondu { $status }.
 account-download-stopped = Le téléchargement s’est arrêté.
@@ -336,3 +335,41 @@ account-server-answered-text = Le serveur a répondu { $status } : { $text }
 account-schema-missing = Ce serveur n’est pas encore configuré pour Theo Manager : son propriétaire doit appliquer surreal/schema.surql une fois.
 account-schema-newer = Ce serveur utilise une version plus récente de Theo Manager. Mettez l’application à jour.
 account-schema-older = Ce serveur utilise un ancien schéma de Theo Manager : son propriétaire doit appliquer le nouveau surreal/schema.surql.
+
+# Erreurs de stockage (theo-db)
+account-db-conflict = Les données ont été modifiées ailleurs. Rouvrez-les et refaites la modification.
+account-db-not-found = Ces données n’existent plus.
+account-db-storage = Les données n’ont pas pu être enregistrées ou lues : { $error }
+account-db-unsupported = Ce stockage n’est pas disponible sur cet appareil.
+account-db-denied = Votre rôle dans cette assemblée ne permet pas cette modification.
+account-congregation-limit = { $max ->
+    [one] Un compte peut créer une assemblée sur ce serveur. Supprimez-la ou déplacez-la sur un appareil pour en créer une autre.
+   *[other] Un compte peut créer jusqu’à { $max } assemblées sur ce serveur. Supprimez-en une ou déplacez-la sur un appareil pour en créer une autre.
+}
+
+account-file-saved-downloads = Enregistré dans Téléchargements : { $name }.
+account-file-saved-files-app = Enregistré dans l’app Fichiers, Sur mon iPhone › Theo Manager : { $name }.
+
+# Erreurs réseau (theo-db)
+account-net-unreachable = Impossible de joindre le serveur.
+account-net-unreachable-cors = Impossible de joindre le serveur. Vérifiez l’adresse et votre connexion. Si elles sont correctes, le responsable du serveur doit autoriser l’adresse de cette application ({ $origin }) pour l’accès depuis le navigateur (CORS).
+account-net-unreachable-detail = Impossible de joindre le serveur. Vérifiez l’adresse et votre connexion. ({ $error })
+account-net-no-window = Aucune fenêtre de navigateur.
+account-net-stopped = La requête s’est arrêtée.
+
+# Encryption errors (theo-crypto)
+account-crypto-not-backup = Ce fichier n’est pas une sauvegarde de Theo Manager.
+account-crypto-backup-newer = Cette sauvegarde a été faite avec une version plus récente de Theo Manager. Mettez d’abord l’application à jour.
+account-crypto-weak-parameters = Cette sauvegarde utilise des paramètres de chiffrement non valides.
+account-crypto-wrong-password = Mot de passe incorrect, ou le fichier a été modifié ou endommagé.
+account-crypto-random = L’appareil n’a pas pu créer de nombres aléatoires.
+account-crypto-damaged = Les données ont été modifiées ou endommagées.
+account-crypto-invalid-key = Une clé ou une valeur a une taille ou une forme non valide.
+account-crypto-format-newer = Ces données ont été créées avec une version plus récente de Theo Manager. Mettez d’abord l’application à jour.
+account-crypto-unknown-suite = Ces données utilisent une méthode de chiffrement inconnue.
+account-crypto-no-key = Vous n’avez pas la clé pour ouvrir ces données.
+account-crypto-bad-signature = La signature n’est pas valide.
+# Stored data (theo-db)
+account-db-damaged-value = Une valeur enregistrée est endommagée.
+account-db-damaged-key-version = Une version de clé enregistrée est endommagée.
+account-db-database-newer = Cette base de données a été créée avec une version plus récente de Theo Manager.

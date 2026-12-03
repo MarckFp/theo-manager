@@ -71,7 +71,7 @@ impl Sqlite {
             tx.commit().map_err(storage)?;
         }
         if applied as usize > MIGRATIONS.len() {
-            return Err(DbError::Storage("This database was made by a newer version of Theo Manager.".into()));
+            return Err(DbError::Storage(theo_i18n::tr("account-db-database-newer")));
         }
         Ok(Sqlite { conn: RefCell::new(conn) })
     }

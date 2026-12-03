@@ -19,6 +19,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  DX_VERSION: "0.7.11"
 
 jobs:
   rust:
@@ -50,6 +51,56 @@ jobs:
 
       - name: Tests (includes the UI consistency rules) 🧪
         run: cargo test --workspace
+
+  browser:
+    name: Browser tests 🌐
+    # The release web build, optimized like the published one, driven in headless Chrome
+    # (theo-e2e): every page, the languages, a Local congregation, and a Cloud account against a
+    # throwaway SurrealDB with the schema.
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@v7
+
+      - name: Setup Rust 🦀
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Install Cargo Binstall 🛠️
+        uses: cargo-bins/cargo-binstall@main
+
+      - name: Install Dioxus CLI 🛠️
+        run: cargo binstall "dioxus-cli@$DX_VERSION" -y --force
+
+      - name: SurrealDB with the schema 🗄️
+        run: |
+          docker run -d --name surreal -p 127.0.0.1:8000:8000 surrealdb/surrealdb:v4 start --user root --pass root memory
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health && break; sleep 1; done
+          curl -sf -X POST http://127.0.0.1:8000/sql -u root:root -H 'Accept: application/json'             --data-binary 'DEFINE NAMESPACE IF NOT EXISTS theo; USE NS theo; DEFINE DATABASE IF NOT EXISTS theo;'
+          curl -sf -X POST http://127.0.0.1:8000/sql -u root:root -H 'Accept: application/json'             -H 'Surreal-NS: theo' -H 'Surreal-DB: theo' --data-binary @theo-db/surreal/schema.surql > /dev/null
+
+      - name: Build the web app 🏗️
+        working-directory: theo-app
+        env:
+          THEO_CLOUD_URL: http://127.0.0.1:8000
+        run: dx build --release --platform web
+
+      - name: Optimize WebAssembly 🗜️
+        run: bash scripts/optimize-wasm.sh target/dx/theo-manager/release/web/public
+
+      - name: Chrome 🧭
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Browser tests 🌐
+        env:
+          THEO_E2E_DIST: target/dx/theo-manager/release/web/public
+          THEO_E2E_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          THEO_E2E_CLOUD: "1"
+          THEO_SURREAL_URL: http://127.0.0.1:8000
+        run: |
+          cargo test -p theo-e2e -- --test-threads=1
+          # The server tests too, now that a server runs.
+          cargo test -p theo-db --test surreal
 
   dependencies:
     name: Dependencies are safe to use 🔒

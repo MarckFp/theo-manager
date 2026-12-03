@@ -220,11 +220,10 @@ fn save_file_impl(name: &str, mime: &str, bytes: &[u8]) -> Result<String, String
     Ok(tr!("account-downloaded", name = name))
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "android", target_os = "ios"))))]
-fn save_file_impl(name: &str, _mime: &str, bytes: &[u8]) -> Result<String, String> {
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).ok_or_else(|| tr("account-no-home-folder"))?;
-    let downloads = std::path::Path::new(&home).join("Downloads");
-    let dir = if downloads.is_dir() { downloads } else { std::path::PathBuf::from(home) };
+/// Writes `bytes` as `name` in `dir` (created if needed), as "name (2).ext" when the name is taken.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_new_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> std::io::Result<std::path::PathBuf> {
+    std::fs::create_dir_all(dir)?;
     let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
     let mut path = dir.join(name);
     let mut i = 2;
@@ -232,13 +231,49 @@ fn save_file_impl(name: &str, _mime: &str, bytes: &[u8]) -> Result<String, Strin
         path = dir.join(format!("{stem} ({i}).{ext}"));
         i += 1;
     }
-    std::fs::write(&path, bytes).map_err(|e| tr!("account-file-not-saved", error = e.to_string()))?;
+    std::fs::write(&path, bytes)?;
+    Ok(path)
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "android", target_os = "ios"))))]
+fn save_file_impl(name: &str, _mime: &str, bytes: &[u8]) -> Result<String, String> {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).ok_or_else(|| tr("account-no-home-folder"))?;
+    let downloads = std::path::Path::new(&home).join("Downloads");
+    let dir = if downloads.is_dir() { downloads } else { std::path::PathBuf::from(home) };
+    let path = write_new_file(&dir, name, bytes).map_err(|e| tr!("account-file-not-saved", error = e.to_string()))?;
     Ok(tr!("account-file-saved", path = path.display().to_string()))
 }
 
+/// Android: the shared *Download* folder (apps may add their own files there without a
+/// permission since Android 10's scoped storage); if the phone refuses, the app's own folder on
+/// the shared storage, which file managers can open too.
+#[cfg(all(not(target_arch = "wasm32"), target_os = "android"))]
+fn save_file_impl(name: &str, _mime: &str, bytes: &[u8]) -> Result<String, String> {
+    let shared = std::path::Path::new("/storage/emulated/0/Download");
+    match write_new_file(shared, name, bytes) {
+        Ok(path) => Ok(tr!("account-file-saved-downloads", name = file_name(&path))),
+        Err(_) => {
+            let own = std::path::Path::new("/storage/emulated/0/Android/data/app.theomanager/files/Download");
+            let path = write_new_file(own, name, bytes).map_err(|e| tr!("account-file-not-saved", error = e.to_string()))?;
+            Ok(tr!("account-file-saved", path = path.display().to_string()))
+        }
+    }
+}
+
+/// iOS: the app's *Documents* folder, which the Files app shows under *On My iPhone › Theo
+/// Manager* (Info.plist `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace`, set in
+/// Dioxus.toml).
+#[cfg(all(not(target_arch = "wasm32"), target_os = "ios"))]
+fn save_file_impl(name: &str, _mime: &str, bytes: &[u8]) -> Result<String, String> {
+    let home = std::env::var_os("HOME").ok_or_else(|| tr("account-no-home-folder"))?;
+    let dir = std::path::Path::new(&home).join("Documents");
+    let path = write_new_file(&dir, name, bytes).map_err(|e| tr!("account-file-not-saved", error = e.to_string()))?;
+    Ok(tr!("account-file-saved-files-app", name = file_name(&path)))
+}
+
 #[cfg(all(not(target_arch = "wasm32"), any(target_os = "android", target_os = "ios")))]
-fn save_file_impl(_name: &str, _mime: &str, _bytes: &[u8]) -> Result<String, String> {
-    Err(tr("account-export-not-on-phones"))
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// The address to put in front of invite links: on the web, this page's origin. The installed

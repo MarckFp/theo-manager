@@ -9,14 +9,12 @@ pub(crate) async fn post(url: &str, headers: &[(&str, String)], body: String) ->
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::JsCast;
-        let fail = |_| DbError::Storage("The server could not be reached.".into());
+        let fail = |_| DbError::Storage(theo_i18n::tr("account-net-unreachable"));
         // A browser hides why a request failed: no network, a wrong address, or a server that
         // does not allow this app's address (CORS) all look the same.
         let unreachable = |_| {
             let origin = web_sys::window().and_then(|w| w.location().origin().ok()).unwrap_or_default();
-            DbError::Unreachable(format!(
-                "The server could not be reached. Check the address and your connection. If they are right, the server's owner must allow this app's address ({origin}) for browser access (CORS)."
-            ))
+            DbError::Unreachable(theo_i18n::tr!("account-net-unreachable-cors", origin = origin))
         };
         let opts = web_sys::RequestInit::new();
         opts.set_method("POST");
@@ -27,7 +25,7 @@ pub(crate) async fn post(url: &str, headers: &[(&str, String)], body: String) ->
         }
         opts.set_headers(&h);
         let request = web_sys::Request::new_with_str_and_init(url, &opts).map_err(fail)?;
-        let window = web_sys::window().ok_or_else(|| DbError::Storage("No browser window.".into()))?;
+        let window = web_sys::window().ok_or_else(|| DbError::Storage(theo_i18n::tr("account-net-no-window")))?;
         let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_request(&request)).await.map_err(unreachable)?;
         let resp: web_sys::Response = resp.dyn_into().map_err(fail)?;
         let status = resp.status();
@@ -53,6 +51,6 @@ pub(crate) async fn post(url: &str, headers: &[(&str, String)], body: String) ->
             })();
             let _ = tx.send(result);
         });
-        rx.await.map_err(|_| DbError::Storage("The request stopped.".into()))?.map_err(|e| DbError::Unreachable(format!("The server could not be reached. Check the address and your connection. ({e})")))
+        rx.await.map_err(|_| DbError::Storage(theo_i18n::tr("account-net-stopped")))?.map_err(|e| DbError::Unreachable(theo_i18n::tr!("account-net-unreachable-detail", error = e.to_string())))
     }
 }

@@ -52,6 +52,11 @@ curl -sS -X POST "$H/sql" -H 'Accept: application/json' -H "Authorization: Beare
 - Apply the file again after you update Theo Manager. Every statement uses `OVERWRITE`, so it
   upgrades in place, and existing rows get values for new fields. The app refuses a server whose
   schema version it does not know.
+- **Congregations per account.** Each account may create (own) up to 3 congregations; a
+  congregation that is deleted or moved to a device frees its place. The limit is the database
+  parameter `$max_congregations` at the top of the schema. To change it on your server, apply
+  `DEFINE PARAM OVERWRITE $max_congregations VALUE 10;` (applying the schema file again sets it
+  back to 3).
 
 ## 3. Let browsers reach it (CORS)
 

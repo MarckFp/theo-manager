@@ -1,4 +1,4 @@
--- Theo Manager: SurrealDB schema, version 3 (SurrealDB 4.x).
+-- Theo Manager: SurrealDB schema, version 4 (SurrealDB 4.x).
 --
 -- ONE database holds every congregation of a server. Congregations are kept apart by the
 -- permissions below: a signed-in account sees and changes only the congregations it is a member
@@ -21,7 +21,11 @@
 
 DEFINE TABLE OVERWRITE meta SCHEMAFULL PERMISSIONS FOR select FULL, FOR create, update, delete NONE;
 DEFINE FIELD OVERWRITE version ON meta TYPE int;
-UPSERT meta:schema SET version = 3;
+UPSERT meta:schema SET version = 4;
+
+-- How many congregations one account may create (own) on this server. A congregation moved to a
+-- device or deleted frees its place. Change the value for your own server.
+DEFINE PARAM OVERWRITE $max_congregations VALUE 3;
 
 -- ----- Roles -----
 -- owner: created the congregation. full: full access (knows the congregation password, manages
@@ -95,7 +99,8 @@ DEFINE ACCESS OVERWRITE join ON DATABASE TYPE RECORD
 DEFINE TABLE OVERWRITE congregation SCHEMAFULL
     PERMISSIONS
         FOR select WHERE owner = $auth.id OR fn::role(id) != NONE,
-        FOR create WHERE $access = "account",
+        FOR create WHERE $access = "account"
+            AND array::len(SELECT VALUE id FROM congregation WHERE owner = $auth.id) < $max_congregations,
         FOR update NONE,
         FOR delete WHERE owner = $auth.id;
 DEFINE FIELD OVERWRITE owner ON congregation TYPE record<account> VALUE $auth.id READONLY;

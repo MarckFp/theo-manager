@@ -42,7 +42,7 @@ impl RecordId {
     /// A fresh random id.
     pub fn random() -> Result<Self, DbError> {
         let mut b = [0u8; 16];
-        getrandom::fill(&mut b).map_err(|_| DbError::Storage("The device could not create random numbers.".into()))?;
+        getrandom::fill(&mut b).map_err(|_| DbError::Storage(theo_i18n::tr("account-crypto-random")))?;
         Ok(RecordId(b))
     }
 
@@ -176,14 +176,14 @@ pub enum DbError {
 impl fmt::Display for DbError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DbError::Conflict { .. } => f.write_str("The data was changed somewhere else. Open it again and repeat the change."),
-            DbError::NotFound => f.write_str("This data no longer exists."),
-            DbError::Storage(e) => write!(f, "The data could not be saved or read: {e}"),
-            DbError::Unsupported => f.write_str("This storage is not available on this device."),
+            DbError::Conflict { .. } => f.write_str(&theo_i18n::tr("account-db-conflict")),
+            DbError::NotFound => f.write_str(&theo_i18n::tr("account-db-not-found")),
+            DbError::Storage(e) => f.write_str(&theo_i18n::tr!("account-db-storage", error = e.as_str())),
+            DbError::Unsupported => f.write_str(&theo_i18n::tr("account-db-unsupported")),
             DbError::Auth(e) => f.write_str(e),
             DbError::Unreachable(e) => f.write_str(e),
             DbError::Service(e) => f.write_str(e),
-            DbError::Denied => f.write_str("Your role in this congregation does not allow this change."),
+            DbError::Denied => f.write_str(&theo_i18n::tr("account-db-denied")),
         }
     }
 }

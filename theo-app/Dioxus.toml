@@ -15,6 +15,11 @@ publisher = "Theo Manager"
 # workflow does). Windows uses the .ico, macOS the .icns, Linux the PNGs.
 icon = ["icons/gen/32x32.png", "icons/gen/128x128.png", "icons/gen/128x128@2x.png", "icons/gen/icon.png", "icons/gen/icon.icns", "icons/gen/icon.ico"]
 
+# Exports are saved in the app's Documents folder; these keys show it in the Files app.
+[ios.plist]
+UIFileSharingEnabled = true
+LSSupportsOpeningDocumentsInPlace = true
+
 [bundle.windows]
 icon_path = "icons/gen/icon.ico"
 

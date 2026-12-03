@@ -104,6 +104,10 @@ jobs:
         # GitHub Pages serves the site under /<repository name>/.
         run: dx build --release --platform web --base-path "${{ github.event.repository.name }}"
 
+      # dx's own wasm-opt step does not run: shrink the WebAssembly here (-Oz, no debug sections).
+      - name: Optimize WebAssembly 🗜️
+        run: bash scripts/optimize-wasm.sh target/dx/theo-manager/release/web/public
+
       - name: Install Tauri CLI (icons) 🛠️
         run: cargo binstall "tauri-cli@$TAURI_CLI_VERSION" -y --force
 

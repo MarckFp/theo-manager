@@ -287,3 +287,33 @@ fn only_the_owner_deletes_and_deleting_ends_everyones_access() -> Result<(), Str
         Ok(())
     })
 }
+
+/// An account may create `$max_congregations` (3) congregations; deleting one frees its place.
+#[test]
+fn an_account_creates_at_most_three_congregations() -> Result<(), String> {
+    let Some(url) = url() else {
+        eprintln!("THEO_SURREAL_URL is not set: skipped");
+        return Ok(());
+    };
+    pollster::block_on(async {
+        let server = Server::new(&url);
+        let tag = RecordId::random().map_err(err)?.to_hex();
+        let a = sign_up(&server, &format!("max-{}", &tag[..8]), "k").await.map_err(err)?;
+        let mut made = Vec::new();
+        for _ in 0..3 {
+            let c = RecordId::random().map_err(err)?;
+            a.create_congregation(c, "label").await.map_err(err)?;
+            made.push(c);
+        }
+        match a.create_congregation(RecordId::random().map_err(err)?, "label").await {
+            Err(DbError::Service(m)) if m.contains('3') => {}
+            other => return Err(format!("a fourth congregation: {other:?}")),
+        }
+        if a.memberships().await.map_err(err)?.len() != 3 {
+            return Err("the refused congregation left a membership".into());
+        }
+        a.delete_congregation(made[0]).await.map_err(err)?;
+        a.create_congregation(RecordId::random().map_err(err)?, "label").await.map_err(err)?;
+        Ok(())
+    })
+}

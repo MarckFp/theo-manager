@@ -19,7 +19,7 @@ use crate::{DbError, Header, KeyringEntry, NewRecord, Record, RecordId, Write};
 use theo_i18n::tr;
 
 /// The schema version this app speaks (`meta:schema` on the server).
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 /// The access method of accounts.
 const ACCESS: &str = "account";
 /// The access method that uses an invite (it signs in and joins in one step).
@@ -248,6 +248,13 @@ fn conflict_in(message: &str) -> Option<u64> {
     digits.parse().ok()
 }
 
+/// Reads `limit:congregations:<max>` out of an error message.
+fn limit_in(message: &str) -> Option<u32> {
+    let i = message.find("limit:congregations:")?;
+    let digits: String = message[i + 20..].chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
 /// Turns the answer of an RPC `query` into the results of its statements, or the first error.
 fn parse_rpc(status: u16, text: &str) -> Result<Vec<Value>, DbError> {
     if status == 401 || status == 403 {
@@ -266,6 +273,9 @@ fn parse_rpc(status: u16, text: &str) -> Result<Vec<Value>, DbError> {
     let errors: Vec<String> = statements.iter().filter(|s| s.get("status").and_then(Value::as_str) == Some("ERR")).map(error_text).collect();
     if let Some(n) = errors.iter().find_map(|e| conflict_in(e)) {
         return Err(DbError::Conflict { current: n });
+    }
+    if let Some(max) = errors.iter().find_map(|e| limit_in(e)) {
+        return Err(DbError::Service(tr!("account-congregation-limit", max = max)));
     }
     if errors.iter().any(|e| e.contains("notfound")) {
         return Err(DbError::NotFound);
@@ -319,9 +329,14 @@ impl Session {
     /// Creates a congregation owned by this account, with its owner membership and its change
     /// counter. `label` is the name, already encrypted by the app.
     pub async fn create_congregation(&self, id: RecordId, label: &str) -> Result<(), DbError> {
+        // The server allows each account `$max_congregations` (schema); the check here only gives
+        // a clear answer, the table's permission enforces it.
         let sql = "BEGIN TRANSACTION;
+            IF array::len(SELECT VALUE id FROM congregation WHERE owner = $auth.id) >= $max_congregations {
+                THROW string::concat('limit:congregations:', <string> $max_congregations);
+            };
             LET $cg = type::record('congregation', $c);
-            CREATE $cg;
+            IF array::len(CREATE $cg RETURN VALUE id) = 0 { THROW 'denied'; };
             CREATE membership SET account = $auth.id, congregation = $cg, role = 'owner', label = $label;
             CREATE type::record('counter', $c) SET congregation = $cg, seq = 0;
             COMMIT TRANSACTION;";

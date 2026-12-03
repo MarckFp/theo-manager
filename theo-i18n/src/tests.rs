@@ -89,7 +89,7 @@ fn every_id_in_the_code_exists() {
     let english: BTreeSet<String> = (0..AREAS.len()).flat_map(|a| messages(SOURCES[0][a]).into_keys()).collect();
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
     let mut missing = Vec::new();
-    for krate in ["theo-core", "theo-ui", "theo-app"] {
+    for krate in ["theo-core", "theo-ui", "theo-app", "theo-db", "theo-crypto"] {
         let mut stack = vec![std::path::PathBuf::from(format!("{root}/{krate}/src"))];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else { continue };

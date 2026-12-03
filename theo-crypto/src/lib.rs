@@ -121,19 +121,20 @@ pub enum Error {
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Error::NotAnEnvelope => "This file is not a Theo Manager backup.",
-            Error::UnsupportedVersion => "This backup was made by a newer version of Theo Manager. Update the app first.",
-            Error::WeakParameters => "This backup uses invalid encryption settings.",
-            Error::WrongPasswordOrDamaged => "Wrong password, or the file was changed or damaged.",
-            Error::Random => "The device could not create random numbers.",
-            Error::Damaged => "The data was changed or damaged.",
-            Error::InvalidKey => "A key or value has an invalid size or form.",
-            Error::UnknownFormat => "This data was made by a newer version of Theo Manager. Update the app first.",
-            Error::UnknownSuite => "This data uses an unknown encryption method.",
-            Error::NoKey => "You do not have the key to open this data.",
-            Error::BadSignature => "The signature is not valid.",
-        })
+        // In the language in use (theo-i18n).
+        f.write_str(&theo_i18n::tr(match self {
+            Error::NotAnEnvelope => "account-crypto-not-backup",
+            Error::UnsupportedVersion => "account-crypto-backup-newer",
+            Error::WeakParameters => "account-crypto-weak-parameters",
+            Error::WrongPasswordOrDamaged => "account-crypto-wrong-password",
+            Error::Random => "account-crypto-random",
+            Error::Damaged => "account-crypto-damaged",
+            Error::InvalidKey => "account-crypto-invalid-key",
+            Error::UnknownFormat => "account-crypto-format-newer",
+            Error::UnknownSuite => "account-crypto-unknown-suite",
+            Error::NoKey => "account-crypto-no-key",
+            Error::BadSignature => "account-crypto-bad-signature",
+        }))
     }
 }
 

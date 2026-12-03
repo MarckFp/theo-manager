@@ -7,6 +7,8 @@ description = "Theo Manager cryptography: vault, key domains, record envelopes, 
 publish = false
 
 [dependencies]
+# Error messages in the user's language.
+theo-i18n = { path = "../theo-i18n" }
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 getrandom = "0.4"

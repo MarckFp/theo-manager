@@ -37,7 +37,7 @@ struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], DbError> {
         if self.0.len() < n {
-            return Err(DbError::Storage("A stored value is damaged.".into()));
+            return Err(DbError::Storage(theo_i18n::tr("account-db-damaged-value")));
         }
         let (a, b) = self.0.split_at(n);
         self.0 = b;
@@ -56,7 +56,7 @@ impl<'a> Reader<'a> {
     }
     fn bytes(&mut self) -> Result<Vec<u8>, DbError> {
         // A length that does not fit this platform is damage, not a value to cut short.
-        let n = usize::try_from(self.u64()?).map_err(|_| DbError::Storage("a stored value is damaged".into()))?;
+        let n = usize::try_from(self.u64()?).map_err(|_| DbError::Storage(theo_i18n::tr("account-db-damaged-value")))?;
         Ok(self.take(n)?.to_vec())
     }
 }
@@ -109,7 +109,7 @@ fn encode_entry(e: &KeyringEntry) -> Vec<u8> {
 fn decode_entry(b: &[u8]) -> Result<KeyringEntry, DbError> {
     let mut r = Reader(b);
     let domain = r.take(1)?[0];
-    let key_version = u32::try_from(r.u64()?).map_err(|_| DbError::Storage("a stored key version is damaged".into()))?;
+    let key_version = u32::try_from(r.u64()?).map_err(|_| DbError::Storage(theo_i18n::tr("account-db-damaged-key-version")))?;
     Ok(KeyringEntry { domain, key_version, public_key: r.bytes()?, wrapped_secret: r.bytes()? })
 }
 

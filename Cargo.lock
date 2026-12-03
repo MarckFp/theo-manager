@@ -5768,6 +5768,7 @@ dependencies = [
  "hkdf",
  "ml-dsa",
  "sha2 0.11.2",
+ "theo-i18n",
  "x-wing",
  "zeroize",
 ]
@@ -5791,6 +5792,14 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+]
+
+[[package]]
+name = "theo-e2e"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tungstenite 0.28.0",
 ]
 
 [[package]]
