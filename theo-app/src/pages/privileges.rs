@@ -8,6 +8,7 @@ use crate::state::use_app_state;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_ui::*;
+use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
 const F_PRIVILEGE: &str = "privilege";
@@ -16,9 +17,9 @@ const PEOPLE_FACETS: [&str; 5] = [people::FACET_LABELS, people::FACET_TYPE, peop
 /// The "Privilege" filter: people who have any of the chosen privileges (or none at all).
 fn privilege_facet<'a>() -> people::ExtraFacet<'a> {
     let mut opts: Vec<(String, String)> = Privilege::all().map(|p| (p.value().to_string(), p.full_label())).collect();
-    opts.push(("none".into(), "No privileges".into()));
+    opts.push(("none".into(), tr("people-no-privileges")));
     people::ExtraFacet {
-        def: (F_PRIVILEGE, "Privilege", Icon::Privilege, opts),
+        def: (F_PRIVILEGE, tr("people-privilege"), Icon::Privilege, opts),
         values: Box::new(|p: &Person| {
             if p.privileges.is_empty() { vec!["none".into()] } else { p.privileges.iter().map(|x| x.value().to_string()).collect() }
         }),
@@ -43,25 +44,26 @@ pub fn PrivilegesPage() -> Element {
     let extra = [privilege_facet()];
     let facets = people::facets_for(&dir, &pool, &query(), &sel(), people::standard_facets(&dir, &PEOPLE_FACETS), &extra);
     let shown: Vec<&Person> = people::filter_pool(&dir, &pool, &query(), &sel(), &extra, &prefs);
-    let summary = format!("{} of {} people", shown.len(), pool.len());
+    let summary = tr!("people-people-shown", shown = shown.len(), total = pool.len());
+    let subtitle = tr!("people-privileges-subtitle", congregation = congregation);
 
     rsx! {
         Page {
-            title: "Privileges",
-            subtitle: "{congregation} · What each person may take part in",
+            title: tr("people-privileges-title"),
+            subtitle,
             StickyBar {
                 Segmented {
                     value: view(),
                     options: vec![
-                        Segment { value: "person".into(), label: "By person".into(), icon: Some(Icon::User) },
-                        Segment { value: "privilege".into(), label: "By privilege".into(), icon: Some(Icon::Privilege) },
+                        Segment { value: "person".into(), label: tr("people-by-person"), icon: Some(Icon::User) },
+                        Segment { value: "privilege".into(), label: tr("people-by-privilege"), icon: Some(Icon::Privilege) },
                     ],
                     onchange: move |v: String| view.set(v),
                 }
                 FilterBar {
                     query: query(),
                     on_query: move |q| query.set(q),
-                    search_placeholder: "Search by name",
+                    search_placeholder: tr("common-search-by-name"),
                     facets,
                     selected: sel(),
                     on_select: move |s| sel.set(s),
@@ -71,7 +73,7 @@ pub fn PrivilegesPage() -> Element {
             if view() == "privilege" {
                 ByPrivilege { chosen: chosen(), people: shown.iter().map(|p| p.id).collect::<Vec<u32>>(), on_choose: move |v| chosen.set(v) }
             } else if shown.is_empty() {
-                EmptyState { icon: Icon::Search, title: "Nobody matches", description: "Try another search, or remove some filters." }
+                EmptyState { icon: Icon::Search, title: tr("common-nothing-matches"), description: tr("common-nothing-matches-help") }
             } else {
                 Grid { cols: 3, gap: Gap::Sm,
                     for p in shown.iter() {
@@ -97,9 +99,9 @@ pub fn PrivilegesPage() -> Element {
                 }
             }
             if view() == "person" {
-                Text { tone: TextTone::Small, "To open a person's page instead, use Users › All users." }
+                Text { tone: TextTone::Small, {tr("people-privileges-open-person-hint")} }
                 Cluster {
-                    ActionButton { action: Action::View, label: "All users", variant: ButtonVariant::Ghost, onclick: move |_| { navigator.push(crate::Route::UserList {}); } }
+                    ActionButton { action: Action::View, label: tr("people-all-users"), variant: ButtonVariant::Ghost, onclick: move |_| { navigator.push(crate::Route::UserList {}); } }
                 }
             }
         }
@@ -112,7 +114,7 @@ pub fn PrivilegesPage() -> Element {
 /// Up to 4 privileges as labels, then "+N".
 fn privilege_tags(p: &Person) -> Vec<Tag> {
     if p.privileges.is_empty() {
-        return vec![Tag::new("No privileges", Tone::Neutral)];
+        return vec![Tag::new(tr("people-no-privileges"), Tone::Neutral)];
     }
     let mut tags: Vec<Tag> = p.privileges.iter().take(4).map(|x| Tag::new(x.full_label(), Tone::Neutral)).collect();
     if p.privileges.len() > 4 {
@@ -142,18 +144,19 @@ fn ByPrivilege(chosen: String, people: Vec<u32>, on_choose: EventHandler<String>
         })
         .collect();
     let hidden = people.len() - eligible.len();
+    let shown: Vec<u32> = eligible.iter().map(|p| p.id).collect();
+    let who_may = tr!("people-privilege-who-may", rule = privilege.rule().label(), holders = holders.len(), eligible = eligible.len());
+    let hidden_note = tr!("people-privilege-hidden", count = hidden);
     rsx! {
-        Card { title: "Who has this privilege", icon: Icon::Privilege,
+        Card { title: tr("people-privilege-holders-title"), icon: Icon::Privilege,
             Grid { cols: 2,
-                Field { label: "Privilege",
+                Field { label: tr("people-privilege"),
                     Select { value: chosen.clone(), options, onchange: move |v| on_choose.call(v) }
                 }
             }
-            Text { tone: TextTone::Muted,
-                "Who may have it: {privilege.rule().label()}. {holders.len()} of {eligible.len()} have it."
-            }
+            Text { tone: TextTone::Muted, "{who_may}" }
             if rows.is_empty() {
-                EmptyState { icon: Icon::Users, title: "Nobody here may have this privilege", description: "Change the filters, or choose another privilege." }
+                EmptyState { icon: Icon::Users, title: tr("people-privilege-nobody-eligible"), description: tr("people-privilege-nobody-eligible-help") }
             } else {
                 PickList {
                     rows,
@@ -164,10 +167,18 @@ fn ByPrivilege(chosen: String, people: Vec<u32>, on_choose: EventHandler<String>
                             state.update_directory(|d| d.set_privilege(n, privilege, on));
                         }
                     },
+                    // Everyone shown (within the filters), or nobody.
+                    on_all: move |on: bool| {
+                        state.update_directory(|d| {
+                            for n in &shown {
+                                d.set_privilege(*n, privilege, on);
+                            }
+                        });
+                    },
                 }
             }
             if hidden > 0 {
-                Text { tone: TextTone::Small, "{hidden} people in the list may not have this privilege, so they are not shown." }
+                Text { tone: TextTone::Small, "{hidden_note}" }
             }
         }
     }
@@ -189,22 +200,23 @@ pub(super) fn PrivilegesDialog(person: u32, onclose: EventHandler<()>) -> Elemen
     let note = if not_allowed == 0 {
         String::new()
     } else {
-        format!("{not_allowed} privileges are not shown: {} may not have them.", p.publisher_type.label().to_lowercase())
+        tr!("people-privileges-not-shown", count = not_allowed, kind = p.publisher_type.label())
     };
+    let title = tr!("people-privileges-dialog-title", name = p.display_name(&prefs));
     rsx! {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Privileges · {p.display_name(&prefs)}",
-            description: "Tap to give or take a privilege. Changes are saved at once.",
+            title,
+            description: tr("people-privileges-dialog-help"),
             actions: rsx! { ActionButton { action: Action::Done, onclick: move |_| onclose.call(()) } },
             Stack { gap: Gap::Lg,
                 if sections.is_empty() {
-                    Text { tone: TextTone::Muted, "Visitors have no privileges." }
+                    Text { tone: TextTone::Muted, {tr("people-privileges-visitors")} }
                 }
                 for (section, list) in sections {
-                    Stack { key: "{section.label()}", gap: Gap::Sm,
-                        Text { tone: TextTone::Strong, "{section.label()}" }
+                    Stack { key: "{section:?}", gap: Gap::Sm,
+                        Text { tone: TextTone::Strong, {section.label()} }
                         Cluster { gap: Gap::Sm,
                             for x in list {
                                 ChipToggle {
@@ -237,9 +249,9 @@ pub(super) fn PersonPrivilegesCard(person: u32) -> Element {
     let Some(p) = dir.person(person).cloned() else { return rsx! {} };
     let count = p.privileges.len();
     rsx! {
-        Card { title: "Privileges", icon: Icon::Privilege, actions: rsx! { Badge { tone: Tone::Neutral, "{count}" } },
+        Card { title: tr("people-privileges-title"), icon: Icon::Privilege, actions: rsx! { Badge { tone: Tone::Neutral, "{count}" } },
             if count == 0 {
-                Text { tone: TextTone::Muted, "No privileges yet." }
+                Text { tone: TextTone::Muted, {tr("people-privileges-none-yet")} }
             } else {
                 Cluster { gap: Gap::Xs,
                     for x in p.privileges.iter() {
@@ -247,7 +259,7 @@ pub(super) fn PersonPrivilegesCard(person: u32) -> Element {
                     }
                 }
             }
-            ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: "Edit privileges", onclick: move |_| editing.set(true) }
+            ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("people-privileges-edit"), onclick: move |_| editing.set(true) }
         }
         if editing() {
             PrivilegesDialog { person, onclose: move |_| editing.set(false) }

@@ -48,9 +48,11 @@ Collection `fs_report`, key domain `reports`, `scope_id` = the person's home gro
 | `auxiliary_pioneer` | bool | Only for baptised publishers; makes `hours` required. |
 | `notes` | `Option<text>` | At most 1,000 characters. |
 
-The publisher type of the report is the person's type **when the report is saved**. A later
-change of type does not change old reports, so the statistics of past years stay correct. (The
-scaffold uses the person's current type.)
+What a month's report asks for follows the person's type **in that month** (D-52). When a
+type changes, the person page asks **Type since** (a month, default the current one, not in the
+future): the months before keep the earlier type. Example: a baptised publisher who becomes a
+continuous auxiliary pioneer in October 2026 reports hours from October; September and earlier
+stay "took part" only. A new report starts with **Took part: Yes**.
 
 ## Goals
 
@@ -63,6 +65,12 @@ scaffold uses the person's current type.)
 with a 15-hour goal, usually the Memorial campaign, the regional convention campaign and the
 month of the circuit overseer's visit. The setting is per service year, in the **Goals** tab.
 Later, the calendar (M-12) can propose these months from its events.
+
+**Part of a year.** Only the months with the current kind count. A pioneer from March has a goal
+of 50 h for each pioneer month of the service year (March to August: 300 h).
+
+**Infirm** regular pioneers, special pioneers and missionaries have no hour goal: their goal shows
+as met.
 
 **Pace.** For a yearly goal the app shows how far the pioneer should be by now: 600 h × months
 reported so far ÷ 12. A pioneer at or above that line is "On track", below it "Behind", with the
@@ -94,7 +102,7 @@ than 0 hours). Months before the person's first report do not count.
 |---|---|
 | **Month** | A month picker across the full width (previous, next, and a popover to jump to a month and year; starts at the reporting month and goes back 3 years, further only to read older reports). Totals: reports received, publishers who took part, hours, Bible studies. Search and filters: **Report status** (received, not in yet, missing, late) and the *All users* filters except status and consent (type, appointment, group, activity, gender, anointed). One card per publisher with their report, or its status. A card opens the report form. Export of the month as PDF, DOCX or CSV. |
 | **Statistics** | A service year, chosen with the same picker as meeting attendance (`‹ Service year 2026/2027 ›`, with *Today*), in the sticky bar. Averages and totals for the congregation and for each field service group, and publishers who took part per month. |
-| **Goals** | A service year (the same picker) and the goal progress of everyone with a goal, grouped by kind: regular pioneers, special pioneers, missionaries, continuous auxiliary pioneers, auxiliary pioneers for single months. Empty groups are not shown. Pioneers have a yearly goal; for **auxiliary pioneers** (continuous and single months) a month choice shows one month of the service year instead: each one's hours against that month's goal (30 or 15). **Goal settings** opens a dialog with the 15-hour months of that year and the goal of each kind. |
+| **Goals** | A service year (the same picker) and the goal progress of everyone with a goal, grouped by kind: regular pioneers, special pioneers, missionaries, continuous auxiliary pioneers, auxiliary pioneers for single months. Empty groups are not shown. Pioneers (yearly goal) come first. Below them, a full-width month choice (**Auxiliary pioneers in**, the months of the service year up to the reporting month, default the latest) shows the **auxiliary pioneers** (continuous and single months) of that month: each one's hours against that month's goal (30 or 15). **Goal settings** opens a dialog with the 15-hour months of that year and the goal of each kind. |
 
 The person page shows the person's last 6 months, their goal progress, and every month from
 their first report to the reporting month (the last 6 first, all on request). Any month opens the
@@ -113,7 +121,8 @@ of the reporting month are in.
 
 ## My ministry (`/app/me/ministry`)
 
-Added 2026-11-20. A publisher logs their own ministry and sends it as their report. Only they see
+Added 2026-11-20. Opened from the home page (*My ministry* button; since 2026-11-30 no longer on
+the Me page). A publisher logs their own ministry and sends it as their report. Only they see
 the log (`ministry_day`: `person`, `date`, `minutes`, `credit_minutes`, `studies`, `note`).
 
 - **Days:** a month calendar; tapping a day (up to today) logs hours and minutes, credit hours
@@ -140,6 +149,7 @@ anyone with a personal goal: that goal), My
 territories, Next meeting, Meetings for field service (next 7 days), Upcoming events.
 *Congregation* (read access to the page): Publishers (by kind when bigger), Field service reports
 (who is missing when bigger), Territories (late ones when bigger), Away this week, Meeting
-attendance, Duties this week. Every widget shows more when it is made bigger, and only what fits: never a scrollbar; when a
+attendance (since 2026-11-30 from the records: the average per meeting of the last 6 months with
+a record; bigger: the latest month per meeting), Duties this week. Every widget shows more when it is made bigger, and only what fits: never a scrollbar; when a
 list is longer, its last line says "and N more". Links (*All*, *Log today*, *Send*, *Open*) are at
 the top of the widget.

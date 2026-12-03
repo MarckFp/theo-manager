@@ -5,6 +5,7 @@ use crate::card::Avatar;
 use crate::overlay::Dialog;
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// Where a popover opens, relative to its trigger.
 #[allow(missing_docs)]
@@ -88,7 +89,7 @@ pub fn WorkspaceSwitcher(
 ) -> Element {
     let mut open = use_signal(|| false);
     let current = items.iter().find(|i| Some(&i.id) == active.as_ref()).cloned();
-    let name = current.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| "Choose congregation".into());
+    let name = current.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| tr("ui-choose-congregation"));
     let kind = current.as_ref().map(|c| (c.kind_icon, c.kind_label.clone()));
     // Only the sidebar (Placement::Side) becomes an icon rail on tablets; anywhere else, for
     // example on the unlock screen, the switcher keeps its name at every width.
@@ -126,12 +127,13 @@ pub fn WorkspaceSwitcher(
             onclose: move |_| open.set(false),
             placement,
             trigger,
-            div { class: "px-2 pb-1 pt-1.5 text-xs font-medium text-base-content/60", "Congregations" }
+            div { class: "px-2 pb-1 pt-1.5 text-xs font-medium text-base-content/60", {tr("ui-congregations")} }
             ul { role: "listbox", class: "flex flex-col gap-0.5",
                 for it in items.iter().cloned() {
                     {
                         let selected = Some(&it.id) == active.as_ref();
                         let id = it.id.clone();
+                        let settings_label = theo_i18n::tr!("ui-workspace-settings", name = it.name.clone());
                         rsx! {
                             li { key: "{it.id}", class: "flex items-center gap-1",
                                 button {
@@ -159,8 +161,8 @@ pub fn WorkspaceSwitcher(
                                     button {
                                         r#type: "button",
                                         class: "btn btn-ghost btn-square btn-sm text-base-content/70",
-                                        "aria-label": "Settings of {it.name}",
-                                        title: "Settings of {it.name}",
+                                        "aria-label": "{settings_label}",
+                                        title: "{settings_label}",
                                         onclick: move |_| {
                                             open.set(false);
                                             h.call(());

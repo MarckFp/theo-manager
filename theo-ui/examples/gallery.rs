@@ -52,6 +52,8 @@ fn Gallery() -> Element {
                                 ActionButton { action: Action::Save }
                                 ActionButton { action: Action::Delete }
                                 IconButton { icon: Icon::Settings, label: "Settings" }
+                                // Label on wider screens, only the icon on phones.
+                                ActionButton { action: Action::Customize, compact: true }
                             }
                         }
                         Card { title: "Form",

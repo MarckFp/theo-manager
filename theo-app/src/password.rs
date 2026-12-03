@@ -10,11 +10,11 @@ pub const MIN_LEN: usize = 6;
 /// Each rule and whether `pw` meets it, in display order.
 pub fn rules(pw: &str) -> Vec<(String, bool)> {
     vec![
-        (format!("At least {MIN_LEN} characters"), pw.chars().count() >= MIN_LEN),
-        ("An uppercase letter".into(), pw.chars().any(char::is_uppercase)),
-        ("A lowercase letter".into(), pw.chars().any(char::is_lowercase)),
-        ("A number".into(), pw.chars().any(|c| c.is_ascii_digit())),
-        ("A symbol, for example ! ? # or -".into(), pw.chars().any(|c| !c.is_alphanumeric() && !c.is_whitespace())),
+        (theo_i18n::tr!("account-rule-length", count = MIN_LEN), pw.chars().count() >= MIN_LEN),
+        (theo_i18n::tr("account-rule-uppercase"), pw.chars().any(char::is_uppercase)),
+        (theo_i18n::tr("account-rule-lowercase"), pw.chars().any(char::is_lowercase)),
+        (theo_i18n::tr("account-rule-number"), pw.chars().any(|c| c.is_ascii_digit())),
+        (theo_i18n::tr("account-rule-symbol"), pw.chars().any(|c| !c.is_alphanumeric() && !c.is_whitespace())),
     ]
 }
 

@@ -13,6 +13,7 @@ use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 const PAGE: &str = "meetings/midweek";
 
@@ -42,11 +43,10 @@ fn next_monday(weekday: i64) -> String {
 }
 
 fn day_title(prefs: &Preferences, iso: &str) -> String {
-    let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     match parse_date(iso) {
         Some(d) => {
             let wd = (crate::prefs::days_from_ymd(d) + 3).rem_euclid(7) as usize;
-            format!("{} {}", names[wd], prefs.format_date(d))
+            theo_i18n::tr!("dates-weekday-date", weekday = theo_i18n::weekday_name(wd), date = prefs.format_date(d))
         }
         None => iso.to_string(),
     }
@@ -78,20 +78,20 @@ fn content_of(state: &AppState, w: &MidweekWeek) -> Option<WeekContent> {
 /// Title and description of a part: the planner's, else the workbook's, else the kind.
 fn part_text(p: &MwPart, content: Option<&WeekContent>) -> (String, String) {
     let c = content.and_then(|c| p.source.and_then(|n| c.parts.iter().find(|x| x.number == n)));
-    let title = p.title.clone().or_else(|| c.map(|c| c.title.clone())).unwrap_or_else(|| p.kind.label().to_string());
+    let title = p.title.clone().or_else(|| c.map(|c| c.title.clone())).unwrap_or_else(|| p.kind.label());
     let description = p.description.clone().or_else(|| c.map(|c| c.description.clone())).unwrap_or_default();
     (title, description)
 }
 
 fn name(dir: &Directory, prefs: &Preferences, id: u32) -> String {
-    dir.person(id).map(|p| p.display_name(prefs)).unwrap_or_else(|| "Unknown".into())
+    dir.person(id).map(|p| p.display_name(prefs)).unwrap_or_else(|| tr("common-unknown"))
 }
 
 fn status_tag(s: SendStatus) -> Option<Tag> {
     match s {
-        SendStatus::Sent => Some(Tag::new("Sent", Tone::Success).with_icon(Icon::Check)),
-        SendStatus::NotSent => Some(Tag::new("Not sent", Tone::Warning).with_icon(Icon::Clock)),
-        SendStatus::Changed => Some(Tag::new("Changed · not sent", Tone::Warning).with_icon(Icon::Edit)),
+        SendStatus::Sent => Some(Tag::new(tr("meetings-status-sent"), Tone::Success).with_icon(Icon::Check)),
+        SendStatus::NotSent => Some(Tag::new(tr("meetings-status-not-sent"), Tone::Warning).with_icon(Icon::Clock)),
+        SendStatus::Changed => Some(Tag::new(tr("meetings-status-changed"), Tone::Warning).with_icon(Icon::Edit)),
         SendStatus::Removed => None,
     }
 }
@@ -117,7 +117,7 @@ async fn pull(mut state: AppState, monday: String, planner: bool, lang: &'static
             }
         }
     }
-    Err(last.unwrap_or(crate::workbook::DownloadError { message: "This week is not in the workbooks yet.".into(), epub_url: None }))
+    Err(last.unwrap_or(crate::workbook::DownloadError { message: tr("meetings-workbook-week-missing"), epub_url: None }))
 }
 
 /// Keeps a workbook and (planners) plans its weeks. Returns the number of weeks.
@@ -143,8 +143,8 @@ pub fn MidweekPage() -> Element {
     let toaster = use_toaster();
     if !state.can_read(PAGE) {
         return rsx! {
-            Page { title: "Midweek meeting",
-                EmptyState { icon: Icon::Lock, title: "You do not have access to the midweek meeting", description: "Your own parts are in My assignments on the home page." }
+            Page { title: tr("common-midweek-meeting"),
+                EmptyState { icon: Icon::Lock, title: tr("meetings-no-access"), description: tr("meetings-no-access-help") }
             }
         };
     }
@@ -203,7 +203,7 @@ pub fn MidweekPage() -> Element {
                 match pull(state, monday.clone(), planner, lang).await {
                     Ok(n) => {
                         need_file.set(None);
-                        toaster.success(format!("Meeting plan updated from the workbook ({n} weeks)."));
+                        toaster.success(theo_i18n::tr!("meetings-plan-updated", count = n));
                     }
                     Err(e) => match e.epub_url {
                         Some(url) => need_file.set(Some((monday.clone(), url, e.message))),
@@ -227,16 +227,16 @@ pub fn MidweekPage() -> Element {
             "fill" => {
                 let (filled, left) = state.update_directory(|d| d.autofill_midweek(&weeks, wd));
                 if left > 0 {
-                    toaster.show(Tone::Warning, format!("{filled} places filled. {left} still empty: nobody fits."));
+                    toaster.show(Tone::Warning, theo_i18n::tr!("meetings-fill-partial", filled = filled, left = left));
                 } else if filled == 0 {
-                    toaster.success("Every place already has someone.");
+                    toaster.success(tr("meetings-fill-nothing"));
                 } else {
-                    toaster.success(format!("{filled} places filled."));
+                    toaster.success(theo_i18n::tr!("meetings-fill-done", filled = filled));
                 }
             }
             "clear" => {
                 state.update_directory(|d| d.clear_midweek(&weeks));
-                toaster.success("Assignments cleared.");
+                toaster.success(tr("meetings-cleared"));
             }
             _ => {}
         }
@@ -244,45 +244,46 @@ pub fn MidweekPage() -> Element {
     let actions = rsx! {
         ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
         if planner {
-            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: "Settings", onclick: move |_| settings.set(true) }
+            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("common-settings"), onclick: move |_| settings.set(true) }
             ActionButton {
                 action: Action::Regenerate,
                 variant: ButtonVariant::Secondary,
-                label: if downloading() { "Getting the plan…" } else if has_plan { "Refresh plan" } else { "Get the plan" },
+                label: tr(if downloading() { "meetings-getting-plan" } else if has_plan { "meetings-refresh-plan" } else { "meetings-get-plan" }),
                 loading: downloading(),
                 disabled: downloading(),
                 onclick: pull_now,
             }
             MenuButton {
-                label: "Autofill",
+                label: tr("meetings-autofill"),
                 icon: Icon::Magic,
                 items: vec![
-                    MenuItem::new("fill", if tab == "month" { "Fill the month" } else { "Fill this week" }, Icon::Magic).with_description("The best candidate for every empty place"),
-                    MenuItem::new("clear", if tab == "month" { "Clear the month" } else { "Clear this week" }, Icon::Trash).with_description("Empty every place"),
+                    MenuItem::new("fill", tr(if tab == "month" { "meetings-fill-month" } else { "meetings-fill-week" }), Icon::Magic).with_description(tr("meetings-fill-help")),
+                    MenuItem::new("clear", tr(if tab == "month" { "meetings-clear-month" } else { "meetings-clear-week" }), Icon::Trash).with_description(tr("meetings-clear-help")),
                 ],
                 onselect: on_fill,
             }
             ActionButton {
                 action: Action::Send,
-                label: if unsent.is_empty() { "Send".to_string() } else { format!("Send ({})", unsent.len()) },
+                label: if unsent.is_empty() { tr("meetings-send") } else { theo_i18n::tr!("meetings-send-count", count = unsent.len()) },
                 disabled: unsent.is_empty(),
                 onclick: move |_| confirm_send.set(true),
             }
         }
     };
 
+    let subtitle = theo_i18n::tr!("meetings-midweek-subtitle", congregation = congregation);
     rsx! {
         Page {
-            title: "Midweek meeting",
-            subtitle: "{congregation} · Our Christian Life and Ministry",
+            title: tr("common-midweek-meeting"),
+            subtitle,
             actions,
             StickyBar {
                 Segmented {
                     value: tab.clone(),
                     options: vec![
-                        Segment { value: "week".into(), label: "Week".into(), icon: Some(Icon::Calendar) },
-                        Segment { value: "month".into(), label: "Month".into(), icon: Some(Icon::Report) },
-                        Segment { value: "statistics".into(), label: "Statistics".into(), icon: Some(Icon::Chart) },
+                        Segment { value: "week".into(), label: tr("common-week"), icon: Some(Icon::Calendar) },
+                        Segment { value: "month".into(), label: tr("common-month"), icon: Some(Icon::Report) },
+                        Segment { value: "statistics".into(), label: tr("meetings-statistics"), icon: Some(Icon::Chart) },
                     ],
                     onchange: move |v: String| state.mw_tab.set(v),
                 }
@@ -298,7 +299,7 @@ pub fn MidweekPage() -> Element {
                 }
             }
             if downloading() {
-                Alert { tone: Tone::Info, title: "Getting the meeting plan…", "The workbook is downloaded from jw.org and read on this device." }
+                Alert { tone: Tone::Info, title: tr("meetings-getting-plan-title"), {tr("meetings-getting-plan-help")} }
             }
             if let Some((_, url, message)) = file_help {
                 FileNeeded { url, message, planner, onclose: move |_| need_file.set(None) }
@@ -311,14 +312,14 @@ pub fn MidweekPage() -> Element {
         }
         ConfirmDialog {
             open: confirm_send(),
-            title: if tab == "month" { format!("Send {}?", month_label(month)) } else { "Send this week?".to_string() },
-            message: "Everyone who can see the midweek meeting sees the assignments as they are now, and only the people whose parts are new, changed or removed get a notice.",
+            title: if tab == "month" { theo_i18n::tr!("meetings-send-month-title", month = month_label(month)) } else { tr("meetings-send-week-title") },
+            message: tr("meetings-send-message"),
             confirm: Action::Send,
             oncancel: move |_| confirm_send.set(false),
             onconfirm: move |_| {
                 let n = state.update_directory(|d| d.send_midweek(&scope_send, wd));
                 confirm_send.set(false);
-                toaster.success(if n == 1 { "1 week sent.".to_string() } else { format!("{n} weeks sent.") });
+                toaster.success(theo_i18n::tr!("meetings-weeks-sent", count = n));
             },
         }
         if settings() {
@@ -338,13 +339,13 @@ fn FileNeeded(url: String, message: String, planner: bool, onclose: EventHandler
     let lang = language(&state);
     let monday = (state.mw_monday)().unwrap_or_else(|| next_monday(weekday(&state)));
     rsx! {
-        Alert { tone: Tone::Info, title: "Get the workbook in two steps",
+        Alert { tone: Tone::Info, title: tr("meetings-file-needed-title"),
             Stack { gap: Gap::Sm,
-                Text { "{message} Download the official file from jw.org, then choose it here. It is read on this device only." }
+                Text { {theo_i18n::tr!("meetings-file-needed-help", reason = message.clone())} }
                 Cluster { gap: Gap::Sm,
-                    LinkButton { href: url.clone(), label: "1. Download from jw.org", icon: Icon::Download }
+                    LinkButton { href: url.clone(), label: tr("meetings-file-download"), icon: Icon::Download }
                     FileButton {
-                        label: "2. Choose the file",
+                        label: tr("meetings-file-choose"),
                         icon: Icon::Upload,
                         accept: ".epub",
                         on_file: move |(file, bytes): (String, Vec<u8>)| {
@@ -352,7 +353,7 @@ fn FileNeeded(url: String, message: String, planner: bool, onclose: EventHandler
                             match crate::workbook::read_epub(&bytes, &issue, &l) {
                                 Ok(wb) => {
                                     let n = save_workbook(&mut state, wb, planner);
-                                    toaster.success(format!("Workbook read: {n} weeks."));
+                                    toaster.success(theo_i18n::tr!("meetings-workbook-read", count = n));
                                     onclose.call(());
                                 }
                                 Err(e) => toaster.error(e),
@@ -373,12 +374,12 @@ fn SettingsDialog(onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Midweek meeting settings",
+            title: tr("meetings-settings-title"),
             actions: rsx! { ActionButton { action: Action::Done, onclick: move |_| onclose.call(()) } },
             Switch {
                 checked: on,
-                label: "Auxiliary classroom",
-                description: "A second hall for the Bible reading and the student parts, with its own counselor. New weeks use it; each week can switch it off.",
+                label: tr("meetings-aux-classroom"),
+                description: tr("meetings-aux-classroom-help"),
                 onchange: move |v: bool| state.update_directory(|d| d.midweek_settings.aux_classroom = v),
             }
         }
@@ -401,7 +402,7 @@ fn slot_views(dir: &Directory, prefs: &Preferences, w: &MidweekWeek, places: &[(
             // Readers see what was sent.
             let person = if planner { w.person_at(*role) } else { sent.and_then(|s| s.places.iter().find(|(k, _)| *k == crate::midweek::role_key(*role)).map(|(_, p)| *p)) };
             let away = person.is_some_and(|p| dir.is_away(p, date));
-            SlotView { label: label.clone(), person: person.map(|p| name(dir, prefs, p)), warning: (planner && away).then(|| "Away that day".to_string()) }
+            SlotView { label: label.clone(), person: person.map(|p| name(dir, prefs, p)), warning: (planner && away).then(|| tr("meetings-away-that-day")) }
         })
         .collect()
 }
@@ -422,12 +423,12 @@ fn WeekTab(monday: String, planner: bool) -> Element {
         return rsx! {
             EmptyState {
                 icon: Icon::BookOpen,
-                title: "No plan for this week yet",
-                description: if planner { "The workbook is fetched by itself when it is available. You can also plan the week by hand." } else { "It appears here when the planners have made it." },
+                title: tr("meetings-no-plan"),
+                description: tr(if planner { "meetings-no-plan-help-planner" } else { "meetings-no-plan-help" }),
             }
             if planner {
                 Cluster { justify: Justify::Center,
-                    ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: "Plan this week by hand", onclick: { let m = monday.clone(); move |_| state.update_directory(|d| d.add_midweek_week(&m)) } }
+                    ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: tr("meetings-plan-by-hand"), onclick: { let m = monday.clone(); move |_| state.update_directory(|d| d.add_midweek_week(&m)) } }
                 }
             }
         };
@@ -435,7 +436,7 @@ fn WeekTab(monday: String, planner: bool) -> Element {
     let content = content_of(&state, &w);
     let status = w.status(&date);
     if !planner && w.sent.is_none() {
-        return rsx! { EmptyState { icon: Icon::Clock, title: "Not sent yet", description: "The assignments of this week appear here when they are sent." } };
+        return rsx! { EmptyState { icon: Icon::Clock, title: tr("meetings-not-sent-yet"), description: tr("meetings-not-sent-yet-help") } };
     }
     // Events in the week (M-12, decision E1).
     let sunday = add_days(&monday, 6);
@@ -443,9 +444,9 @@ fn WeekTab(monday: String, planner: bool) -> Element {
     let songs: Vec<String> = w.songs.iter().flatten().map(|n| n.to_string()).collect();
     let (filled, places) = w.filled();
     let opening_places = {
-        let mut v = vec![("Chairman".to_string(), MwRole::Chairman)];
+        let mut v = vec![(tr("common-chairman"), MwRole::Chairman)];
         if w.aux_on {
-            v.push(("Aux. classroom counselor".to_string(), MwRole::AuxCounselor));
+            v.push((tr("meetings-slot-aux-counselor"), MwRole::AuxCounselor));
         }
         v
     };
@@ -454,7 +455,9 @@ fn WeekTab(monday: String, planner: bool) -> Element {
     let numbers: Vec<(u32, usize)> = w.parts().enumerate().map(|(i, p)| (p.id, i + 1)).collect();
     let section_count = w.sections.len();
     let first_living = w.sections.iter().position(|s| s.kind == SectionKind::Living);
-    let song_title = |n: Option<u16>| n.map(|n| format!("Song {n}")).unwrap_or_else(|| "Song".to_string());
+    let song_title = |n: Option<u16>| n.map(|n| theo_i18n::tr!("common-song-number", number = n)).unwrap_or_else(|| tr("common-song"));
+    // "19:00 · 4 min".
+    let at_minutes = |t: String, m: u32| theo_i18n::tr!("meetings-time-minutes", time = t, minutes = m);
     // Times from the congregation's start time (Settings › meetings).
     let start = state.active_congregation().and_then(|c| crate::midweek::minutes_of(&c.midweek.time)).unwrap_or(19 * 60);
     let tl = w.timeline(start);
@@ -464,10 +467,10 @@ fn WeekTab(monday: String, planner: bool) -> Element {
         if let Some(t) = status_tag(status) {
             tags.push(t);
         }
-        tags.push(Tag::new(format!("{filled} of {places} places"), if filled == places { Tone::Success } else { Tone::Neutral }).with_icon(Icon::Users));
+        tags.push(Tag::new(theo_i18n::tr!("meetings-places-filled", filled = filled, places = places), if filled == places { Tone::Success } else { Tone::Neutral }).with_icon(Icon::Users));
     }
     if w.source.is_some() && content.is_none() {
-        tags.push(Tag::new("Workbook not on this device", Tone::Warning).with_icon(Icon::Download));
+        tags.push(Tag::new(tr("meetings-workbook-not-on-device"), Tone::Warning).with_icon(Icon::Download));
     }
     let m = monday.clone();
     rsx! {
@@ -477,9 +480,9 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                 tone: if matches!(e.kind, crate::events::EventKind::RegionalConvention | crate::events::EventKind::CircuitAssembly) { Tone::Warning } else { Tone::Info },
                 title: "{e.title}",
                 if matches!(e.kind, crate::events::EventKind::RegionalConvention | crate::events::EventKind::CircuitAssembly) {
-                    "There is usually no midweek meeting this week. Switch on \"No meeting this week\"."
+                    {tr("meetings-event-no-meeting")}
                 } else {
-                    "This event is in the week of the meeting."
+                    {tr("meetings-event-in-week")}
                 }
             }
         }
@@ -489,12 +492,12 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                     Stack { gap: Gap::Xs,
                         Heading { level: HeadingLevel::H3, "{day_title(&prefs, &date)} · {at(tl.opening_song)} – {at(tl.end)}" }
                         Text { tone: TextTone::Muted,
-                            if w.reading.is_empty() { "Bible reading not set" } else { "{w.reading}" }
-                            if !songs.is_empty() { " · Songs {songs.join(\", \")}" }
+                            if w.reading.is_empty() { {tr("meetings-reading-not-set")} } else { "{w.reading}" }
+                            if !songs.is_empty() { {theo_i18n::tr!("meetings-songs-list", songs = songs.join(", "))} }
                         }
                     }
                     if planner {
-                        ActionButton { action: Action::Edit, variant: ButtonVariant::Ghost, label: "Reading and songs", onclick: move |_| editing_header.set(true) }
+                        ActionButton { action: Action::Edit, variant: ButtonVariant::Ghost, label: tr("meetings-reading-and-songs"), onclick: move |_| editing_header.set(true) }
                     }
                 }
                 Cluster { gap: Gap::Sm,
@@ -504,42 +507,42 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                 }
                 if planner {
                     Grid { cols: 2,
-                        Switch { checked: w.no_meeting, label: "No meeting this week", description: "For example a convention or an assembly week.", onchange: { let m = m.clone(); move |v: bool| state.update_directory(|d| d.set_midweek_no_meeting(&m, v)) } }
+                        Switch { checked: w.no_meeting, label: tr("meetings-no-meeting-week"), description: tr("meetings-no-meeting-week-help"), onchange: { let m = m.clone(); move |v: bool| state.update_directory(|d| d.set_midweek_no_meeting(&m, v)) } }
                         if dir.midweek_settings.aux_classroom {
-                            Switch { checked: w.aux_on, label: "Auxiliary classroom this week", description: "The Bible reading and student parts are given in both halls.", onchange: { let m = m.clone(); move |v: bool| state.update_directory(|d| d.set_midweek_aux(&m, v)) } }
+                            Switch { checked: w.aux_on, label: tr("meetings-aux-this-week"), description: tr("meetings-aux-this-week-help"), onchange: { let m = m.clone(); move |v: bool| state.update_directory(|d| d.set_midweek_aux(&m, v)) } }
                         }
                     }
                 }
             }
         }
         if w.no_meeting {
-            EmptyState { icon: Icon::Calendar, title: "No meeting this week", description: "Nothing to assign." }
+            EmptyState { icon: Icon::Calendar, title: tr("meetings-no-meeting-week"), description: tr("meetings-nothing-to-assign") }
         } else {
-            MeetingSection { title: "Opening", subtitle: format!("{} – {}", at(tl.opening_song), at(tl.parts.first().map(|x| x.1).unwrap_or(tl.concluding))), icon: Icon::Song,
+            MeetingSection { title: tr("meetings-opening"), subtitle: format!("{} – {}", at(tl.opening_song), at(tl.parts.first().map(|x| x.1).unwrap_or(tl.concluding))), icon: Icon::Song,
                 AssignmentRow {
                     number: "",
                     icon: Icon::User,
-                    title: "Chairman",
+                    title: tr("common-chairman"),
                     minutes: at(tl.opening_song),
-                    detail: "Presides over the whole meeting.",
+                    detail: tr("meetings-chairman-help"),
                     slots: slot_views(&dir, &prefs, &w, &opening_places, planner, &date),
                     on_slot: if planner { Some(EventHandler::new(move |i: usize| if let Some(r) = opening_roles.get(i) { choosing.set(Some(Choosing(*r))) })) } else { None },
                 }
-                AssignmentRow { number: "", icon: Icon::Song, title: song_title(w.songs[0]), minutes: format!("{} · {} min", at(tl.opening_song), crate::midweek::OPENING_SONG), slots: Vec::new() }
+                AssignmentRow { number: "", icon: Icon::Song, title: song_title(w.songs[0]), minutes: at_minutes(at(tl.opening_song), crate::midweek::OPENING_SONG), slots: Vec::new() }
                 AssignmentRow {
                     number: "",
                     icon: Icon::User,
-                    title: "Opening prayer",
-                    minutes: format!("{} · {} min", at(tl.opening_prayer), crate::midweek::OPENING_PRAYER),
-                    slots: slot_views(&dir, &prefs, &w, &[("Prayer".to_string(), MwRole::OpeningPrayer)], planner, &date),
+                    title: tr("meetings-opening-prayer"),
+                    minutes: at_minutes(at(tl.opening_prayer), crate::midweek::OPENING_PRAYER),
+                    slots: slot_views(&dir, &prefs, &w, &[(tr("common-prayer"), MwRole::OpeningPrayer)], planner, &date),
                     on_slot: if planner { Some(EventHandler::new(move |_| choosing.set(Some(Choosing(MwRole::OpeningPrayer))))) } else { None },
                 }
-                AssignmentRow { number: "", icon: Icon::User, title: "Opening comments", minutes: format!("{} · {} min", at(tl.opening_comments), crate::midweek::OPENING_COMMENTS), detail: "By the chairman.", slots: Vec::new() }
+                AssignmentRow { number: "", icon: Icon::User, title: tr("meetings-opening-comments"), minutes: at_minutes(at(tl.opening_comments), crate::midweek::OPENING_COMMENTS), detail: tr("meetings-by-the-chairman"), slots: Vec::new() }
             }
             for (si, s) in w.sections.iter().enumerate() {
                 {
                     let section_id = s.id;
-                    let title = s.title.clone().unwrap_or_else(|| s.kind.label().to_string());
+                    let title = s.title.clone().unwrap_or_else(|| s.kind.label());
                     let (icon, tone) = match s.kind {
                         SectionKind::Treasures => (Icon::BookOpen, SectionTone::Teal),
                         SectionKind::Ministry => (Icon::Footprints, SectionTone::Gold),
@@ -550,8 +553,12 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                         + if s.kind == SectionKind::Living && Some(si) == first_living { crate::midweek::MIDDLE_SONG } else { 0 };
                     let span = s.parts.first().and_then(|p| tl.part(p.id)).map(|t| {
                         let begin = if s.kind == SectionKind::Living && Some(si) == first_living { tl.middle_song.unwrap_or(t) } else { t };
-                        format!("{} – {} · ", at(begin), at(begin + minutes))
+                        (at(begin), at(begin + minutes))
                     });
+                    let subtitle = match span {
+                        Some((from, to)) => theo_i18n::tr!("meetings-span-minutes", from = from, to = to, minutes = minutes),
+                        None => theo_i18n::tr!("common-min-short", count = minutes),
+                    };
                     let last_section = si + 1 == section_count;
                     let middle_song = s.kind == SectionKind::Living && Some(si) == first_living;
                     let m_up = monday.clone();
@@ -560,44 +567,44 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                         MeetingSection {
                             key: "{section_id}",
                             title,
-                            subtitle: format!("{}{minutes} min", span.unwrap_or_default()),
+                            subtitle,
                             icon,
                             tone,
                             actions: if planner {
                                 Some(rsx! {
                                     if si > 0 {
-                                        IconButton { icon: Icon::MoveUp, label: "Move the section up", onclick: move |_| state.update_directory(|d| d.move_midweek_section(&m_up, section_id, -1)) }
+                                        IconButton { icon: Icon::MoveUp, label: tr("meetings-section-up"), onclick: move |_| state.update_directory(|d| d.move_midweek_section(&m_up, section_id, -1)) }
                                     }
                                     if !last_section {
-                                        IconButton { icon: Icon::MoveDown, label: "Move the section down", onclick: move |_| state.update_directory(|d| d.move_midweek_section(&m_down, section_id, 1)) }
+                                        IconButton { icon: Icon::MoveDown, label: tr("meetings-section-down"), onclick: move |_| state.update_directory(|d| d.move_midweek_section(&m_down, section_id, 1)) }
                                     }
                                 })
                             } else {
                                 None
                             },
                             if middle_song {
-                                AssignmentRow { number: "", icon: Icon::Song, title: song_title(w.songs[1]), minutes: format!("{} · {} min", at(tl.middle_song.unwrap_or(0)), crate::midweek::MIDDLE_SONG), slots: Vec::new() }
+                                AssignmentRow { number: "", icon: Icon::Song, title: song_title(w.songs[1]), minutes: at_minutes(at(tl.middle_song.unwrap_or(0)), crate::midweek::MIDDLE_SONG), slots: Vec::new() }
                             }
                             if s.parts.is_empty() {
-                                Text { tone: TextTone::Muted, "No parts." }
+                                Text { tone: TextTone::Muted, {tr("meetings-no-parts")} }
                             }
                             for p in s.parts.iter() {
                                 {
                                     let (title, detail) = part_text(p, content.as_ref());
                                     let mut places: Vec<(String, MwRole)> = Vec::new();
                                     let main_label = match p.kind {
-                                        PartKind::BibleStudy => "Conductor",
-                                        k if k.second().is_some() || k == PartKind::BibleReading || k == PartKind::StudentTalk => "Student",
-                                        _ => "Speaker",
+                                        PartKind::BibleStudy => "meetings-slot-conductor",
+                                        k if k.has_second() || k == PartKind::BibleReading || k == PartKind::StudentTalk => "meetings-slot-student",
+                                        _ => "meetings-slot-speaker",
                                     };
-                                    places.push((main_label.to_string(), MwRole::Main(p.id)));
+                                    places.push((tr(main_label), MwRole::Main(p.id)));
                                     if let Some(second) = p.kind.second() {
-                                        places.push((second.to_string(), MwRole::Assistant(p.id)));
+                                        places.push((second, MwRole::Assistant(p.id)));
                                     }
                                     if w.aux_on && p.kind.in_aux_classroom() {
-                                        places.push(("Aux. classroom".to_string(), MwRole::AuxMain(p.id)));
-                                        if p.kind.second().is_some() {
-                                            places.push(("Aux. assistant".to_string(), MwRole::AuxAssistant(p.id)));
+                                        places.push((tr("meetings-slot-aux"), MwRole::AuxMain(p.id)));
+                                        if p.kind.has_second() {
+                                            places.push((tr("meetings-slot-aux-assistant"), MwRole::AuxAssistant(p.id)));
                                         }
                                     }
                                     let roles: Vec<MwRole> = places.iter().map(|(_, r)| *r).collect();
@@ -612,9 +619,9 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                                             number,
                                             title,
                                             minutes: match tl.part(pid) {
-                                                Some(t) if p.kind.has_counsel() => format!("{} · {} min + {} counsel", at(t), p.minutes, crate::midweek::COUNSEL),
-                                                Some(t) => format!("{} · {} min", at(t), p.minutes),
-                                                None => format!("{} min", p.minutes),
+                                                Some(t) if p.kind.has_counsel() => theo_i18n::tr!("meetings-time-minutes-counsel", time = at(t), minutes = p.minutes, counsel = crate::midweek::COUNSEL),
+                                                Some(t) => at_minutes(at(t), u32::from(p.minutes)),
+                                                None => theo_i18n::tr!("common-min-short", count = p.minutes),
                                             },
                                             detail,
                                             slots: slot_views(&dir, &prefs, &w, &places, planner, &date),
@@ -628,29 +635,29 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                             }
                             if planner {
                                 Cluster { gap: Gap::Sm,
-                                    ActionButton { action: Action::Add, variant: ButtonVariant::Ghost, label: "Add part", onclick: move |_| editing.set(Some((section_id, None))) }
-                                    ActionButton { action: Action::Delete, variant: ButtonVariant::Ghost, label: "Delete section", onclick: move |_| confirm_section.set(Some(section_id)) }
+                                    ActionButton { action: Action::Add, variant: ButtonVariant::Ghost, label: tr("meetings-add-part"), onclick: move |_| editing.set(Some((section_id, None))) }
+                                    ActionButton { action: Action::Delete, variant: ButtonVariant::Ghost, label: tr("meetings-delete-section"), onclick: move |_| confirm_section.set(Some(section_id)) }
                                 }
                             }
                         }
                     }
                 }
             }
-            MeetingSection { title: "Closing", subtitle: format!("{} – {}", at(tl.concluding), at(tl.end)), icon: Icon::Song,
-                AssignmentRow { number: "", icon: Icon::User, title: "Concluding comments", minutes: format!("{} · {} min", at(tl.concluding), crate::midweek::CONCLUDING_COMMENTS), detail: "By the chairman.", slots: Vec::new() }
-                AssignmentRow { number: "", icon: Icon::Song, title: song_title(w.songs[2]), minutes: format!("{} · {} min", at(tl.closing_song), crate::midweek::CLOSING_SONG), slots: Vec::new() }
+            MeetingSection { title: tr("meetings-closing"), subtitle: format!("{} – {}", at(tl.concluding), at(tl.end)), icon: Icon::Song,
+                AssignmentRow { number: "", icon: Icon::User, title: tr("meetings-concluding-comments"), minutes: at_minutes(at(tl.concluding), crate::midweek::CONCLUDING_COMMENTS), detail: tr("meetings-by-the-chairman"), slots: Vec::new() }
+                AssignmentRow { number: "", icon: Icon::Song, title: song_title(w.songs[2]), minutes: at_minutes(at(tl.closing_song), crate::midweek::CLOSING_SONG), slots: Vec::new() }
                 AssignmentRow {
                     number: "",
                     icon: Icon::User,
-                    title: "Closing prayer",
-                    minutes: format!("{} · {} min", at(tl.closing_prayer), crate::midweek::CLOSING_PRAYER),
-                    slots: slot_views(&dir, &prefs, &w, &[("Prayer".to_string(), MwRole::ClosingPrayer)], planner, &date),
+                    title: tr("meetings-closing-prayer"),
+                    minutes: at_minutes(at(tl.closing_prayer), crate::midweek::CLOSING_PRAYER),
+                    slots: slot_views(&dir, &prefs, &w, &[(tr("common-prayer"), MwRole::ClosingPrayer)], planner, &date),
                     on_slot: if planner { Some(EventHandler::new(move |_| choosing.set(Some(Choosing(MwRole::ClosingPrayer))))) } else { None },
                 }
             }
             if planner {
                 Cluster { justify: Justify::Center,
-                    ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: "Add section", onclick: move |_| adding_section.set(true) }
+                    ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: tr("meetings-add-section"), onclick: move |_| adding_section.set(true) }
                 }
             }
         }
@@ -668,8 +675,8 @@ fn WeekTab(monday: String, planner: bool) -> Element {
         }
         ConfirmDialog {
             open: confirm_section().is_some(),
-            title: "Delete this section?",
-            message: "Its parts and their assignments are deleted from this week.",
+            title: tr("meetings-delete-section-title"),
+            message: tr("meetings-delete-section-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm_section.set(None),
             onconfirm: {
@@ -688,10 +695,9 @@ fn WeekTab(monday: String, planner: bool) -> Element {
 fn weeks_ago(from: &str, to: &str) -> String {
     let days = crate::territories::days_between(from, to).unwrap_or(0);
     match days / 7 {
-        0 => "this week".into(),
-        1 => "1 week ago".into(),
-        n if n < 9 => format!("{n} weeks ago"),
-        n => format!("{} months ago", n * 7 / 30),
+        0 => tr("meetings-ago-this-week"),
+        n if n < 9 => theo_i18n::tr!("meetings-ago-weeks", count = n),
+        n => theo_i18n::tr!("meetings-ago-months", count = n * 7 / 30),
     }
 }
 
@@ -710,26 +716,26 @@ fn ChooseDialog(monday: String, role: MwRole, onclose: EventHandler<()>) -> Elem
     let q = crate::people::fold(&query());
     let row = |c: &MwCandidate| {
         let this = match &c.last_this {
-            Some(d) => format!("This part {}", weeks_ago(d, &monday)),
-            None => "Never had this part".to_string(),
+            Some(d) => theo_i18n::tr!("meetings-last-this-part", when = weeks_ago(d, &monday)),
+            None => tr("meetings-never-this-part"),
         };
         let any = match &c.last_any {
-            Some(d) => format!("any part {}", weeks_ago(d, &monday)),
-            None => "never any part".to_string(),
+            Some(d) => theo_i18n::tr!("meetings-last-any-part", when = weeks_ago(d, &monday)),
+            None => tr("meetings-never-any-part"),
         };
         let mut r = Row::new(c.person.to_string(), name(&dir, &prefs, c.person)).with_subtitle(format!("{this} · {any}"));
         if c.fit == MwFit::Away {
-            r = r.with_tag(Tag::new("Away", Tone::Error).with_icon(Icon::Absence));
+            r = r.with_tag(Tag::new(tr("meetings-away"), Tone::Error).with_icon(Icon::Absence));
         } else if let Some(b) = c.busy.first() {
-            r = r.with_tag(Tag::new(format!("Also: {b}"), Tone::Warning).with_icon(Icon::Warning));
+            r = r.with_tag(Tag::new(theo_i18n::tr!("meetings-also", role = b), Tone::Warning).with_icon(Icon::Warning));
         }
         r
     };
     let matches = |c: &&MwCandidate| q.is_empty() || crate::people::fold(&name(&dir, &prefs, c.person)).contains(&q);
     let groups = vec![
-        RowGroup { title: "Available".into(), rows: candidates.iter().filter(matches).filter(|c| c.fit == MwFit::Available && c.busy.is_empty()).map(row).collect() },
-        RowGroup { title: "Already has a part this week".into(), rows: candidates.iter().filter(matches).filter(|c| c.fit == MwFit::Available && !c.busy.is_empty()).map(row).collect() },
-        RowGroup { title: "Away that day".into(), rows: candidates.iter().filter(matches).filter(|c| c.fit == MwFit::Away).map(row).collect() },
+        RowGroup { title: tr("meetings-group-available"), rows: candidates.iter().filter(matches).filter(|c| c.fit == MwFit::Available && c.busy.is_empty()).map(row).collect() },
+        RowGroup { title: tr("meetings-group-busy"), rows: candidates.iter().filter(matches).filter(|c| c.fit == MwFit::Available && !c.busy.is_empty()).map(row).collect() },
+        RowGroup { title: tr("meetings-away-that-day"), rows: candidates.iter().filter(matches).filter(|c| c.fit == MwFit::Away).map(row).collect() },
     ]
     .into_iter()
     .filter(|g| !g.rows.is_empty())
@@ -741,16 +747,16 @@ fn ChooseDialog(monday: String, role: MwRole, onclose: EventHandler<()>) -> Elem
             open: true,
             onclose: move |_| onclose.call(()),
             title: "{label}",
-            description: format!("{} · The longest without this part first.", day_title(&prefs, &meeting_date(&monday, wd))),
+            description: theo_i18n::tr!("meetings-choose-help", day = day_title(&prefs, &meeting_date(&monday, wd))),
             Stack {
-                TextInput { kind: InputKind::Search, value: query(), placeholder: "Search", oninput: move |v| query.set(v) }
+                TextInput { kind: InputKind::Search, value: query(), placeholder: tr("common-search"), oninput: move |v| query.set(v) }
                 if groups.is_empty() {
-                    Text { tone: TextTone::Muted, "Nobody has the privilege for this part. Give it in Users › Privileges." }
+                    Text { tone: TextTone::Muted, {tr("meetings-choose-nobody")} }
                 } else {
                     ChoiceList {
                         groups,
                         selected: current,
-                        none_label: "Nobody",
+                        none_label: tr("common-nobody"),
                         on_choose: move |v: Option<String>| {
                             state.update_directory(|d| d.assign_midweek(&m, role, v.and_then(|x| x.parse().ok())));
                             onclose.call(());
@@ -787,7 +793,7 @@ fn PartDialog(monday: String, section: u32, part: Option<u32>, onclose: EventHan
         let draft = PartDraft { kind: Some(PartKind::parse(&kind())), title: if part.is_none() { title() } else { t }, description: d, minutes: minutes() };
         match state.update_directory(|x| x.save_midweek_part(&m, section, part, &draft)) {
             Ok(_) => {
-                toaster.success("Part saved.");
+                toaster.success(tr("meetings-part-saved"));
                 onclose.call(());
             }
             Err(e) => error.set(Some(e)),
@@ -798,15 +804,15 @@ fn PartDialog(monday: String, section: u32, part: Option<u32>, onclose: EventHan
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if existing.is_some() { "Edit part" } else { "Add part" },
-            description: "Changes stay when the workbook is refreshed.",
+            title: tr(if existing.is_some() { "meetings-edit-part" } else { "meetings-add-part" }),
+            description: tr("meetings-part-help"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
                     on_cancel: move |_| onclose.call(()),
                     on_delete: part.map(|p| EventHandler::new(move |_| {
                         state.update_directory(|d| d.delete_midweek_part(&m2, p));
-                        toaster.success("Part deleted.");
+                        toaster.success(tr("meetings-part-deleted"));
                         onclose.call(());
                     })),
                 }
@@ -816,17 +822,17 @@ fn PartDialog(monday: String, section: u32, part: Option<u32>, onclose: EventHan
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 Grid { cols: 2,
-                    Field { label: "Kind", help: "Decides who can have it.",
+                    Field { label: tr("meetings-part-kind"), help: tr("meetings-part-kind-help"),
                         Select { value: kind(), options, onchange: move |v| kind.set(v) }
                     }
-                    Field { label: "Minutes", required: true,
+                    Field { label: tr("common-minutes"), required: true,
                         TextInput { kind: InputKind::Count, value: minutes(), oninput: move |v| minutes.set(v) }
                     }
                 }
-                Field { label: "Title", required: part.is_none(),
+                Field { label: tr("common-title"), required: part.is_none(),
                     TextInput { value: title(), oninput: move |v| title.set(v) }
                 }
-                Field { label: "Description",
+                Field { label: tr("common-description"),
                     TextArea { value: description(), rows: 4, oninput: move |v| description.set(v) }
                 }
             }
@@ -844,22 +850,22 @@ fn SectionDialog(monday: String, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Add section",
-            description: "For example for the circuit overseer's visit.",
+            title: tr("meetings-add-section"),
+            description: tr("meetings-add-section-help"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
                 ActionButton {
                     action: Action::Add,
                     onclick: move |_| match state.update_directory(|d| d.add_midweek_section(&monday, &title())) {
                         Ok(_) => {
-                            toaster.success("Section added.");
+                            toaster.success(tr("meetings-section-added"));
                             onclose.call(());
                         }
                         Err(e) => error.set(Some(e)),
                     },
                 }
             },
-            Field { label: "Title", required: true, error: error(),
+            Field { label: tr("common-title"), required: true, error: error(),
                 TextInput { value: title(), oninput: move |v| title.set(v) }
             }
         }
@@ -879,7 +885,7 @@ fn HeaderDialog(monday: String, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Bible reading and songs",
+            title: tr("meetings-reading-and-songs-title"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
                 ActionButton {
@@ -892,13 +898,13 @@ fn HeaderDialog(monday: String, onclose: EventHandler<()>) -> Element {
                 }
             },
             Stack {
-                Field { label: "Bible reading",
+                Field { label: tr("meetings-kind-bible-reading"),
                     TextInput { value: reading(), oninput: move |v| reading.set(v) }
                 }
                 Grid { cols: 3,
-                    Field { label: "Opening song", TextInput { kind: InputKind::Count, value: s1(), oninput: move |v| s1.set(v) } }
-                    Field { label: "Middle song", TextInput { kind: InputKind::Count, value: s2(), oninput: move |v| s2.set(v) } }
-                    Field { label: "Closing song", TextInput { kind: InputKind::Count, value: s3(), oninput: move |v| s3.set(v) } }
+                    Field { label: tr("meetings-opening-song"), TextInput { kind: InputKind::Count, value: s1(), oninput: move |v| s1.set(v) } }
+                    Field { label: tr("meetings-middle-song"), TextInput { kind: InputKind::Count, value: s2(), oninput: move |v| s2.set(v) } }
+                    Field { label: tr("meetings-closing-song"), TextInput { kind: InputKind::Count, value: s3(), oninput: move |v| s3.set(v) } }
                 }
             }
         }
@@ -926,8 +932,8 @@ fn MonthTab(month: Ym, planner: bool) -> Element {
                     match w {
                         None => rsx! {
                             Card { key: "{m}", title: day_title(&prefs, &date), icon: Icon::Calendar,
-                                Text { tone: TextTone::Muted, "No plan yet." }
-                                TextLink { icon: Icon::ArrowRight, onclick: open, "Open the week" }
+                                Text { tone: TextTone::Muted, {tr("meetings-no-plan-yet")} }
+                                TextLink { icon: Icon::ArrowRight, onclick: open, {tr("meetings-open-week")} }
                             }
                         },
                         Some(w) => {
@@ -939,11 +945,11 @@ fn MonthTab(month: Ym, planner: bool) -> Element {
                                     let p = if planner { w.person_at(role) } else { w.sent.as_ref().and_then(|s| s.places.iter().find(|(k, _)| *k == crate::midweek::role_key(role)).map(|(_, p)| *p)) };
                                     p.map(|p| name(&dir, &prefs, p))
                                 };
-                                items.push(StatItem::new("Chairman", who(MwRole::Chairman).unwrap_or_else(|| "–".into())));
+                                items.push(StatItem::new(tr("common-chairman"), who(MwRole::Chairman).unwrap_or_else(|| "–".into())));
                                 for p in w.parts() {
                                     let (t, _) = part_text(p, content.as_ref());
                                     let mut v = who(MwRole::Main(p.id)).unwrap_or_else(|| "–".into());
-                                    if p.kind.second().is_some()
+                                    if p.kind.has_second()
                                         && let Some(a) = who(MwRole::Assistant(p.id))
                                     {
                                         v.push_str(&format!(" · {a}"));
@@ -953,7 +959,7 @@ fn MonthTab(month: Ym, planner: bool) -> Element {
                                 }
                             }
                             let status = w.status(&date);
-                            let reading_text = if w.no_meeting { "No meeting this week".to_string() } else { w.reading.clone() };
+                            let reading_text = if w.no_meeting { tr("meetings-no-meeting-week") } else { w.reading.clone() };
                             rsx! {
                                 Card { key: "{m}", title: day_title(&prefs, &date), icon: Icon::BookOpen,
                                     Cluster { justify: Justify::Between,
@@ -965,9 +971,9 @@ fn MonthTab(month: Ym, planner: bool) -> Element {
                                     if visible && !items.is_empty() {
                                         StatList { items }
                                     } else if !visible {
-                                        Text { tone: TextTone::Muted, "Not sent yet." }
+                                        Text { tone: TextTone::Muted, {tr("meetings-not-sent-yet-short")} }
                                     }
-                                    TextLink { icon: Icon::ArrowRight, onclick: open, "Open the week" }
+                                    TextLink { icon: Icon::ArrowRight, onclick: open, {tr("meetings-open-week")} }
                                 }
                             }
                         }
@@ -1006,29 +1012,29 @@ fn StatisticsTab() -> Element {
         Segmented {
             value: period(),
             options: vec![
-                Segment { value: "3".into(), label: "Last 3 months".into(), icon: Some(Icon::Calendar) },
-                Segment { value: "6".into(), label: "Last 6 months".into(), icon: Some(Icon::Calendar) },
-                Segment { value: "12".into(), label: "Last 12 months".into(), icon: Some(Icon::History) },
+                Segment { value: "3".into(), label: theo_i18n::tr!("meetings-last-months", count = 3), icon: Some(Icon::Calendar) },
+                Segment { value: "6".into(), label: theo_i18n::tr!("meetings-last-months", count = 6), icon: Some(Icon::Calendar) },
+                Segment { value: "12".into(), label: theo_i18n::tr!("meetings-last-months", count = 12), icon: Some(Icon::History) },
             ],
             onchange: move |v: String| period.set(v),
         }
         Grid { cols: 4, gap: Gap::Sm, compact: true,
-            Card { StatTile { label: "Meetings", value: weeks.len().to_string(), icon: Icon::BookOpen, delta: "planned weeks".to_string() } }
-            Card { StatTile { label: "Places filled", value: format!("{}%", (filled * 100).checked_div(places).unwrap_or(0)), icon: Icon::Check, delta: format!("{filled} of {places}") } }
-            Card { StatTile { label: "Had a part", value: format!("{with_part} of {}", per_person.len()), icon: Icon::Users, delta: "with a privilege".to_string() } }
-            Card { StatTile { label: "Parts per person", value: if with_part > 0 { format!("{:.1}", filled as f64 / with_part as f64) } else { "–".into() }, icon: Icon::User, delta: "on average".to_string() } }
+            Card { StatTile { label: tr("common-meetings"), value: weeks.len().to_string(), icon: Icon::BookOpen, delta: tr("meetings-stat-planned-weeks") } }
+            Card { StatTile { label: tr("meetings-stat-places-filled"), value: format!("{}%", (filled * 100).checked_div(places).unwrap_or(0)), icon: Icon::Check, delta: theo_i18n::tr!("common-of-total", shown = filled, total = places) } }
+            Card { StatTile { label: tr("meetings-stat-had-part"), value: theo_i18n::tr!("common-of-total", shown = with_part, total = per_person.len()), icon: Icon::Users, delta: tr("meetings-stat-with-privilege") } }
+            Card { StatTile { label: tr("meetings-stat-parts-per-person"), value: if with_part > 0 { format!("{:.1}", filled as f64 / with_part as f64) } else { "–".into() }, icon: Icon::User, delta: tr("meetings-stat-on-average") } }
         }
         Grid { cols: 2,
-            Card { title: "Assignments per person", icon: Icon::Users,
+            Card { title: tr("meetings-stat-per-person"), icon: Icon::Users,
                 if per_person.is_empty() {
-                    Text { tone: TextTone::Muted, "Nobody has a midweek privilege yet." }
+                    Text { tone: TextTone::Muted, {tr("meetings-stat-nobody")} }
                 } else {
                     Stack { gap: Gap::Sm,
                         for (p, n) in per_person.iter().take(20) {
                             ProgressRow {
                                 key: "{p}",
                                 label: name(&dir, &prefs, *p),
-                                detail: if *n == 1 { "1 part".to_string() } else { format!("{n} parts") },
+                                detail: theo_i18n::tr!("meetings-parts-count", count = *n),
                                 value: *n as f64,
                                 max: top as f64,
                                 tone: if *n == 0 { Tone::Warning } else { Tone::Neutral },
@@ -1038,7 +1044,7 @@ fn StatisticsTab() -> Element {
                 }
             }
             Stack {
-                Card { title: "Longest without a part", icon: Icon::History,
+                Card { title: tr("meetings-stat-longest"), icon: Icon::History,
                     ItemList {
                         compact: true,
                         items: longest
@@ -1048,15 +1054,15 @@ fn StatisticsTab() -> Element {
                                 icon: if last.is_none() { Icon::Warning } else { Icon::User },
                                 title: name(&dir, &prefs, *p),
                                 subtitle: match last {
-                                    Some(d) => format!("Last part {}", weeks_ago(d, &to)),
-                                    None => "Never had a part".into(),
+                                    Some(d) => theo_i18n::tr!("meetings-last-part", when = weeks_ago(d, &to)),
+                                    None => tr("meetings-never-part"),
                                 },
                                 meta: String::new(),
                             })
                             .collect::<Vec<_>>(),
                     }
                 }
-                Card { title: "Parts by kind", icon: Icon::Chart,
+                Card { title: tr("meetings-stat-by-kind"), icon: Icon::Chart,
                     Stack { gap: Gap::Sm,
                         for (k, n) in per_kind.iter() {
                             ProgressRow { key: "{k:?}", label: k.label(), detail: format!("{n}"), value: *n as f64, max: kind_top as f64, tone: Tone::Neutral }
@@ -1086,7 +1092,7 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
     for w in &weeks {
         let date = day_title(&prefs, &meeting_date(&w.monday, wd));
         if w.no_meeting {
-            let mut r = vec![date, String::new(), "No meeting".into(), String::new(), String::new()];
+            let mut r = vec![date, String::new(), tr("meetings-no-meeting"), String::new(), String::new()];
             if aux {
                 r.extend([String::new(), String::new()]);
             }
@@ -1107,26 +1113,26 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
             }
             rows.push(r);
         };
-        line(at(tl.opening_song), "Chairman".into(), who(MwRole::Chairman), String::new(), if w.aux_on { who(MwRole::AuxCounselor) } else { String::new() }, String::new());
-        line(at(tl.opening_prayer), w.songs[0].map(|n| format!("Song {n} · opening prayer")).unwrap_or_else(|| "Opening prayer".into()), who(MwRole::OpeningPrayer), String::new(), String::new(), String::new());
+        line(at(tl.opening_song), tr("common-chairman"), who(MwRole::Chairman), String::new(), if w.aux_on { who(MwRole::AuxCounselor) } else { String::new() }, String::new());
+        line(at(tl.opening_prayer), w.songs[0].map(|n| theo_i18n::tr!("meetings-export-song-opening-prayer", number = n)).unwrap_or_else(|| tr("meetings-opening-prayer")), who(MwRole::OpeningPrayer), String::new(), String::new(), String::new());
         for (i, p) in w.parts().enumerate() {
             let (title, _) = part_text(p, content.as_ref());
             let in_aux = w.aux_on && p.kind.in_aux_classroom();
             line(
                 tl.part(p.id).map(at).unwrap_or_default(),
-                format!("{}. {title} ({} min)", i + 1, p.minutes),
+                theo_i18n::tr!("meetings-export-part", number = i + 1, title = title, minutes = p.minutes),
                 who(MwRole::Main(p.id)),
-                if p.kind.second().is_some() { who(MwRole::Assistant(p.id)) } else { String::new() },
+                if p.kind.has_second() { who(MwRole::Assistant(p.id)) } else { String::new() },
                 if in_aux { who(MwRole::AuxMain(p.id)) } else { String::new() },
-                if in_aux && p.kind.second().is_some() { who(MwRole::AuxAssistant(p.id)) } else { String::new() },
+                if in_aux && p.kind.has_second() { who(MwRole::AuxAssistant(p.id)) } else { String::new() },
             );
         }
-        line(at(tl.closing_prayer), w.songs[2].map(|n| format!("Song {n} · closing prayer")).unwrap_or_else(|| "Closing prayer".into()), who(MwRole::ClosingPrayer), String::new(), String::new(), String::new());
+        line(at(tl.closing_prayer), w.songs[2].map(|n| theo_i18n::tr!("meetings-export-song-closing-prayer", number = n)).unwrap_or_else(|| tr("meetings-closing-prayer")), who(MwRole::ClosingPrayer), String::new(), String::new(), String::new());
     }
-    let mut columns: Vec<String> = ["Date", "Time", "Part", "Assigned", "Assistant or reader"].iter().map(|c| c.to_string()).collect();
+    let mut columns: Vec<String> = ["common-date", "common-time", "meetings-part", "meetings-export-assigned", "meetings-export-second"].iter().map(|c| tr(c)).collect();
     let mut widths = vec![1.6, 0.6, 3.2, 1.6, 1.6];
     if aux {
-        columns.extend(["Auxiliary classroom".to_string(), "Aux. assistant".to_string()]);
+        columns.extend([tr("meetings-aux-classroom"), tr("meetings-slot-aux-assistant")]);
         widths.extend([1.6, 1.6]);
     }
     let range = match (months.first(), months.last()) {
@@ -1135,8 +1141,8 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
         _ => String::new(),
     };
     crate::export::Table {
-        title: format!("{} · Midweek meeting", state.active_congregation().map(|c| c.name).unwrap_or_default()),
-        subtitle: if planner { range } else { format!("{range} · as sent") },
+        title: format!("{} · {}", state.active_congregation().map(|c| c.name).unwrap_or_default(), tr("common-midweek-meeting")),
+        subtitle: if planner { range } else { theo_i18n::tr!("meetings-export-as-sent", range = range) },
         columns,
         widths,
         rows,
@@ -1153,12 +1159,12 @@ fn ExportDialog(first: Ym, planner: bool, onclose: EventHandler<()>) -> Element 
     let months: Vec<Ym> = (0..count()).map(|i| crate::reports::shift(from(), i as i32)).collect();
     let preview = export_table(&state, &months, planner);
     let meetings = preview.rows.iter().map(|r| r[0].clone()).collect::<BTreeSet<_>>().len();
-    let meetings_text = if meetings == 1 { "1 meeting.".to_string() } else { format!("{meetings} meetings.") };
+    let meetings_text = theo_i18n::tr!("meetings-export-count", count = meetings);
     let save = move |format: crate::export::Format| {
         let months: Vec<Ym> = (0..count()).map(|i| crate::reports::shift(from(), i as i32)).collect();
         let table = export_table(&state, &months, planner);
         if table.rows.is_empty() {
-            toaster.error("There are no meetings to export in these months.");
+            toaster.error(tr("meetings-export-empty"));
             return;
         }
         let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
@@ -1166,21 +1172,21 @@ fn ExportDialog(first: Ym, planner: bool, onclose: EventHandler<()>) -> Element 
         super::users::save_export(&table, format, &congregation, &format!("midweek-{:04}-{:02}-{}m", f.0, f.1, count()), toaster);
         onclose.call(());
     };
-    let counts: Vec<SelectOption> = (1..=12).map(|n| SelectOption::new(n.to_string(), if n == 1 { "1 month".to_string() } else { format!("{n} months") })).collect();
+    let counts: Vec<SelectOption> = (1..=12).map(|n| SelectOption::new(n.to_string(), theo_i18n::tr!("common-months-count", count = n))).collect();
     rsx! {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Export the midweek meeting",
-            description: "Every meeting of the chosen months, one line per part, with the time and who has it.",
+            title: tr("meetings-export-title"),
+            description: tr("meetings-export-help"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
             },
             Stack {
-                Field { label: "From",
+                Field { label: tr("common-from"),
                     MonthPicker { value: from(), min: crate::reports::shift(this_month(), -24), max: crate::reports::shift(this_month(), 12), today: this_month(), full_width: true, onchange: move |m| from.set(m) }
                 }
-                Field { label: "How many months",
+                Field { label: tr("meetings-export-how-many"),
                     Select { value: count().to_string(), options: counts, onchange: move |v: String| count.set(v.parse().unwrap_or(1)) }
                 }
                 Text { tone: TextTone::Small, "{meetings_text}" }
@@ -1217,7 +1223,7 @@ pub(super) fn next_meeting_lines(state: &AppState, with_times: bool) -> Option<(
     // "19:26 " before each line, or nothing (the widget has no room for it).
     let time = |m: u32| if with_times { format!("{} ", at(m)) } else { String::new() };
     if sent.no_meeting {
-        return Some((format!("{} · no meeting", day_title(&prefs, &date)), Vec::new()));
+        return Some((theo_i18n::tr!("meetings-day-no-meeting", day = day_title(&prefs, &date)), Vec::new()));
     }
     let me = state.me();
     let who = |role: MwRole| sent.places.iter().find(|(k, _)| *k == crate::midweek::role_key(role)).map(|(_, p)| *p);
@@ -1231,19 +1237,20 @@ pub(super) fn next_meeting_lines(state: &AppState, with_times: bool) -> Option<(
         let mine = me.is_some_and(|m| ids.contains(&m));
         lines.push((label, ids.iter().map(|p| name(&dir, &prefs, *p)).collect::<Vec<_>>().join(" · "), mine));
     };
-    push(format!("{}Chairman", time(tl.opening_song)), vec![who(MwRole::Chairman)]);
+    push(format!("{}{}", time(tl.opening_song), tr("common-chairman")), vec![who(MwRole::Chairman)]);
     if w.aux_on {
-        push(format!("{}Auxiliary classroom", time(tl.opening_song)), vec![who(MwRole::AuxCounselor)]);
+        push(format!("{}{}", time(tl.opening_song), tr("meetings-aux-classroom")), vec![who(MwRole::AuxCounselor)]);
     }
-    push(format!("{}Opening prayer", time(tl.opening_prayer)), vec![who(MwRole::OpeningPrayer)]);
+    push(format!("{}{}", time(tl.opening_prayer), tr("meetings-opening-prayer")), vec![who(MwRole::OpeningPrayer)]);
     for (i, part) in w.parts().enumerate() {
         let (t, _) = part_text(part, content.as_ref());
         let start = tl.part(part.id).map(time).unwrap_or_default();
         push(format!("{start}{}. {t}", i + 1), vec![who(MwRole::Main(part.id)), who(MwRole::Assistant(part.id))]);
         if w.aux_on && part.kind.in_aux_classroom() {
-            push(format!("{start}{}. {t} · aux. classroom", i + 1), vec![who(MwRole::AuxMain(part.id)), who(MwRole::AuxAssistant(part.id))]);
+            push(format!("{start}{}", theo_i18n::tr!("meetings-line-part-aux", number = i + 1, title = t.clone())), vec![who(MwRole::AuxMain(part.id)), who(MwRole::AuxAssistant(part.id))]);
         }
     }
-    push(format!("{}Closing prayer", time(tl.closing_prayer)), vec![who(MwRole::ClosingPrayer)]);
+    push(format!("{}{}", time(tl.closing_prayer), tr("meetings-closing-prayer")), vec![who(MwRole::ClosingPrayer)]);
+
     Some((title, lines))
 }

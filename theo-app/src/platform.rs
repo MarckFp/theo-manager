@@ -19,6 +19,7 @@
 pub const IS_WEB: bool = cfg!(target_arch = "wasm32");
 
 use dioxus::prelude::document;
+use theo_i18n::tr;
 
 /// The web app runs installed (a PWA opened from the home screen or the app list), not in a tab.
 pub fn is_installed_web_app() -> bool {
@@ -98,7 +99,7 @@ pub async fn biometric_register(username: &str, display_name: &str) -> Result<St
     let script = format!(
         r#"
         if (!window.PublicKeyCredential || !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) {{
-            return {{ error: "This device has no fingerprint, face or PIN unlock for the browser." }};
+            return {{ code: "no-platform" }};
         }}
         // Passkeys need a real site (not an IP address or an app's own scheme): simulate there.
         const simulate = ["SecurityError", "NotSupportedError"];
@@ -116,7 +117,7 @@ pub async fn biometric_register(username: &str, display_name: &str) -> Result<St
             return {{ id: btoa(String.fromCharCode(...new Uint8Array(credential.rawId))) }};
         }} catch (e) {{
             if (simulate.includes(e.name)) return {{ simulated: true }};
-            return {{ error: e.name === "NotAllowedError" ? "Cancelled." : e.message }};
+            return e.name === "NotAllowedError" ? {{ code: "cancelled" }} : {{ error: e.message }};
         }}
         "#
     );
@@ -125,11 +126,27 @@ pub async fn biometric_register(username: &str, display_name: &str) -> Result<St
         simulated_prompt().await;
         return Ok(SIMULATED.into());
     }
-    match (value.get("id").and_then(|v| v.as_str()), value.get("error").and_then(|v| v.as_str())) {
+    match (value.get("id").and_then(|v| v.as_str()), script_error(&value)) {
         (Some(id), _) => Ok(id.to_string()),
-        (_, Some(e)) => Err(e.to_string()),
-        _ => Err("The browser did not answer.".into()),
+        (_, Some(e)) => Err(e),
+        _ => Err(tr("account-browser-no-answer")),
     }
+}
+
+/// The message of a script's failed answer: `{ code }` (a known case, said in the language in
+/// use) or `{ error }` (the browser's own message).
+fn script_error(value: &serde_json::Value) -> Option<String> {
+    if let Some(code) = value.get("code").and_then(|v| v.as_str()) {
+        return Some(match code {
+            "no-platform" => tr("account-passkey-no-platform"),
+            "cancelled" => tr("account-biometric-cancelled"),
+            "not-accepted" => tr("account-passkey-cancelled"),
+            "insecure" => tr("account-passkey-insecure"),
+            "no-prf" => tr("account-passkey-no-prf"),
+            _ => tr("account-passkey-no-key"),
+        });
+    }
+    value.get("error").and_then(|v| v.as_str()).map(String::from)
 }
 
 /// Asks for the fingerprint, face or PIN of a remembered biometric unlock. True when it is the user.
@@ -159,17 +176,17 @@ pub async fn biometric_verify(credential: &str) -> bool {
 }
 
 /// Name of the biometric method on this platform, or `None` if it has none.
-pub fn biometric_label() -> Option<&'static str> {
+pub fn biometric_label() -> Option<String> {
     if cfg!(target_arch = "wasm32") {
-        Some("passkey (fingerprint or face)")
+        Some(tr("account-method-passkey"))
     } else if cfg!(target_os = "windows") {
-        Some("Windows Hello")
+        Some("Windows Hello".into())
     } else if cfg!(target_os = "macos") {
-        Some("Touch ID")
+        Some("Touch ID".into())
     } else if cfg!(target_os = "ios") {
-        Some("Face ID or Touch ID")
+        Some(tr("account-method-face-touch-id"))
     } else if cfg!(target_os = "android") {
-        Some("fingerprint or face unlock")
+        Some(tr("account-method-android"))
     } else {
         None
     }
@@ -184,14 +201,14 @@ pub fn save_file(name: &str, mime: &str, bytes: &[u8]) -> Result<String, String>
 #[cfg(target_arch = "wasm32")]
 fn save_file_impl(name: &str, mime: &str, bytes: &[u8]) -> Result<String, String> {
     use wasm_bindgen::JsCast;
-    let fail = |_| "The browser did not allow the download.".to_string();
+    let fail = |_| tr("account-download-refused");
     let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
     let opts = web_sys::BlobPropertyBag::new();
     opts.set_type(mime);
     let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &opts).map_err(fail)?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(fail)?;
-    let document = web_sys::window().and_then(|w| w.document()).ok_or("No document.")?;
-    let a: web_sys::HtmlAnchorElement = document.create_element("a").map_err(fail)?.dyn_into().map_err(|_| "No link element.")?;
+    let document = web_sys::window().and_then(|w| w.document()).ok_or_else(|| tr("account-download-refused"))?;
+    let a: web_sys::HtmlAnchorElement = document.create_element("a").map_err(fail)?.dyn_into().map_err(|_| tr("account-download-refused"))?;
     a.set_href(&url);
     a.set_download(name);
     a.click();
@@ -200,12 +217,12 @@ fn save_file_impl(name: &str, mime: &str, bytes: &[u8]) -> Result<String, String
         theo_ui::sleep(std::time::Duration::from_secs(5)).await;
         let _ = web_sys::Url::revoke_object_url(&url);
     });
-    Ok(format!("Downloaded {name}."))
+    Ok(tr!("account-downloaded", name = name))
 }
 
 #[cfg(all(not(target_arch = "wasm32"), not(any(target_os = "android", target_os = "ios"))))]
 fn save_file_impl(name: &str, _mime: &str, bytes: &[u8]) -> Result<String, String> {
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).ok_or("No home folder.")?;
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).ok_or_else(|| tr("account-no-home-folder"))?;
     let downloads = std::path::Path::new(&home).join("Downloads");
     let dir = if downloads.is_dir() { downloads } else { std::path::PathBuf::from(home) };
     let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
@@ -215,13 +232,13 @@ fn save_file_impl(name: &str, _mime: &str, bytes: &[u8]) -> Result<String, Strin
         path = dir.join(format!("{stem} ({i}).{ext}"));
         i += 1;
     }
-    std::fs::write(&path, bytes).map_err(|e| format!("Could not save the file: {e}"))?;
-    Ok(format!("Saved to {}.", path.display()))
+    std::fs::write(&path, bytes).map_err(|e| tr!("account-file-not-saved", error = e.to_string()))?;
+    Ok(tr!("account-file-saved", path = path.display().to_string()))
 }
 
 #[cfg(all(not(target_arch = "wasm32"), any(target_os = "android", target_os = "ios")))]
 fn save_file_impl(_name: &str, _mime: &str, _bytes: &[u8]) -> Result<String, String> {
-    Err("Exporting is not available on phones yet.".into())
+    Err(tr("account-export-not-on-phones"))
 }
 
 /// The address to put in front of invite links: on the web, this page's origin. The installed
@@ -427,13 +444,13 @@ pub async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::JsCast;
-        let window = web_sys::window().ok_or("No browser window.")?;
-        let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(url)).await.map_err(|_| "The browser could not download it.".to_string())?;
-        let resp: web_sys::Response = resp.dyn_into().map_err(|_| "No answer.".to_string())?;
+        let window = web_sys::window().ok_or_else(|| tr("account-download-failed"))?;
+        let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(url)).await.map_err(|_| tr("account-download-failed"))?;
+        let resp: web_sys::Response = resp.dyn_into().map_err(|_| tr("account-download-failed"))?;
         if !resp.ok() {
-            return Err(format!("The server answered {}.", resp.status()));
+            return Err(tr!("account-server-answered", status = resp.status().to_string()));
         }
-        let buffer = wasm_bindgen_futures::JsFuture::from(resp.array_buffer().map_err(|_| "No data.".to_string())?).await.map_err(|_| "No data.".to_string())?;
+        let buffer = wasm_bindgen_futures::JsFuture::from(resp.array_buffer().map_err(|_| tr("account-download-failed"))?).await.map_err(|_| tr("account-download-failed"))?;
         Ok(js_sys::Uint8Array::new(&buffer).to_vec())
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -450,7 +467,7 @@ pub async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
             })();
             let _ = tx.send(result);
         });
-        rx.await.map_err(|_| "The download stopped.".to_string())?
+        rx.await.map_err(|_| tr("account-download-stopped"))?
     }
 }
 
@@ -585,9 +602,9 @@ pub const PASSKEY_UNLOCK: bool = cfg!(target_arch = "wasm32");
 const PRF_JS: &str = r#"
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const unhex = (h) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x, 16)));
-const why = (e) => e.name === "NotAllowedError" ? "Cancelled, or the passkey was not accepted."
-    : e.name === "SecurityError" ? "Passkeys need the app's own web address (not an IP address)."
-    : (e.message || e.name);
+const why = (e) => e.name === "NotAllowedError" ? { code: "not-accepted" }
+    : e.name === "SecurityError" ? { code: "insecure" }
+    : { error: e.message || e.name };
 async function prfOf(id, salt) {
     const got = await navigator.credentials.get({ publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)),
@@ -611,7 +628,7 @@ pub async fn passkey_register(username: &str, display_name: &str) -> Result<Pass
         let script = format!(
             r#"{PRF_JS}
             if (!window.PublicKeyCredential || !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) {{
-                return {{ error: "This device has no fingerprint, face or PIN unlock for the browser." }};
+                return {{ code: "no-platform" }};
             }}
             try {{
                 const salt = crypto.getRandomValues(new Uint8Array(32));
@@ -627,30 +644,30 @@ pub async fn passkey_register(username: &str, display_name: &str) -> Result<Pass
                 }} }});
                 const id = hex(c.rawId);
                 const r = c.getClientExtensionResults().prf;
-                if (!r || r.enabled === false) return {{ error: "This browser's passkeys cannot protect keys (no PRF support). Keep using the password." }};
+                if (!r || r.enabled === false) return {{ code: "no-prf" }};
                 // Some authenticators give the PRF output only when the passkey is used.
                 const prf = (r.results && r.results.first) ? hex(r.results.first) : await prfOf(id, hex(salt));
-                if (!prf) return {{ error: "This browser's passkeys cannot protect keys (no PRF support). Keep using the password." }};
+                if (!prf) return {{ code: "no-prf" }};
                 return {{ id, salt: hex(salt), prf }};
             }} catch (e) {{
-                return {{ error: why(e) }};
+                return why(e);
             }}
             "#,
             name = js(username),
             display = js(display_name),
         );
         let value = document::eval(&script).await.map_err(|e| e.to_string())?;
-        if let Some(e) = value.get("error").and_then(|v| v.as_str()) {
-            return Err(e.to_string());
+        if let Some(e) = script_error(&value) {
+            return Err(e);
         }
-        let field = |k: &str| value.get(k).and_then(|v| v.as_str()).map(String::from).ok_or_else(|| "The browser did not answer.".to_string());
-        let prf = crate::local::from_hex(&field("prf")?).ok_or("The browser did not answer.")?;
+        let field = |k: &str| value.get(k).and_then(|v| v.as_str()).map(String::from).ok_or_else(|| tr("account-browser-no-answer"));
+        let prf = crate::local::from_hex(&field("prf")?).ok_or_else(|| tr("account-browser-no-answer"))?;
         Ok(Passkey { credential: field("id")?, salt: field("salt")?, prf: zeroize::Zeroizing::new(prf) })
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = (username, display_name);
-        Err("Passkey unlock is not in the installed apps yet.".into())
+        Err(tr("account-passkey-not-in-apps"))
     }
 }
 
@@ -663,24 +680,24 @@ pub async fn passkey_prf(credential: &str, salt: &str) -> Result<zeroize::Zeroiz
             r#"{PRF_JS}
             try {{
                 const prf = await prfOf({id}, {salt});
-                return prf ? {{ prf }} : {{ error: "The passkey gave no key (PRF). Use the password." }};
+                return prf ? {{ prf }} : {{ code: "no-key" }};
             }} catch (e) {{
-                return {{ error: why(e) }};
+                return why(e);
             }}
             "#,
             id = js(credential),
             salt = js(salt),
         );
         let value = document::eval(&script).await.map_err(|e| e.to_string())?;
-        if let Some(e) = value.get("error").and_then(|v| v.as_str()) {
-            return Err(e.to_string());
+        if let Some(e) = script_error(&value) {
+            return Err(e);
         }
-        let prf = value.get("prf").and_then(|v| v.as_str()).and_then(crate::local::from_hex).ok_or("The browser did not answer.")?;
+        let prf = value.get("prf").and_then(|v| v.as_str()).and_then(crate::local::from_hex).ok_or_else(|| tr("account-browser-no-answer"))?;
         Ok(zeroize::Zeroizing::new(prf))
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = (credential, salt);
-        Err("Passkey unlock is not in the installed apps yet.".into())
+        Err(tr("account-passkey-not-in-apps"))
     }
 }

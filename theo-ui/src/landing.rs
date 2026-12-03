@@ -22,7 +22,7 @@ pub fn PublicLayout(brand: String, actions: Element, footer: String, children: E
                     span { "{footer}" }
                     span { class: "flex items-center gap-1.5",
                         IconView { icon: Icon::Shield, size: IconSize::Xs }
-                        "End-to-end encrypted · No trackers"
+                        {theo_i18n::tr("ui-landing-privacy")}
                     }
                 }
             }

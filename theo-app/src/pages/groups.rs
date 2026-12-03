@@ -11,13 +11,14 @@ use crate::Route;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_ui::*;
+use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
-fn role_label(r: GroupRole) -> &'static str {
+fn role_label(r: GroupRole) -> String {
     match r {
-        GroupRole::Overseer => "Overseer",
-        GroupRole::Assistant => "Assistant",
-        GroupRole::Member => "Member",
+        GroupRole::Overseer => tr("common-group-overseer"),
+        GroupRole::Assistant => tr("common-group-assistant"),
+        GroupRole::Member => tr("common-group-member"),
     }
 }
 
@@ -27,8 +28,8 @@ fn leaders_line(dir: &Directory, id: u32, prefs: &Preferences) -> String {
     match (name(g.overseer), name(g.assistant)) {
         (Some(o), Some(a)) => format!("{o} · {a}"),
         (Some(o), None) => o,
-        (None, Some(a)) => format!("Assistant: {a}"),
-        (None, None) => "No overseer or assistant yet".into(),
+        (None, Some(a)) => tr!("people-group-assistant-named", name = a),
+        (None, None) => tr("people-group-no-leaders"),
     }
 }
 
@@ -50,7 +51,7 @@ fn export_table(dir: &Directory, groups: &[u32], prefs: &Preferences, congregati
                 rows.push(vec![
                     g.name.clone(),
                     p.display_name(prefs),
-                    role_label(role).to_string(),
+                    role_label(role),
                     p.mobile_phone.clone().unwrap_or_default(),
                     p.email.clone().unwrap_or_default(),
                 ]);
@@ -58,9 +59,9 @@ fn export_table(dir: &Directory, groups: &[u32], prefs: &Preferences, congregati
         }
     }
     Table {
-        title: format!("{congregation} · Field service groups"),
-        subtitle: format!("{} groups · {} people", groups.len(), rows.len()),
-        columns: ["Group", "Name", "Role", "Mobile phone", "E-mail"].iter().map(|c| c.to_string()).collect(),
+        title: tr!("people-groups-export-title", congregation = congregation),
+        subtitle: tr!("people-groups-export-subtitle", groups = groups.len(), people = rows.len()),
+        columns: ["common-group", "common-name", "people-group-role", "common-mobile-phone", "common-email"].iter().map(|c| tr(c)).collect(),
         widths: vec![1.2, 2.2, 1.1, 1.7, 2.6],
         rows,
     }
@@ -97,16 +98,16 @@ pub fn GroupList() -> Element {
         .filter_map(|id| dir.group(*id))
         .map(|g| {
             let count = dir.group_members(g.id, &prefs).len();
-            let mut tags = vec![Tag::new(format!("{count} {}", if count == 1 { "member" } else { "members" }), Tone::Neutral).with_icon(Icon::Users)];
+            let mut tags = vec![Tag::new(tr!("people-members-count", count = count), Tone::Neutral).with_icon(Icon::Users)];
             if g.overseer.is_none() {
-                tags.push(Tag::new("No overseer", Tone::Warning).with_icon(Icon::Warning));
+                tags.push(Tag::new(tr("people-group-no-overseer"), Tone::Warning).with_icon(Icon::Warning));
             }
             if g.assistant.is_none() {
-                tags.push(Tag::new("No assistant", Tone::Warning).with_icon(Icon::Warning));
+                tags.push(Tag::new(tr("people-group-no-assistant"), Tone::Warning).with_icon(Icon::Warning));
             }
             let a = dir.group_activity(g.id);
             if a.irregular + a.inactive > 0 {
-                tags.push(Tag::new(format!("{} irregular or inactive", a.irregular + a.inactive), Tone::Warning));
+                tags.push(Tag::new(tr!("people-group-irregular-count", count = a.irregular + a.inactive), Tone::Warning));
             }
             (g.id, g.name.clone(), leaders_line(&dir, g.id, &prefs), tags)
         })
@@ -121,29 +122,31 @@ pub fn GroupList() -> Element {
         move |id: String| {
             let Some(format) = Format::parse(&id) else { return };
             if every.is_empty() {
-                toaster.error("There are no groups to export yet.");
+                toaster.error(tr("people-groups-nothing-to-export"));
                 return;
             }
             save_export(&export_table(&dir, &every, &prefs, &congregation), format, &congregation, "groups", toaster);
         }
     };
 
+    let summary = tr!("people-groups-shown", shown = cards.len(), total = total);
+    let empty_help = tr!("people-groups-none-help", congregation = congregation.clone());
     rsx! {
         Page {
-            title: "Field service groups",
-            subtitle: "{congregation} · Groups, overseers and assistants",
+            title: tr("common-field-service-groups"),
+            subtitle: tr!("people-groups-subtitle", congregation = congregation),
             actions: rsx! {
-                ExportMenu { csv_description: "All groups, one row per person", onselect: on_export }
-                ActionButton { action: Action::Add, label: "Add group", onclick: move |_| { navigator.push(Route::GroupNew {}); } }
+                ExportMenu { csv_description: tr("people-groups-csv-description"), onselect: on_export }
+                ActionButton { action: Action::Add, label: tr("people-group-add"), onclick: move |_| { navigator.push(Route::GroupNew {}); } }
             },
             if unassigned > 0 {
-                Alert { tone: Tone::Warning, title: if unassigned == 1 { "1 publisher is not in a group".to_string() } else { format!("{unassigned} publishers are not in a group") },
+                Alert { tone: Tone::Warning, title: tr!("people-groups-unassigned", count = unassigned),
                     Stack { gap: Gap::Sm,
-                        Text { "Every publisher should belong to a field service group." }
+                        Text { {tr("people-groups-unassigned-help")} }
                         Cluster {
                             ActionButton {
                                 action: Action::View,
-                                label: "Show them",
+                                label: tr("people-groups-show-unassigned"),
                                 onclick: move |_| {
                                     let mut sel = people::default_filters();
                                     sel.insert(people::FACET_GROUP.into(), std::iter::once("none".to_string()).collect());
@@ -160,24 +163,24 @@ pub fn GroupList() -> Element {
             if total == 0 {
                 EmptyState {
                     icon: Icon::Group,
-                    title: "No field service groups yet",
-                    description: "Create the groups of {congregation}, then add their publishers.",
-                    action: rsx! { ActionButton { action: Action::Add, label: "Add group", onclick: move |_| { navigator.push(Route::GroupNew {}); } } },
+                    title: tr("people-groups-none"),
+                    description: empty_help,
+                    action: rsx! { ActionButton { action: Action::Add, label: tr("people-group-add"), onclick: move |_| { navigator.push(Route::GroupNew {}); } } },
                 }
             } else {
                 StickyBar {
                     FilterBar {
                         query: query(),
                         on_query: move |v| query.set(v),
-                        search_placeholder: "Search by group or member name",
+                        search_placeholder: tr("people-groups-search"),
                         facets: Vec::new(),
                         selected: FilterSelection::new(),
                         on_select: move |_| {},
-                        summary: format!("{} of {total} groups", cards.len()),
+                        summary,
                     }
                 }
                 if cards.is_empty() {
-                    EmptyState { icon: Icon::Search, title: "No groups match", description: "Try another search." }
+                    EmptyState { icon: Icon::Search, title: tr("people-groups-none-match"), description: tr("people-groups-none-match-help") }
                 } else {
                     Grid { cols: 3, gap: Gap::Sm,
                         for (id, name, subtitle, tags) in cards {
@@ -227,11 +230,11 @@ fn GroupEditor(id: Option<u32>) -> Element {
     let mut confirm_delete = use_signal(|| false);
     let mut adding = use_signal(|| false);
 
-    let back = ("Field service groups".to_string(), EventHandler::new(move |_| { navigator.push(Route::GroupList {}); }));
+    let back = (tr("common-field-service-groups"), EventHandler::new(move |_| { navigator.push(Route::GroupList {}); }));
     if id.is_some() && existing.is_none() {
         return rsx! {
-            Page { title: "Group not found", back,
-                EmptyState { icon: Icon::Search, title: "This group does not exist", description: "It may have been deleted." }
+            Page { title: tr("people-group-not-found"), back,
+                EmptyState { icon: Icon::Search, title: tr("people-group-missing"), description: tr("people-group-missing-help") }
             }
         };
     }
@@ -240,12 +243,8 @@ fn GroupEditor(id: Option<u32>) -> Element {
     let err = move |f: &str| errors.read().iter().find(|(k, _)| *k == f).map(|(_, m)| m.clone());
     let warnings = dir.group_warnings(id, &d, &prefs);
     let members = id.map(|g| dir.group_members(g, &prefs)).unwrap_or_default();
-    let title = existing.as_ref().map(|g| g.name.clone()).unwrap_or_else(|| "New group".into());
-    let subtitle = if existing.is_some() {
-        format!("{} {}", members.len(), if members.len() == 1 { "member" } else { "members" })
-    } else {
-        "A group of publishers with an overseer and an assistant.".to_string()
-    };
+    let title = existing.as_ref().map(|g| g.name.clone()).unwrap_or_else(|| tr("people-group-new"));
+    let subtitle = if existing.is_some() { tr!("people-members-count", count = members.len()) } else { tr("people-group-new-subtitle") };
 
     // Overseer and assistant: baptised brothers, in sections (elders, ministerial servants, others).
     let sections = dir.leader_candidates(&prefs);
@@ -256,8 +255,8 @@ fn GroupEditor(id: Option<u32>) -> Element {
         }
         o
     };
-    let overseer_options = leader_options("No overseer");
-    let assistant_options = leader_options("No assistant");
+    let overseer_options = leader_options(&tr("people-group-no-overseer"));
+    let assistant_options = leader_options(&tr("people-group-no-assistant"));
 
     let rows: Vec<Row> = members
         .iter()
@@ -265,8 +264,8 @@ fn GroupEditor(id: Option<u32>) -> Element {
             let p = dir.person(*n)?;
             let row = Row::new(n.to_string(), p.display_name(&prefs)).with_subtitle(member_subtitle(&dir, p));
             Some(match role {
-                GroupRole::Overseer => row.with_tag(Tag::new("Overseer", Tone::Info)),
-                GroupRole::Assistant => row.with_tag(Tag::new("Assistant", Tone::Info)),
+                GroupRole::Overseer => row.with_tag(Tag::new(tr("common-group-overseer"), Tone::Info)),
+                GroupRole::Assistant => row.with_tag(Tag::new(tr("common-group-assistant"), Tone::Info)),
                 GroupRole::Member => row.with_action(),
             })
         })
@@ -276,7 +275,7 @@ fn GroupEditor(id: Option<u32>) -> Element {
     let delete_consequences = if members.is_empty() {
         Vec::new()
     } else {
-        vec![format!("{} {} will have no field service group, unless they lead another group.", members.len(), if members.len() == 1 { "person" } else { "people" })]
+        vec![tr!("people-group-delete-consequence", count = members.len())]
     };
 
     let save = move |_| {
@@ -285,10 +284,10 @@ fn GroupEditor(id: Option<u32>) -> Element {
             Ok(g) => {
                 errors.set(Vec::new());
                 if id.is_none() {
-                    toaster.success("Group added. Now add its members.");
+                    toaster.success(tr("people-group-added"));
                     navigator.replace(Route::GroupDetail { id: g });
                 } else {
-                    toaster.success("Changes saved.");
+                    toaster.success(tr("common-changes-saved"));
                     if let Some(g) = state.directory().group(g) {
                         draft.set(GroupDraft::from_group(g));
                     }
@@ -296,7 +295,7 @@ fn GroupEditor(id: Option<u32>) -> Element {
             }
             Err(e) => {
                 errors.set(e);
-                toaster.error("Check the fields marked in red.");
+                toaster.error(tr("people-check-fields"));
             }
         }
     };
@@ -320,22 +319,22 @@ fn GroupEditor(id: Option<u32>) -> Element {
                             ActionButton { action: Action::Cancel, onclick: move |_| { navigator.push(Route::GroupList {}); } }
                             ActionButton { action: Action::Save, kind: ButtonKind::Submit }
                         },
-                        Card { title: "Group", icon: Icon::Group,
-                            Field { label: "Name", required: true, error: err("name"), help: "For example the area or the place where the group meets.",
+                        Card { title: tr("common-group"), icon: Icon::Group,
+                            Field { label: tr("common-name"), required: true, error: err("name"), help: tr("people-group-name-help"),
                                 TextInput { value: d.name.clone(), autocomplete: "off", invalid: err("name").is_some(), oninput: move |v| draft.write().name = v }
                             }
                             Grid { cols: 2,
-                                Field { label: "Group overseer", error: err("overseer"),
+                                Field { label: tr("people-group-overseer"), error: err("overseer"),
                                     Select { value: d.overseer.clone(), invalid: err("overseer").is_some(), options: overseer_options, onchange: move |v| draft.write().overseer = v }
                                 }
-                                Field { label: "Group assistant", error: err("assistant"),
+                                Field { label: tr("people-group-assistant"), error: err("assistant"),
                                     Select { value: d.assistant.clone(), invalid: err("assistant").is_some(), options: assistant_options, onchange: move |v| draft.write().assistant = v }
                                 }
                             }
-                            Text { tone: TextTone::Small, "Only baptised brothers. Elders and ministerial servants are listed first. The overseer and the assistant are always members of the group." }
+                            Text { tone: TextTone::Small, {tr("people-group-leaders-help")} }
                         }
                         if !warnings.is_empty() {
-                            Alert { tone: Tone::Warning, title: "Please check",
+                            Alert { tone: Tone::Warning, title: tr("people-please-check"),
                                 Stack { gap: Gap::Xs,
                                     for (i, w) in warnings.iter().enumerate() {
                                         Text { key: "{i}", "{w}" }
@@ -347,11 +346,11 @@ fn GroupEditor(id: Option<u32>) -> Element {
                     // The members, under the group and as wide as it: the list can be long.
                     if let Some(gid) = id {
                         Card {
-                            title: "Members",
+                            title: tr("people-members"),
                             icon: Icon::Users,
                             actions: rsx! { Badge { tone: Tone::Neutral, "{members.len()}" } },
                             if rows.is_empty() {
-                                Text { tone: TextTone::Muted, "No members yet." }
+                                Text { tone: TextTone::Muted, {tr("people-group-no-members")} }
                             } else {
                                 RowList {
                                     rows,
@@ -360,11 +359,11 @@ fn GroupEditor(id: Option<u32>) -> Element {
                                             navigator.push(Route::UserDetail { id: n });
                                         }
                                     },
-                                    action: (Icon::Close, "Remove from group".to_string()),
+                                    action: (Icon::Close, tr("people-group-remove-member")),
                                     on_action: move |n: String| {
                                         if let Ok(n) = n.parse::<u32>() {
                                             state.update_directory(|d| d.remove_member(gid, n));
-                                            toaster.success("Removed from the group.");
+                                            toaster.success(tr("people-group-member-removed"));
                                         }
                                     },
                                 }
@@ -375,44 +374,44 @@ fn GroupEditor(id: Option<u32>) -> Element {
                 },
                 side: rsx! {
                     if let Some(gid) = id {
-                        Card { title: "Activity", icon: Icon::Report,
+                        Card { title: tr("common-activity"), icon: Icon::Report,
                             ItemList {
                                 items: vec![
-                                    ListEntry { icon: Icon::Success, title: "Active".into(), subtitle: "A report every month".into(), meta: activity.active.to_string() },
-                                    ListEntry { icon: Icon::Warning, title: "Irregular".into(), subtitle: "Some months without a report".into(), meta: activity.irregular.to_string() },
-                                    ListEntry { icon: Icon::Error, title: "Inactive".into(), subtitle: "No report in 6 months".into(), meta: activity.inactive.to_string() },
+                                    ListEntry { icon: Icon::Success, title: tr("common-activity-active"), subtitle: tr("people-activity-active-help"), meta: activity.active.to_string() },
+                                    ListEntry { icon: Icon::Warning, title: tr("common-activity-irregular"), subtitle: tr("people-activity-irregular-help"), meta: activity.irregular.to_string() },
+                                    ListEntry { icon: Icon::Error, title: tr("common-activity-inactive"), subtitle: tr("people-activity-inactive-help"), meta: activity.inactive.to_string() },
                                 ],
                             }
-                            Text { tone: TextTone::Small, "Field service reports of the last 6 complete months." }
+                            Text { tone: TextTone::Small, {tr("people-activity-period")} }
                         }
                         {
                             let c = dir.group_composition(gid);
                             let age = match c.average_age {
-                                Some(a) => format!("{a:.1} years"),
+                                Some(a) => tr!("people-age-years", age = format!("{a:.1}")),
                                 None => "–".into(),
                             };
                             let age_note = if c.with_birthday == c.members {
-                                "All members have a birthday".to_string()
+                                tr("people-group-all-birthdays")
                             } else {
-                                format!("{} of {} members have a birthday", c.with_birthday, c.members)
+                                tr!("people-group-birthdays", count = c.with_birthday, total = c.members)
                             };
                             rsx! {
-                                Card { title: "Members in numbers", icon: Icon::Users,
+                                Card { title: tr("people-group-in-numbers"), icon: Icon::Users,
                                     ItemList {
                                         items: vec![
-                                            ListEntry { icon: Icon::Privilege, title: "Elders".into(), subtitle: "Appointed".into(), meta: c.elders.to_string() },
-                                            ListEntry { icon: Icon::Privilege, title: "Ministerial servants".into(), subtitle: "Appointed".into(), meta: c.ministerial_servants.to_string() },
-                                            ListEntry { icon: Icon::Clock, title: "Pioneers".into(), subtitle: "Regular and special pioneers, missionaries".into(), meta: c.pioneers.to_string() },
-                                            ListEntry { icon: Icon::Clock, title: "Continuous auxiliary pioneers".into(), subtitle: "Every month".into(), meta: c.continuous_auxiliary.to_string() },
-                                            ListEntry { icon: Icon::Birthday, title: "Average age".into(), subtitle: age_note, meta: age },
+                                            ListEntry { icon: Icon::Privilege, title: tr("common-elders"), subtitle: tr("people-appointed"), meta: c.elders.to_string() },
+                                            ListEntry { icon: Icon::Privilege, title: tr("common-ministerial-servants"), subtitle: tr("people-appointed"), meta: c.ministerial_servants.to_string() },
+                                            ListEntry { icon: Icon::Clock, title: tr("common-pioneers"), subtitle: tr("people-group-pioneers-help"), meta: c.pioneers.to_string() },
+                                            ListEntry { icon: Icon::Clock, title: tr("people-group-continuous-auxiliary"), subtitle: tr("people-every-month"), meta: c.continuous_auxiliary.to_string() },
+                                            ListEntry { icon: Icon::Birthday, title: tr("people-average-age"), subtitle: age_note, meta: age },
                                         ],
                                     }
                                 }
                             }
                         }
                     } else {
-                        Card { title: "After saving", icon: Icon::Info,
-                            Text { tone: TextTone::Muted, "You can add the members of the group." }
+                        Card { title: tr("people-after-saving"), icon: Icon::Info,
+                            Text { tone: TextTone::Muted, {tr("people-group-after-saving-help")} }
                         }
                     }
                 },
@@ -423,15 +422,15 @@ fn GroupEditor(id: Option<u32>) -> Element {
         }
         ConfirmDialog {
             open: confirm_delete(),
-            title: "Delete {delete_name}?",
-            message: "The group is removed. Its members and their data stay.",
+            title: tr!("people-delete-named", name = delete_name.clone()),
+            message: tr("people-group-delete-message"),
             confirm: Action::Delete,
             consequences: delete_consequences,
             oncancel: move |_| confirm_delete.set(false),
             onconfirm: move |_| {
                 if let Some(gid) = id {
                     state.update_directory(|d| d.delete_group(gid));
-                    toaster.success(format!("{delete_name} was deleted."));
+                    toaster.success(tr!("people-deleted-named", name = delete_name.clone()));
                     navigator.replace(Route::GroupList {});
                 }
             },
@@ -463,7 +462,7 @@ fn AddMembersDialog(open: bool, group: u32, onclose: EventHandler<()>) -> Elemen
             let now: Vec<String> = dir
                 .groups_of(p.id)
                 .into_iter()
-                .map(|(g, r)| if r == GroupRole::Member { format!("now in {}", g.name) } else { format!("leads {}", g.name) })
+                .map(|(g, r)| if r == GroupRole::Member { tr!("people-group-now-in", group = g.name.clone()) } else { tr!("people-group-leads", group = g.name.clone()) })
                 .collect();
             (p, (!now.is_empty()).then(|| now.join(", ")))
         })
@@ -474,7 +473,7 @@ fn AddMembersDialog(open: bool, group: u32, onclose: EventHandler<()>) -> Elemen
         .map(|(p, g)| {
             Row::new(p.id.to_string(), p.display_name(&prefs)).with_subtitle(match g {
                 Some(g) => format!("{} · {g}", p.publisher_type.label()),
-                None => format!("{} · no group", p.publisher_type.label()),
+                None => tr!("people-group-candidate-no-group", kind = p.publisher_type.label()),
             })
         })
         .collect();
@@ -491,26 +490,26 @@ fn AddMembersDialog(open: bool, group: u32, onclose: EventHandler<()>) -> Elemen
         Dialog {
             open,
             onclose: move |_| close(),
-            title: "Add members",
-            description: "Only publishers without a group are listed. To move someone, remove them from their group first.",
+            title: tr("people-group-add-members"),
+            description: tr("people-group-add-members-help"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| close() }
                 ActionButton {
                     action: Action::AddMembers,
-                    label: if count == 0 { "Add members".to_string() } else if count == 1 { "Add 1 member".to_string() } else { format!("Add {count} members") },
+                    label: if count == 0 { tr("people-group-add-members") } else { tr!("people-group-add-members-count", count = count) },
                     disabled: count == 0,
                     onclick: move |_| {
                         let ids: Vec<u32> = chosen.read().iter().filter_map(|s| s.parse().ok()).collect();
                         state.update_directory(|d| d.add_members(group, &ids));
-                        toaster.success(if ids.len() == 1 { "1 member added.".to_string() } else { format!("{} members added.", ids.len()) });
+                        toaster.success(tr!("people-group-members-added", count = ids.len()));
                         close();
                     },
                 }
             },
             Stack {
-                TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: "Search by name", oninput: move |v| query.set(v) }
+                TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: tr("common-search-by-name"), oninput: move |v| query.set(v) }
                 if rows.is_empty() {
-                    Text { tone: TextTone::Muted, if tokens.is_empty() { "Every publisher is already in a group." } else { "Nobody without a group matches this search." } }
+                    Text { tone: TextTone::Muted, if tokens.is_empty() { {tr("people-group-everyone-has-group")} } else { {tr("people-group-no-candidates-match")} } }
                 } else {
                     PickList {
                         rows,

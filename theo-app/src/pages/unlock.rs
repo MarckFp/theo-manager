@@ -4,6 +4,7 @@ use crate::{Redirect, Route};
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 /// Choose a congregation and unlock it with its password or biometrics.
 #[component]
@@ -42,10 +43,11 @@ pub fn Unlock() -> Element {
     let needs_password = secret != Secret::None;
     // Passkey unlock (6.5): where this device can keep the key sealed by a passkey.
     let bio = biometric_label().filter(|_| current.as_ref().is_some_and(|c| state.passkey_available(&c.id)));
+    let has_bio = bio.is_some();
     let bio_enabled = current.as_ref().is_some_and(|c| state.has_passkey(&c.id));
-    let (password_label, password_help) = match secret {
-        Secret::Account => ("Your account password", "This Cloud congregation opens with your account."),
-        _ => ("Congregation password", "Shared in person by your congregation's administrator."),
+    let (password_label, password_help, empty_error) = match secret {
+        Secret::Account => (tr("account-your-account-password"), tr("account-account-password-help"), tr("account-enter-account-password")),
+        _ => (tr("account-congregation-password"), tr("account-congregation-password-help"), tr("account-enter-congregation-password")),
     };
     let items: Vec<SwitcherItem> = congregations
         .iter()
@@ -55,26 +57,26 @@ pub fn Unlock() -> Element {
 
     rsx! {
         AuthLayout {
-            title: "Unlock your congregation",
-            subtitle: "Hello {name}. Your data is encrypted; choose the congregation to open.",
+            title: tr("account-unlock-title"),
+            subtitle: tr!("account-unlock-subtitle", name = name.as_str()),
             footer: rsx! {
                 Cluster { justify: Justify::Center, gap: Gap::Xs,
-                    "Not you?"
-                    TextLink { onclick: move |_| { state.sign_out(); nav.replace(Route::Landing {}); }, "Sign out" }
+                    {tr("account-not-you")}
+                    TextLink { onclick: move |_| { state.sign_out(); nav.replace(Route::Landing {}); }, {tr("account-sign-out")} }
                 }
             },
             Form {
                 onsubmit: move |_| {
                     let Some(id) = selected() else { return };
                     if !state.needs_password(&id) {
-                        let remember = remember() && bio.is_some() && !bio_enabled;
+                        let remember = remember() && has_bio && !bio_enabled;
                         checking.set(true);
                         spawn(async move {
                             let result = state.unlock(&id, "", remember).await;
                             checking.set(false);
                             let notice = state.notice.write().take();
                             if let Some(m) = notice {
-                                if m.starts_with("Passkey unlock is on") { toaster.success(m) } else { toaster.error(m) }
+                                if m == tr("account-passkey-on") { toaster.success(m) } else { toaster.error(m) }
                             }
                             match result {
                                 Ok(()) => { nav.replace(Route::Dashboard {}); }
@@ -84,13 +86,13 @@ pub fn Unlock() -> Element {
                         return;
                     }
                     if password().is_empty() {
-                        error.set(Some(format!("Enter {}.", password_label.to_lowercase().replace("congregation", "the congregation"))));
+                        error.set(Some(empty_error.clone()));
                         return;
                     }
                     let pw = password();
                     // With "use passkey next time", the passkey is made right after the password
                     // opened the congregation, before this page closes.
-                    let remember = remember() && bio.is_some() && !bio_enabled;
+                    let remember = remember() && has_bio && !bio_enabled;
                     checking.set(true);
                     spawn(async move {
                         // Let the spinner appear before the (deliberately slow) key derivation.
@@ -99,7 +101,7 @@ pub fn Unlock() -> Element {
                         checking.set(false);
                         let notice = state.notice.write().take();
                         if let Some(m) = notice {
-                            if m.starts_with("Passkey unlock is on") { toaster.success(m) } else { toaster.error(m) }
+                            if m == tr("account-passkey-on") { toaster.success(m) } else { toaster.error(m) }
                         }
                         match result {
                             Ok(()) => { nav.replace(Route::Dashboard {}); }
@@ -109,13 +111,13 @@ pub fn Unlock() -> Element {
                 },
                 full_width_actions: true,
                 actions: rsx! { ActionButton { action: Action::Unlock, kind: ButtonKind::Submit, full_width: true, loading: checking() } },
-                Field { label: "Congregation",
+                Field { label: tr("common-congregation"),
                     if items.len() > 1 {
                         WorkspaceSwitcher {
                             items: items.clone(),
                             active: selected(),
                             onselect: move |id| { selected.set(Some(id)); error.set(None); password.set(String::new()); },
-                            create_label: "Create congregation",
+                            create_label: tr("account-create-congregation"),
                             oncreate: move |_| { nav.push(Route::NewCongregation {}); },
                         }
                     } else if let Some(c) = current.clone() {
@@ -123,7 +125,7 @@ pub fn Unlock() -> Element {
                     }
                 }
                 if bio_enabled && needs_password {
-                    if let Some(label) = bio {
+                    if let Some(label) = bio.clone() {
                         Button {
                             variant: ButtonVariant::Secondary,
                             icon: Icon::Fingerprint,
@@ -143,9 +145,9 @@ pub fn Unlock() -> Element {
                                     }
                                 });
                             },
-                            "Unlock with {label}"
+                            {tr!("account-unlock-with", method = label.as_str())}
                         }
-                        Divider { label: "or use the password" }
+                        Divider { label: tr("account-or-use-password") }
                     }
                 }
                 if let Some(e) = error() {
@@ -162,23 +164,23 @@ pub fn Unlock() -> Element {
                         }
                     }
                 } else {
-                    Text { tone: TextTone::Muted, "Your account opens this congregation. No password is needed." }
+                    Text { tone: TextTone::Muted, {tr("account-no-password-needed")} }
                 }
                 if !bio_enabled {
-                    if let Some(label) = bio {
+                    if let Some(label) = bio.clone() {
                         Switch {
                             checked: remember(),
                             onchange: move |v| remember.set(v),
-                            label: "Use {label} next time",
-                            description: if secret == Secret::Congregation { "Open this congregation on this device with your fingerprint, face or PIN instead of its password." } else { "Open your Cloud congregations on this device with your fingerprint, face or PIN instead of your account password." },
+                            label: tr!("account-use-method-next-time", method = label.as_str()),
+                            description: if secret == Secret::Congregation { tr("account-passkey-congregation-help") } else { tr("account-passkey-account-help") },
                         }
                     }
                 }
                 if current.as_ref().is_some_and(|c| c.owner == crate::mock::DEMO_USER) {
-                    Alert { tone: Tone::Neutral, title: "Demo",
-                        "The demo congregations use the password "
+                    Alert { tone: Tone::Neutral, title: tr("account-demo"),
+                        {tr("account-demo-password")}
+                        " "
                         Code { "{crate::mock::DEMO_CONGREGATION_PASSWORD}" }
-                        "."
                     }
                 }
             }

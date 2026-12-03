@@ -2,6 +2,7 @@
 
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 use std::time::Duration;
 
 /// Meaning of a message.
@@ -83,7 +84,7 @@ pub fn Badge(
 pub fn Spinner(#[props(default)] small: bool) -> Element {
     let size = if small { "loading-xs" } else { "loading-md" };
     rsx! {
-        span { class: "loading loading-spinner {size}", "aria-label": "Loading" }
+        span { class: "loading loading-spinner {size}", "aria-label": tr("common-loading") }
     }
 }
 
@@ -197,7 +198,7 @@ pub(crate) fn ToastHost() -> Element {
                     button {
                         r#type: "button",
                         class: "btn btn-ghost btn-xs btn-square",
-                        "aria-label": "Close",
+                        "aria-label": tr("ui-close"),
                         onclick: move |_| items.write().retain(|x| x.id != t.id),
                         IconView { icon: Icon::Close, size: IconSize::Xs }
                     }

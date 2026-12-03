@@ -5,6 +5,7 @@ use crate::card::{Avatar, Tag};
 use crate::feedback::Badge;
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 use std::collections::BTreeSet;
 
 /// One row of a [`RowList`] or [`PickList`].
@@ -79,6 +80,7 @@ pub fn RowList(
                     let open_id = row.id.clone();
                     let act_id = row.id.clone();
                     let show_action = row.action;
+                    let read = action.as_ref().map(|(_, label)| theo_i18n::tr!("ui-row-action", action = label.clone(), name = row.title.clone())).unwrap_or_default();
                     rsx! {
                         li { key: "{row.id}", class: "flex items-center gap-1 py-1 first:pt-0 last:pb-0",
                             button {
@@ -91,7 +93,7 @@ pub fn RowList(
                                 button {
                                     r#type: "button",
                                     class: "btn btn-ghost btn-square btn-sm text-base-content/60 hover:text-error",
-                                    "aria-label": "{label} {row.title}",
+                                    "aria-label": "{read}",
                                     title: "{label}",
                                     onclick: move |_| h.call(act_id.clone()),
                                     IconView { icon, size: IconSize::Sm }
@@ -105,11 +107,37 @@ pub fn RowList(
     }
 }
 
-/// Rows with a checkbox, to choose several (for example members to add).
+/// Rows with a checkbox, to choose several (for example members to add). With `on_all`, a first
+/// "Select all" checkbox chooses every row shown, or none when all are chosen (`true`: choose all).
 #[component]
-pub fn PickList(rows: Vec<Row>, selected: BTreeSet<String>, on_toggle: EventHandler<String>) -> Element {
+pub fn PickList(
+    rows: Vec<Row>,
+    selected: BTreeSet<String>,
+    on_toggle: EventHandler<String>,
+    #[props(default)] on_all: Option<EventHandler<bool>>,
+) -> Element {
+    let chosen = rows.iter().filter(|r| selected.contains(&r.id)).count();
+    let all = !rows.is_empty() && chosen == rows.len();
+    let some = chosen > 0 && !all;
+    let total = rows.len();
     rsx! {
         ul { class: "flex flex-col gap-0.5",
+            if let Some(h) = on_all.filter(|_| total > 1) {
+                li {
+                    label { class: "flex cursor-pointer items-center gap-3 rounded-field border-b border-base-300 px-2 py-2 transition-colors hover:bg-base-200",
+                        input {
+                            r#type: "checkbox",
+                            class: "checkbox checkbox-primary checkbox-sm",
+                            checked: all,
+                            // Some chosen: "mixed" for screen readers.
+                            "aria-checked": if some { "mixed" } else if all { "true" } else { "false" },
+                            onchange: move |_| h.call(!all),
+                        }
+                        span { class: "text-sm font-medium", {tr("ui-select-all")} }
+                        span { class: "ml-auto text-xs text-base-content/60", {theo_i18n::tr!("common-of-total", shown = chosen, total = total)} }
+                    }
+                }
+            }
             for row in rows {
                 {
                     let id = row.id.clone();

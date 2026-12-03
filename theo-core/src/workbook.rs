@@ -117,7 +117,7 @@ fn iso(z: i64) -> String {
 fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let u16_at = |i: usize| -> Option<usize> { Some(u16::from_le_bytes([*bytes.get(i)?, *bytes.get(i + 1)?]) as usize) };
     let u32_at = |i: usize| -> Option<usize> { Some(u32::from_le_bytes([*bytes.get(i)?, *bytes.get(i + 1)?, *bytes.get(i + 2)?, *bytes.get(i + 3)?]) as usize) };
-    let bad = || "The file is not a valid EPUB.".to_string();
+    let bad = || theo_i18n::tr("meetings-workbook-error-invalid");
     // End of central directory: the last "PK\x05\x06".
     let eocd = (0..bytes.len().saturating_sub(21)).rev().find(|&i| bytes[i..].starts_with(&[0x50, 0x4b, 0x05, 0x06])).ok_or_else(bad)?;
     let count = u16_at(eocd + 10).ok_or_else(bad)?;
@@ -141,7 +141,7 @@ fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         }
         total += unpacked;
         if total > 40 * 1024 * 1024 {
-            return Err("The file is too big for a workbook.".into());
+            return Err(theo_i18n::tr("meetings-workbook-error-too-big"));
         }
         if u32_at(local) != Some(0x0403_4b50) {
             return Err(bad());
@@ -151,7 +151,7 @@ fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         let content = match method {
             0 => data.to_vec(),
             8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, unpacked.max(1)).map_err(|_| bad())?,
-            _ => return Err("The EPUB uses a compression the app cannot read.".into()),
+            _ => return Err(theo_i18n::tr("meetings-workbook-error-compression")),
         };
         out.push((name, content));
     }
@@ -518,7 +518,7 @@ fn spine(opf: &str) -> Vec<String> {
 pub fn read_epub(bytes: &[u8], issue: &str, lang: &str) -> Result<Workbook, String> {
     let files = unzip(bytes)?;
     let text = |name: &str| files.iter().find(|(n, _)| n == name || n.ends_with(&format!("/{name}"))).map(|(_, b)| String::from_utf8_lossy(b).to_string());
-    let opf_name = files.iter().find(|(n, _)| n.ends_with(".opf")).map(|(n, _)| n.clone()).ok_or("The EPUB has no table of contents.")?;
+    let opf_name = files.iter().find(|(n, _)| n.ends_with(".opf")).map(|(n, _)| n.clone()).ok_or_else(|| theo_i18n::tr("meetings-workbook-error-no-contents"))?;
     let base = opf_name.rsplit_once('/').map(|(b, _)| format!("{b}/")).unwrap_or_default();
     let order = spine(&text(&opf_name).unwrap_or_default());
     let mut weeks: Vec<WeekContent> = order
@@ -530,7 +530,7 @@ pub fn read_epub(bytes: &[u8], issue: &str, lang: &str) -> Result<Workbook, Stri
         })
         .collect();
     if weeks.is_empty() {
-        return Err("No meeting weeks found. Is this a Life and Ministry Meeting Workbook?".into());
+        return Err(theo_i18n::tr("meetings-workbook-error-no-weeks"));
     }
     // Weeks follow each other from the first Monday of the issue's first month.
     let (y, m) = (issue.get(..4).and_then(|y| y.parse().ok()).unwrap_or(2026), issue.get(4..6).and_then(|m| m.parse().ok()).unwrap_or(1));

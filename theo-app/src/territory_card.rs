@@ -4,6 +4,7 @@
 
 use crate::export::{fit, pdf_string, text_width};
 use crate::territories::ShapeKind;
+use theo_i18n::tr;
 
 /// A shape on a card map: what it is, its points in image pixels, its title, and its colour
 /// (PDF `r g b`).
@@ -99,7 +100,7 @@ fn page(card: &Card) -> Vec<u8> {
     let mut c = Vec::new();
     let mut y = H - M;
     // Title, category and labels.
-    text(&mut c, "F2", 22.0, M, y - 22.0, &fit(&format!("Territory {}", card.title), W - 2.0 * M - 150.0, 22.0, true), "0.1 0.1 0.12");
+    text(&mut c, "F2", 22.0, M, y - 22.0, &fit(&tr!("territories-territory-title", title = card.title.as_str()), W - 2.0 * M - 150.0, 22.0, true), "0.1 0.1 0.12");
     if !card.category.is_empty() {
         let w = text_width(&card.category, 11.0, true);
         text(&mut c, "F2", 11.0, W - M - w, y - 18.0, &card.category, BLUE);
@@ -154,7 +155,7 @@ fn page(card: &Card) -> Vec<u8> {
     }
     c.extend_from_slice(b"Q\n");
     c.extend_from_slice(format!("0.8 0.82 0.85 RG 0.6 w {M:.2} {my:.2} {mw:.2} {mh:.2} re S\n").as_bytes());
-    let attribution = if card.map.jpeg.is_some() { card.map.attribution.clone() } else { "Map images were not available: the boundary only.".to_string() };
+    let attribution = if card.map.jpeg.is_some() { card.map.attribution.clone() } else { tr("territories-card-no-images") };
     if !attribution.is_empty() {
         let a = fit(&attribution, mw, 7.0, false);
         text(&mut c, "F1", 7.0, W - M - text_width(&a, 7.0, false), my - 10.0, &a, "0.42 0.45 0.5");
@@ -166,19 +167,20 @@ fn page(card: &Card) -> Vec<u8> {
         let n = card.do_not_calls.len().min(10);
         let bh = 22.0 + n as f32 * 14.0 + 6.0;
         c.extend_from_slice(format!("1 0.95 0.95 rg {RED} RG 1.2 w {M:.2} {:.2} {mw:.2} {bh:.2} re B\n", y - bh).as_bytes());
-        text(&mut c, "F2", 11.0, M + 10.0, y - 16.0, &format!("DO NOT CALL ({})", card.do_not_calls.len()), RED);
+        text(&mut c, "F2", 11.0, M + 10.0, y - 16.0, &tr!("territories-card-dnc", count = card.do_not_calls.len()), RED);
         for (i, d) in card.do_not_calls.iter().take(n).enumerate() {
             text(&mut c, "F1", 10.0, M + 10.0, y - 32.0 - i as f32 * 14.0, &fit(&format!("•  {d}"), mw - 20.0, 10.0, false), "0.1 0.1 0.12");
         }
         if card.do_not_calls.len() > n {
-            text(&mut c, "F1", 9.0, M + mw - 120.0, y - 16.0, &format!("+{} more in the app", card.do_not_calls.len() - n), RED);
+            let more = tr!("territories-card-more", count = card.do_not_calls.len() - n);
+            text(&mut c, "F1", 9.0, M + mw - 10.0 - text_width(&more, 9.0, false), y - 16.0, &more, RED);
         }
         y -= bh + 16.0;
     }
 
     // Description and link.
     if let Some(d) = &card.description {
-        text(&mut c, "F2", 10.0, M, y - 10.0, "Description", "0.1 0.1 0.12");
+        text(&mut c, "F2", 10.0, M, y - 10.0, &tr("common-description"), "0.1 0.1 0.12");
         y -= 16.0;
         for line in wrap(d, mw, 10.0) {
             if y < M + 60.0 {
@@ -190,11 +192,13 @@ fn page(card: &Card) -> Vec<u8> {
         y -= 8.0;
     }
     if let Some(u) = &card.url {
-        text(&mut c, "F2", 10.0, M, y - 10.0, "Link", "0.1 0.1 0.12");
-        text(&mut c, "F1", 10.0, M + 34.0, y - 10.0, &fit(u, mw - 34.0, 10.0, false), BLUE);
+        let link = tr("territories-link");
+        let lw = text_width(&link, 10.0, true) + 8.0;
+        text(&mut c, "F2", 10.0, M, y - 10.0, &link, "0.1 0.1 0.12");
+        text(&mut c, "F1", 10.0, M + lw, y - 10.0, &fit(u, mw - lw, 10.0, false), BLUE);
     }
     // Footer.
-    text(&mut c, "F1", 8.0, M, M - 14.0, &fit(&format!("{} · Territory {} · {}", card.congregation, card.title, card.printed), mw, 8.0, false), "0.42 0.45 0.5");
+    text(&mut c, "F1", 8.0, M, M - 14.0, &fit(&format!("{} · {} · {}", card.congregation, tr!("territories-territory-title", title = card.title.as_str()), card.printed), mw, 8.0, false), "0.42 0.45 0.5");
     c
 }
 

@@ -16,6 +16,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use serde_json::{json, Value};
 
 use crate::{DbError, Header, KeyringEntry, NewRecord, Record, RecordId, Write};
+use theo_i18n::tr;
 
 /// The schema version this app speaks (`meta:schema` on the server).
 pub const SCHEMA_VERSION: i64 = 3;
@@ -192,18 +193,18 @@ async fn post_access(server: &Server, path: &str, body: String) -> Result<Sessio
 /// up, busy or failing says so, so nobody is told their username is taken when it is not.
 fn access_error(signup: bool, status: u16, text: &str) -> DbError {
     let info = serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("information").and_then(Value::as_str).map(str::to_lowercase)).unwrap_or_default();
-    let not_set_up = || DbError::Service("The Cloud server is not set up for Theo Manager yet (its owner must apply the schema). Try again later.".into());
+    let not_set_up = || DbError::Service(tr("account-server-not-set-up"));
     match status {
-        429 => DbError::Service("Too many attempts. Wait a minute, then try again.".into()),
-        500.. => DbError::Service(format!("The Cloud server has a problem right now ({status}). Try again later.")),
+        429 => DbError::Service(tr("account-too-many-attempts")),
+        500.. => DbError::Service(tr!("account-server-problem", status = status.to_string())),
         _ if info.contains("access method does not exist") || (info.contains("does not exist") && (info.contains("database") || info.contains("namespace"))) => not_set_up(),
         // A server that hides the reason (SurrealDB Cloud answers a plain 401 when sign-ups are
         // not possible): not "username taken", which would send people the wrong way.
-        401 | 403 if signup => DbError::Service("The Cloud server refused to create the account. It may not be ready for new accounts yet; try again later. If it keeps happening, contact the people who run Theo Manager.".into()),
-        400 if signup && info.contains("signup query failed") => DbError::Auth("This username is already taken. Choose another one.".into()),
-        _ if signup => DbError::Service(format!("The account could not be created (the server answered {status}). Try again later.")),
-        400 | 401 | 403 | 404 => DbError::Auth("Username or password is not correct.".into()),
-        _ => DbError::Service(format!("Signing in failed (the server answered {status}). Try again later.")),
+        401 | 403 if signup => DbError::Service(tr("account-signup-refused")),
+        400 if signup && info.contains("signup query failed") => DbError::Auth(tr("account-username-taken-server")),
+        _ if signup => DbError::Service(tr!("account-signup-failed", status = status.to_string())),
+        400 | 401 | 403 | 404 => DbError::Auth(tr("account-wrong-credentials")),
+        _ => DbError::Service(tr!("account-signin-failed", status = status.to_string())),
     }
 }
 
@@ -225,7 +226,7 @@ pub async fn join(server: &Server, username: &str, auth_key_hex: &str, proof: &s
     let body = json!({ "NS": server.namespace, "DB": server.database, "AC": JOIN, "user": username, "pass": auth_key_hex, "proof": proof }).to_string();
     post_access(server, "signin", body).await.map(|_| ()).map_err(|e| match e {
         // The server refused this invite (or this account): say what that usually means.
-        DbError::Auth(_) => DbError::Auth("This invite cannot be used: it was used already, it expired or was cancelled, or you are already a member. Ask an administrator for a new one.".into()),
+        DbError::Auth(_) => DbError::Auth(tr("account-invite-unusable")),
         // A server that cannot serve now, or no connection: that message, not "invite used".
         e => e,
     })
@@ -250,9 +251,9 @@ fn conflict_in(message: &str) -> Option<u64> {
 /// Turns the answer of an RPC `query` into the results of its statements, or the first error.
 fn parse_rpc(status: u16, text: &str) -> Result<Vec<Value>, DbError> {
     if status == 401 || status == 403 {
-        return Err(DbError::Auth("You are signed out of the server. Sign in again.".into()));
+        return Err(DbError::Auth(tr("account-signed-out-of-server")));
     }
-    let v: Value = serde_json::from_str(text).map_err(|_| DbError::Storage(format!("The server answered {status}: {}", text.chars().take(200).collect::<String>())))?;
+    let v: Value = serde_json::from_str(text).map_err(|_| DbError::Storage(tr!("account-server-answered-text", status = status.to_string(), text = text.chars().take(200).collect::<String>())))?;
     if let Some(e) = v.get("error") {
         let message = e.get("message").and_then(Value::as_str).unwrap_or("unknown error").to_string();
         if let Some(n) = conflict_in(&message) {
@@ -309,9 +310,9 @@ impl Session {
     pub async fn check_schema(&self) -> Result<(), DbError> {
         match self.schema_version().await? {
             SCHEMA_VERSION => Ok(()),
-            0 => Err(DbError::Storage("This server is not set up for Theo Manager yet: its owner must apply surreal/schema.surql once.".into())),
-            v if v > SCHEMA_VERSION => Err(DbError::Storage("This server uses a newer Theo Manager. Update the app.".into())),
-            _ => Err(DbError::Storage("This server uses an older Theo Manager schema: its owner must apply the new surreal/schema.surql.".into())),
+            0 => Err(DbError::Storage(tr("account-schema-missing"))),
+            v if v > SCHEMA_VERSION => Err(DbError::Storage(tr("account-schema-newer"))),
+            _ => Err(DbError::Storage(tr("account-schema-older"))),
         }
     }
 
@@ -395,7 +396,7 @@ impl Session {
         self.query(&sql, json!({ "k": wrapped, "p": public })).await.map(|_| ())
     }
 
-    /// Stores the account's encrypted display name.
+    /// Stores the account's encrypted profile (display name and home layouts).
     pub async fn set_profile(&self, sealed: &str) -> Result<(), DbError> {
         let sql = format!("LET $w = (UPDATE $auth.id SET profile = $n RETURN VALUE id); {WRITTEN}");
         self.query(&sql, json!({ "n": sealed })).await.map(|_| ())

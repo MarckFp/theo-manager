@@ -19,15 +19,15 @@ pub enum AssignmentKind {
 }
 
 impl AssignmentKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            AssignmentKind::FieldServiceMeeting => "Meeting for field service",
-            AssignmentKind::PublicWitnessing => "Public witnessing",
-            AssignmentKind::MidweekMeeting => "Midweek meeting",
-            AssignmentKind::WeekendMeeting => "Weekend meeting",
-            AssignmentKind::Duty => "Duty",
-            AssignmentKind::OutgoingTalk => "Outgoing talk",
-        }
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            AssignmentKind::FieldServiceMeeting => "common-meeting-for-field-service",
+            AssignmentKind::PublicWitnessing => "common-public-witnessing",
+            AssignmentKind::MidweekMeeting => "common-midweek-meeting",
+            AssignmentKind::WeekendMeeting => "common-weekend-meeting",
+            AssignmentKind::Duty => "reports-assignment-duty",
+            AssignmentKind::OutgoingTalk => "reports-assignment-outgoing-talk",
+        })
     }
 }
 
@@ -54,12 +54,12 @@ pub enum NoticeKind {
 }
 
 impl NoticeKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            NoticeKind::New => "New",
-            NoticeKind::Changed => "Changed",
-            NoticeKind::Cancelled => "Cancelled",
-        }
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            NoticeKind::New => "reports-notice-new",
+            NoticeKind::Changed => "reports-notice-changed",
+            NoticeKind::Cancelled => "reports-notice-cancelled",
+        })
     }
 }
 
@@ -102,7 +102,7 @@ impl Directory {
             .collect();
         v.extend(self.shifts.iter().filter_map(|s| s.sent.as_ref().map(|v| (s.id, v))).filter_map(|(id, v)| {
             let slot = v.slots.iter().find(|x| x.person == Some(person))?;
-            let role = if slot.role == crate::public_witnessing::Role::Supervisor { " · Shift supervisor" } else { "" };
+            let role = if slot.role == crate::public_witnessing::Role::Supervisor { format!(" · {}", slot.role.label()) } else { String::new() };
             Some(Assignment {
                 kind: AssignmentKind::PublicWitnessing,
                 record: id,

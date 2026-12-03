@@ -8,6 +8,7 @@ use crate::feedback::Tone;
 use crate::icon::{Icon, IconSize, IconView};
 use crate::period::{MonthPicker, YearMonth};
 use dioxus::prelude::*;
+use theo_i18n::{tr, weekday_name, weekday_short};
 
 /// A calendar date (year, month, day).
 pub type Date = (i32, u32, u32);
@@ -37,6 +38,12 @@ impl CalendarEntry {
     fn covers(&self, d: Date) -> bool {
         self.from <= d && d <= self.to
     }
+}
+
+/// The weekdays of a calendar row, 0 = Monday … 6 = Sunday (as `theo_i18n` counts them),
+/// starting on Sunday or on Monday.
+fn week_order(week_starts_sunday: bool) -> impl Iterator<Item = usize> {
+    (0..7).map(move |i| if week_starts_sunday { (i + 6) % 7 } else { i })
 }
 
 /// Days since 1970-01-01 (proleptic Gregorian).
@@ -122,8 +129,14 @@ pub fn Calendar(
     let lead = if week_starts_sunday { weekday(first) } else { (weekday(first) + 6) % 7 };
     let grid_start = first - lead;
     let weeks = ((last - grid_start) / 7 + 1) as usize;
-    let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    let order: Vec<&str> = (0..7).map(|i| names[(i + if week_starts_sunday { 0 } else { 1 }) % 7]).collect();
+    // Column headers: (full name, short name, first letter), from the first day of the week.
+    let order: Vec<(String, String, String)> = week_order(week_starts_sunday)
+        .map(|d| {
+            let short = weekday_short(d);
+            let letter = short.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+            (weekday_name(d), short, letter)
+        })
+        .collect();
 
     let mut sorted: Vec<usize> = (0..entries.len()).collect();
     sorted.sort_by_key(|i| (entries[*i].from, std::cmp::Reverse(entries[*i].to)));
@@ -175,8 +188,8 @@ pub fn Calendar(
         None => month_list,
     };
     let list_title = match chosen {
-        Some((y, m, d)) => format!("{d} {} {y}", crate::period::month_name(m)),
-        None => format!("{} {}", crate::period::month_name(month.1), month.0),
+        Some((y, m, d)) => theo_i18n::tr!("ui-date-day-month-year", day = d, month = crate::period::month_name(m), year = y.to_string()),
+        None => theo_i18n::tr!("dates-month-year", month = crate::period::month_name(month.1), year = month.0.to_string()),
     };
 
     rsx! {
@@ -186,8 +199,8 @@ pub fn Calendar(
             // Larger screens: the month grid with bars.
             div { class: "hidden overflow-hidden rounded-box border border-base-300 md:block",
                 div { class: "grid grid-cols-7 border-b border-base-300 bg-base-200/60",
-                    for name in order.iter() {
-                        div { key: "{name}", class: "px-2 py-1.5 text-xs font-medium text-base-content/60", "{&name[..3]}" }
+                    for (name, short, _) in order.iter() {
+                        div { key: "{name}", class: "px-2 py-1.5 text-xs font-medium text-base-content/60", "{short}" }
                     }
                 }
                 for (w, (ws, bars)) in rows.iter().enumerate() {
@@ -213,7 +226,7 @@ pub fn Calendar(
                                                     "{d}"
                                                 }
                                                 if hidden > 0 {
-                                                    span { class: "pb-0.5 text-[11px] text-base-content/60", "+{hidden} more" }
+                                                    span { class: "pb-0.5 text-[11px] text-base-content/60", {theo_i18n::tr!("ui-calendar-more", count = hidden)} }
                                                 }
                                             }
                                         }
@@ -251,8 +264,8 @@ pub fn Calendar(
             div { class: "flex flex-col gap-3 md:hidden",
                 div { class: "rounded-box border border-base-300 p-2",
                     div { class: "grid grid-cols-7 pb-1",
-                        for name in order.iter() {
-                            span { key: "{name}", class: "text-center text-[11px] font-medium text-base-content/60", "aria-label": "{name}", "{&name[..1]}" }
+                        for (name, _, letter) in order.iter() {
+                            span { key: "{name}", class: "text-center text-[11px] font-medium text-base-content/60", "aria-label": "{name}", "{letter}" }
                         }
                     }
                     for (w, (ws, _)) in rows.iter().enumerate() {
@@ -263,6 +276,7 @@ pub fn Calendar(
                                     let date = date_of(z);
                                     let here: Vec<Tone> = sorted.iter().filter(|i| entries[**i].covers(date)).map(|i| entries[*i].tone).take(3).collect();
                                     let selected = chosen == Some(date);
+                                    let day_label = theo_i18n::tr!("ui-calendar-day-label", day = date.2, month = crate::period::month_name(date.1), count = here.len());
                                     let number = if z == today_n {
                                         "grid size-8 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-content"
                                     } else if selected {
@@ -278,7 +292,7 @@ pub fn Calendar(
                                             r#type: "button",
                                             class: "flex flex-col items-center gap-0.5 rounded-field py-1 transition-colors hover:bg-base-200",
                                             "aria-pressed": if selected { "true" } else { "false" },
-                                            "aria-label": "{date.2} {crate::period::month_name(date.1)}, {here.len()} events",
+                                            "aria-label": "{day_label}",
                                             onclick: move |_| picked.set(if selected { None } else { Some(date) }),
                                             span { class: number, "{date.2}" }
                                             span { class: "flex h-1.5 gap-0.5",
@@ -296,11 +310,11 @@ pub fn Calendar(
                 div { class: "flex items-center justify-between gap-2 px-1",
                     span { class: "text-sm font-semibold", "{list_title}" }
                     if chosen.is_some() {
-                        button { r#type: "button", class: "text-sm font-medium text-primary", onclick: move |_| picked.set(None), "Whole month" }
+                        button { r#type: "button", class: "text-sm font-medium text-primary", onclick: move |_| picked.set(None), {tr("ui-calendar-whole-month")} }
                     }
                 }
                 if list.is_empty() {
-                    p { class: "px-1 text-sm text-base-content/60", {empty_text.clone().unwrap_or_else(|| "Nothing on these days.".into())} }
+                    p { class: "px-1 text-sm text-base-content/60", {empty_text.clone().unwrap_or_else(|| tr("ui-calendar-empty"))} }
                 } else {
                     ul { class: "flex flex-col gap-2",
                         for i in list.iter().copied() {
@@ -374,8 +388,7 @@ pub fn DayGrid(
     let days = (day_number((ny, nm, 1)) - first) as u32;
     let weekday = |z: i64| (z + 4).rem_euclid(7);
     let lead = if week_starts_sunday { weekday(first) } else { (weekday(first) + 6) % 7 } as u32;
-    let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    let order: Vec<&str> = (0..7).map(|i| names[(i + if week_starts_sunday { 0 } else { 1 }) % 7]).collect();
+    let order: Vec<String> = week_order(week_starts_sunday).map(weekday_short).collect();
     let limit = last_day.map(day_number);
     rsx! {
         div { class: "grid grid-cols-7 gap-1 sm:gap-1.5",
@@ -403,7 +416,7 @@ pub fn DayGrid(
                             r#type: "button",
                             class,
                             disabled: future,
-                            "aria-label": "Day {d}",
+                            "aria-label": theo_i18n::tr!("ui-calendar-day", day = d),
                             onclick: move |_| on_day.call(d),
                             span { class: if is_today { "text-xs font-bold text-primary" } else { "text-xs font-medium text-base-content/70" }, "{d}" }
                             if let Some(c) = cell {

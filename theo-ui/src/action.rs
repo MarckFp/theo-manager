@@ -3,6 +3,7 @@
 use crate::button::{Button, ButtonKind, ButtonVariant};
 use crate::icon::Icon;
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// Every user action the app offers. Screens use these, never their own button texts.
 #[allow(missing_docs)]
@@ -52,50 +53,50 @@ pub enum Action {
 }
 
 impl Action {
-    /// The label (English for now; i18n keys follow in R-610 / R-429).
-    pub fn label(self) -> &'static str {
+    /// The label, in the language in use (R-610 / R-429).
+    pub fn label(self) -> String {
         match self {
-            Action::Save => "Save",
-            Action::Cancel => "Cancel",
-            Action::Back => "Back",
-            Action::Next => "Next",
-            Action::Finish => "Create congregation",
-            Action::Edit => "Edit",
-            Action::Delete => "Delete",
-            Action::Add => "Add",
-            Action::Customize => "Customize",
-            Action::Done => "Done",
-            Action::ResetLayout => "Reset layout",
-            Action::SignIn => "Log in",
-            Action::SignUp => "Sign up",
-            Action::SignOut => "Sign out",
-            Action::Lock => "Lock",
-            Action::Unlock => "Unlock",
-            Action::UnlockBiometric => "Unlock with biometrics",
-            Action::CreateCongregation => "New congregation",
-            Action::TryDemo => "Try the demo",
-            Action::Regenerate => "Generate another",
-            Action::Export => "Export",
-            Action::Invite => "Invite",
-            Action::Filters => "Filters",
-            Action::ClearFilters => "Clear filters",
-            Action::Remove => "Remove",
-            Action::MakeFamilyHead => "Make family head",
-            Action::CopyLink => "Copy link",
-            Action::Copy => "Copy",
-            Action::MoveAway => "Mark as moved away",
-            Action::MoveBack => "Move back",
-            Action::View => "Show",
-            Action::AddMembers => "Add members",
-            Action::Settings => "Settings",
-            Action::CreateBackup => "Create backup",
-            Action::RestoreBackup => "Restore backup",
-            Action::MoveToCloud => "Move to the Cloud",
-            Action::MoveToDevice => "Move to this device",
-            Action::ManageLabels => "Labels",
-            Action::Apply => "Apply",
-            Action::Undo => "Undo",
-            Action::Send => "Send",
+            Action::Save => tr("action-save"),
+            Action::Cancel => tr("action-cancel"),
+            Action::Back => tr("action-back"),
+            Action::Next => tr("action-next"),
+            Action::Finish => tr("action-finish"),
+            Action::Edit => tr("action-edit"),
+            Action::Delete => tr("action-delete"),
+            Action::Add => tr("action-add"),
+            Action::Customize => tr("action-customize"),
+            Action::Done => tr("action-done"),
+            Action::ResetLayout => tr("action-reset-layout"),
+            Action::SignIn => tr("action-sign-in"),
+            Action::SignUp => tr("action-sign-up"),
+            Action::SignOut => tr("action-sign-out"),
+            Action::Lock => tr("action-lock"),
+            Action::Unlock => tr("action-unlock"),
+            Action::UnlockBiometric => tr("action-unlock-biometric"),
+            Action::CreateCongregation => tr("action-create-congregation"),
+            Action::TryDemo => tr("action-try-demo"),
+            Action::Regenerate => tr("action-regenerate"),
+            Action::Export => tr("action-export"),
+            Action::Invite => tr("action-invite"),
+            Action::Filters => tr("action-filters"),
+            Action::ClearFilters => tr("action-clear-filters"),
+            Action::Remove => tr("action-remove"),
+            Action::MakeFamilyHead => tr("action-make-family-head"),
+            Action::CopyLink => tr("action-copy-link"),
+            Action::Copy => tr("action-copy"),
+            Action::MoveAway => tr("action-move-away"),
+            Action::MoveBack => tr("action-move-back"),
+            Action::View => tr("action-view"),
+            Action::AddMembers => tr("action-add-members"),
+            Action::Settings => tr("action-settings"),
+            Action::CreateBackup => tr("action-create-backup"),
+            Action::RestoreBackup => tr("action-restore-backup"),
+            Action::MoveToCloud => tr("action-move-to-cloud"),
+            Action::MoveToDevice => tr("action-move-to-device"),
+            Action::ManageLabels => tr("action-manage-labels"),
+            Action::Apply => tr("action-apply"),
+            Action::Undo => tr("action-undo"),
+            Action::Send => tr("action-send"),
         }
     }
 
@@ -207,6 +208,9 @@ pub fn ActionButton(
     #[props(default)] disabled: bool,
     #[props(default)] full_width: bool,
     #[props(default)] label: Option<String>,
+    /// On small screens, show only the icon (see [`Button`]).
+    #[props(default)]
+    compact: bool,
     onclick: Option<EventHandler<MouseEvent>>,
 ) -> Element {
     rsx! {
@@ -217,12 +221,13 @@ pub fn ActionButton(
             loading,
             disabled,
             full_width,
+            compact,
             onclick: move |e| {
                 if let Some(h) = &onclick {
                     h.call(e)
                 }
             },
-            {label.unwrap_or_else(|| action.label().to_string())}
+            {label.unwrap_or_else(|| action.label())}
         }
     }
 }

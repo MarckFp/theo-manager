@@ -6,6 +6,7 @@
 
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -165,6 +166,9 @@ pub fn Dashboard(
                             _ => (String::new(), "transition-[transform,box-shadow] duration-300"),
                         };
                         let edit_class = if editing { "border-dashed border-primary/40" } else { "border-base-300" };
+                        let move_label = theo_i18n::tr!("ui-widget-move", name = w.title.clone());
+                        let remove_label = theo_i18n::tr!("ui-widget-remove", name = w.title.clone());
+                        let resize_label = theo_i18n::tr!("ui-widget-resize", name = w.title.clone());
                         rsx! {
                             div {
                                 key: "{w.id}",
@@ -181,7 +185,7 @@ pub fn Dashboard(
                                             r#type: "button",
                                             class: "-ml-1.5 cursor-grab rounded-field p-1 text-base-content/50 hover:bg-base-200 hover:text-base-content active:cursor-grabbing",
                                             style: "touch-action: none;",
-                                            "aria-label": "Move {w.title}",
+                                            "aria-label": "{move_label}",
                                             onpointerdown: move |e: PointerEvent| {
                                                 e.prevent_default();
                                                 let p = e.client_coordinates();
@@ -210,8 +214,8 @@ pub fn Dashboard(
                                         button {
                                             r#type: "button",
                                             class: "-mr-1.5 rounded-field p-1 text-base-content/50 hover:bg-error/10 hover:text-error",
-                                            "aria-label": "Remove {w.title}",
-                                            title: "Remove",
+                                            "aria-label": "{remove_label}",
+                                            title: tr("action-remove"),
                                             onclick: {
                                                 let id = w.id.clone();
                                                 move |_| {
@@ -229,7 +233,7 @@ pub fn Dashboard(
                                         r#type: "button",
                                         class: "absolute bottom-1 right-1 cursor-nwse-resize rounded-field p-1 text-base-content/40 hover:bg-base-200 hover:text-primary",
                                         style: "touch-action: none;",
-                                        "aria-label": "Resize {w.title}",
+                                        "aria-label": "{resize_label}",
                                         onpointerdown: move |e: PointerEvent| {
                                             e.prevent_default();
                                             let p = e.client_coordinates();

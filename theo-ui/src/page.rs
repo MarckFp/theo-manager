@@ -152,7 +152,7 @@ pub fn WizardLayout(
                 }
                 div { class: "flex flex-col gap-2 sm:hidden",
                     div { class: "flex justify-between text-xs text-base-content/60",
-                        span { "Step {current + 1} of {total}" }
+                        span { {theo_i18n::tr!("ui-step-of", current = current + 1, total = total)} }
                         span { class: "font-medium text-base-content", {steps.get(current).cloned().unwrap_or_default()} }
                     }
                     div { class: "h-1.5 overflow-hidden rounded-full bg-base-300",

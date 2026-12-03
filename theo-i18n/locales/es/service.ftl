@@ -1,0 +1,397 @@
+# service: textos en español. Los ids empiezan por "service-".
+# Reuniones para la predicación (M-15), predicación pública (M-08) y tareas (M-05).
+
+## Compartidos por las reuniones para la predicación y la predicación pública
+
+# "jueves 3 de diciembre"
+service-day-title = { $weekday } { $day } de { $month }
+service-status-not-sent = Sin enviar
+service-status-changed = Modificado · sin enviar
+service-status-removed = Eliminado · sin enviar
+service-presets = Plantillas
+service-preset = Plantilla
+service-add-preset = Añadir plantilla
+service-preset-on = Activa
+service-preset-saved = Plantilla guardada.
+service-preset-deleted = Plantilla eliminada.
+service-delete-preset-title = ¿Eliminar esta plantilla?
+service-presets-locked = Solo los planificadores pueden cambiar las plantillas
+service-no-presets-title = Todavía no hay plantillas
+service-no-presets-yet = Todavía no hay plantillas.
+service-off-not-filled = Desactivada: no se usa
+service-fill-month = Completar el mes
+service-fill = Completar
+service-fill-and-assign = Completar y asignar
+service-clear-month = Vaciar el mes
+service-send = Enviar
+service-send-count = Enviar ({ $count })
+service-send-title = ¿Enviar { $month }?
+service-clear-title = ¿Vaciar { $month }?
+service-month-cleared = El mes está vacío.
+service-changes-sent = { $count ->
+    [one] 1 cambio enviado.
+   *[other] { $count } cambios enviados.
+}
+service-days-skipped = { $count ->
+    [one] 1 día omitido: la congregación está fuera.
+   *[other] { $count } días omitidos: la congregación está fuera.
+}
+service-view-list = Lista
+service-view-calendar = Calendario
+service-view-statistics = Estadísticas
+service-last-months = Últimos { $count } meses
+service-nothing-planned = Nada planificado para { $month }
+service-appear-when-sent = Aparecen aquí cuando se envían.
+service-not-sent-help = Sin enviar: solo lo ven los planificadores.
+service-changed-title = Modificado, sin enviar
+service-removed-title = Eliminado, sin enviar
+service-keep-it = Conservar
+service-delete-sent-message = Ya se envió: todos lo siguen viendo hasta que envíes el mes.
+service-delete-unsent-message = No se envió, así que nadie más lo vio.
+service-place = Lugar
+service-place-default = Salón del Reino
+service-place-example-hall = Por ejemplo: Salón del Reino
+service-place-example-square = Por ejemplo: plaza del mercado
+service-start = Inicio
+service-end = Fin
+service-other-baptised = Otros publicadores bautizados
+service-warning-away = Esta persona está ausente ese día.
+service-warning-not-at-this-time = Esta persona no está disponible a esta hora.
+service-nobody-has-privilege = Nadie tiene el privilegio todavía.
+service-availability-per-preset = Disponibilidad por plantilla
+service-fewest-first = Primero las de menos disponibles: son las más difíciles de cubrir.
+service-available-of-total = { $count } de { $total } disponibles
+service-highlights = Lo más destacado
+service-fewest-available = Menos disponibles: { $preset }
+service-most-available = Más disponibles: { $preset }
+service-stat-with-privilege = con el privilegio
+service-stat-on-average = de media
+
+# Quién puede en una reunión o un turno
+service-fit-available = Disponible
+service-fit-not-at-this-time = No disponible a esta hora
+service-fit-already-conducts = Ya dirige ese día
+service-fit-already-has-shift = Ya tiene un turno ese día
+service-fit-away = Ausente
+service-fit-not-supervisor = No es responsable de turno
+service-fit-other-gender = Otro sexo
+service-fit-no-privilege = Sin el privilegio
+
+# Errores de formulario
+service-error-choose-day = Elige un día.
+service-error-time = Escribe la hora, por ejemplo 10:00.
+service-error-place = Escribe el lugar.
+service-error-date = Escribe la fecha.
+service-error-preset-exists = Ya hay una plantilla para este día, hora y lugar.
+service-error-choose-from-list = Elige a alguien de la lista.
+service-error-start = Escribe el inicio, por ejemplo 09:00.
+service-error-end = Escribe el fin, por ejemplo 11:00.
+service-error-end-after-start = El fin debe ser después del inicio.
+service-error-shift-needs-someone = Un turno necesita al menos una persona.
+service-error-add-person = Añade al menos una persona.
+service-error-person-twice = Alguien está en dos puestos de este turno.
+
+## Reuniones para la predicación
+
+service-meetings-title = Reuniones para la predicación
+service-meetings-subtitle = { $congregation } · Dónde y cuándo reunirse para predicar, y quién dirige
+service-meetings-intro = Las reuniones para la predicación de { $month }. Los cambios aparecen aquí cuando se envían.
+# "Cada lunes a las 10:00"
+service-preset-label = Cada { $weekday } a las { $time }
+service-conductor = Conductor
+service-no-conductor = Sin conductor
+service-no-conductor-lower = sin conductor
+service-no-conductor-yet = Sin conductor todavía
+service-meetings-add = Añadir reunión
+service-meetings-add-presets-first = Primero añade las reuniones semanales (Plantillas).
+service-meetings-filled-none = El mes ya tiene todas las reuniones de las plantillas.
+service-meetings-added = { $count ->
+    [one] 1 reunión añadida.
+   *[other] { $count } reuniones añadidas.
+}
+service-meetings-with-conductor = { $count ->
+    [one] 1 con conductor.
+   *[other] { $count } con conductor.
+}
+service-meetings-without-conductor = { $count ->
+    [one] 1 sin conductor: nadie está disponible.
+   *[other] { $count } sin conductor: nadie está disponible.
+}
+service-conductors-assigned = { $count ->
+    [one] 1 conductor asignado.
+   *[other] { $count } conductores asignados.
+}
+service-meetings-left-without = { $count ->
+    [one] 1 reunión sin conductor: nadie está disponible.
+   *[other] { $count } reuniones sin conductor: nadie está disponible.
+}
+service-meetings-all-have-conductor = Todas las reuniones ya tienen conductor.
+service-meetings-export-empty = No hay reuniones que exportar en este mes.
+service-meetings-export-csv = Las reuniones del mes, para hojas de cálculo
+service-meetings-fill-help = Cada plantilla en sus días, sin conductores
+service-meetings-fill-assign-help = Cada plantilla, y un conductor para cada reunión
+service-meetings-assign = Asignar las vacías
+service-meetings-assign-help = Un conductor para las reuniones que no tienen
+service-meetings-clear-help = Eliminar todas las reuniones del mes
+service-meetings-send-new = { $count ->
+    [one] 1 nueva
+   *[other] { $count } nuevas
+}
+service-meetings-send-changed = { $count ->
+    [one] 1 modificada
+   *[other] { $count } modificadas
+}
+service-meetings-send-removed = { $count ->
+    [one] 1 eliminada
+   *[other] { $count } eliminadas
+}
+service-meetings-send-message = { $changes }. Todos los que pueden ver las reuniones para la predicación las verán como están ahora.
+service-meetings-clear-message = Se eliminan todas las reuniones del mes. Las que se enviaron siguen visibles para todos hasta que vuelvas a enviar.
+service-meetings-nothing-help = Usa Completar el mes para añadir las reuniones semanales, o Añadir reunión para una sola.
+service-meetings-nothing-help-no-presets = Añade las reuniones semanales en Plantillas y luego usa Completar el mes.
+service-meetings-unsent = { $count ->
+    [one] 1 cambio sin enviar: solo lo ven los planificadores. Envía cuando el mes esté listo.
+   *[other] { $count } cambios sin enviar: solo los ven los planificadores. Envía cuando el mes esté listo.
+}
+service-meetings-no-conductor-count = { $count ->
+    [one] 1 reunión no tiene conductor.
+   *[other] { $count } reuniones no tienen conductor.
+}
+service-meetings-all-sent = { $count ->
+    [one] Todo está enviado: todos ven esta reunión.
+   *[other] Todo está enviado: todos ven estas { $count } reuniones.
+}
+service-meetings-empty-title = No hay reuniones para la predicación este mes
+service-meetings-empty-planner = Completa el mes con las plantillas o añade una reunión.
+service-meetings-calendar-legend = Azul: enviada. Amarillo: sin enviar. Rojo: sin conductor.
+service-meetings-calendar-empty = No hay reuniones para la predicación en este mes.
+service-meetings-presets-locked-help = Pide a un administrador permiso de escritura en Reuniones para la predicación.
+service-meetings-presets-subtitle = { $congregation } · Reuniones para la predicación: las reuniones semanales y quién puede dirigirlas
+service-stat-meetings = Reuniones
+service-stat-sent-meetings = reuniones enviadas
+service-stat-with-conductor = Con conductor
+service-stat-conducted = Dirigieron
+service-meetings-per-conductor = Reuniones por conductor
+service-meetings-count = { $count ->
+    [one] 1 reunión
+   *[other] { $count } reuniones
+}
+service-most-meetings = Más reuniones: { $name }
+service-meetings-in-last-months = { $count ->
+    [one] 1 reunión en los últimos { $months } meses
+   *[other] { $count } reuniones en los últimos { $months } meses
+}
+service-without-conductor-count = { $count } sin conductor
+service-sent-nobody-conducted = Reuniones enviadas que nadie dirigió
+service-without-meeting-count = { $count } sin ninguna reunión
+service-meetings-presets-intro = Las reuniones habituales de una semana. Completar el mes las añade a cada día que corresponde y asigna solo a quienes pueden dirigir esa reunión.
+service-meetings-nobody-can-conduct = Nadie puede dirigir todavía
+service-meetings-give-privilege = Da el privilegio “Reunión para la predicación” en Usuarios › Privilegios.
+service-meetings-presets-example = Por ejemplo: cada lunes a las 10:00 en el Salón del Reino.
+service-can-conduct-count = { $count } de { $total } pueden dirigir
+service-meetings-preset-title = Reunión semanal
+service-meetings-preset-description = Una reunión para la predicación que se hace cada semana.
+service-meetings-preset-off-help = Desactivada: Completar el mes la omite, por ejemplo durante unas semanas. Las reuniones ya creadas se quedan. Actívala cuando vuelva.
+service-who-can-conduct = Quién puede dirigirla
+service-who-can-conduct-help = { $count } de { $total } con el privilegio. Marca quién está disponible a esta hora: solo a ellos se les asigna.
+service-meetings-nobody-has-privilege = Nadie tiene todavía el privilegio “Reunión para la predicación”.
+service-meetings-delete-preset-message = Las reuniones ya creadas con ella se quedan. Completar el mes ya no la añade.
+service-meetings-preset-none = Ninguna: una reunión puntual
+service-meetings-warning-no-privilege = Esta persona no tiene el privilegio “Reunión para la predicación”.
+service-meetings-warning-busy = Esta persona ya dirige otra reunión ese día.
+service-meetings-saved = Reunión guardada. Envíala cuando el mes esté listo.
+service-meetings-added-one = Reunión añadida. Envíala cuando el mes esté listo.
+service-meetings-dialog-description = Cuándo y dónde, y quién dirige.
+service-meetings-still-sees-sent = Todos siguen viendo la versión enviada: { $version }.
+service-meetings-removed-help = Todos siguen viendo esta reunión hasta que envíes el mes.
+service-meetings-kept = La reunión se conserva.
+service-meetings-delete-title = ¿Eliminar esta reunión?
+service-meetings-deleted = Reunión eliminada.
+
+## Predicación pública
+
+service-witnessing-subtitle = { $congregation } · Turnos en los exhibidores y puestos, y quién participa
+service-witnessing-intro = Los turnos de predicación pública de { $month }. Los cambios aparecen aquí cuando se envían.
+# "Cada lunes 09:00–11:00"
+service-shift-preset-label = Cada { $weekday } { $start }–{ $end }
+service-role-supervisor = Responsable del turno
+service-role-supervisor-short = Responsable
+service-role-supervisors = Responsables de turno
+service-role-supervisors-short = Responsables
+service-role-brothers = Hermanos
+service-role-sisters = Hermanas
+service-role-anyone = Hermanos o hermanas
+service-role-anyone-short = Cualquiera
+service-needs-supervisors = { $count ->
+    [one] 1 responsable
+   *[other] { $count } responsables
+}
+service-needs-brothers = { $count ->
+    [one] 1 hermano
+   *[other] { $count } hermanos
+}
+service-needs-sisters = { $count ->
+    [one] 1 hermana
+   *[other] { $count } hermanas
+}
+service-needs-anyone = { $count ->
+    [one] 1 hermano o hermana
+   *[other] { $count } hermanos o hermanas
+}
+service-choose-supervisor = Elige un responsable del turno
+service-choose-brother = Elige un hermano
+service-choose-sister = Elige una hermana
+service-choose-publisher = Elige un publicador
+service-nobody-yet = Nadie todavía
+service-people-filled = { $count } de { $total } personas
+service-no-supervisor = Sin responsable
+service-shifts-add = Añadir turno
+service-shifts-add-presets-first = Primero añade los turnos semanales (Plantillas) o activa alguno.
+service-shifts-filled-none = El mes ya tiene todos los turnos de las plantillas.
+service-shifts-added = { $count ->
+    [one] 1 turno añadido.
+   *[other] { $count } turnos añadidos.
+}
+service-places-filled = { $count ->
+    [one] 1 puesto cubierto.
+   *[other] { $count } puestos cubiertos.
+}
+service-places-empty = { $count ->
+    [one] 1 puesto vacío: nadie encaja.
+   *[other] { $count } puestos vacíos: nadie encaja.
+}
+service-places-still-empty = { $count ->
+    [one] 1 sigue vacío: nadie encaja.
+   *[other] { $count } siguen vacíos: nadie encaja.
+}
+service-every-place-filled = Todos los puestos ya tienen a alguien.
+service-shifts-export-empty = No hay turnos que exportar en este mes.
+service-shifts-export-csv = Los turnos del mes, para hojas de cálculo
+service-shifts-fill-help = Cada plantilla en sus días, sin personas
+service-shifts-fill-assign-help = Cada plantilla, y personas para cada puesto
+service-shifts-assign = Asignar los puestos vacíos
+service-shifts-assign-help = Personas para los puestos que no tienen a nadie
+service-shifts-clear-help = Eliminar todos los turnos del mes
+service-shifts-send-new = { $count ->
+    [one] 1 nuevo
+   *[other] { $count } nuevos
+}
+service-shifts-send-changed = { $count ->
+    [one] 1 modificado
+   *[other] { $count } modificados
+}
+service-shifts-send-removed = { $count ->
+    [one] 1 eliminado
+   *[other] { $count } eliminados
+}
+service-shifts-send-message = { $changes }. Todos los que pueden ver la predicación pública verán los turnos como están ahora, y las personas afectadas recibirán un aviso.
+service-shifts-clear-message = Se eliminan todos los turnos del mes. Los que se enviaron siguen visibles para todos hasta que vuelvas a enviar.
+service-shifts-nothing-help = Usa Completar el mes para añadir los turnos semanales de las plantillas, o Añadir turno para uno solo.
+service-shifts-unsent = { $count ->
+    [one] 1 cambio sin enviar: solo lo ven los planificadores.
+   *[other] { $count } cambios sin enviar: solo los ven los planificadores.
+}
+service-places-without-anyone = { $count ->
+    [one] 1 puesto está sin nadie.
+   *[other] { $count } puestos están sin nadie.
+}
+service-shifts-without-supervisor = { $count ->
+    [one] 1 turno no tiene responsable.
+   *[other] { $count } turnos no tienen responsable.
+}
+service-shifts-all-done = Todo está enviado y todos los puestos están cubiertos.
+service-shifts-empty-title = No hay turnos este mes
+service-shifts-empty-planner = Completa el mes con las plantillas o añade un turno.
+service-shifts-calendar-legend = Azul: enviado y completo. Amarillo: sin enviar o con puestos vacíos. Rojo: nadie todavía.
+service-shifts-calendar-empty = No hay turnos en este mes.
+service-people-per-shift = Personas por turno
+service-shifts-presets-locked-help = Pide a un administrador permiso de escritura en Predicación pública.
+service-shifts-presets-subtitle = { $congregation } · Predicación pública: los turnos semanales y los responsables de turno
+service-shifts-presets-intro = Los turnos habituales de una semana. Completar el mes los añade a cada día que corresponde y asigna solo a quienes están marcados como disponibles.
+service-shifts-nobody-can-take-part = Nadie puede participar todavía
+service-shifts-give-privilege = Da el privilegio “Predicación pública” en Usuarios › Privilegios.
+service-supervisors-switch = Los turnos tienen un responsable
+service-supervisors-switch-help = Un hermano o hermana que se encarga de las personas del turno. Cada plantilla dice cuántos.
+service-supervisors-count = { $count } de { $total } pueden ser responsables de turno.
+service-choose-who = Elegir quiénes
+service-shifts-presets-example = Por ejemplo: cada martes 09:00–11:00 en la plaza del mercado, con 1 responsable y 2 publicadores.
+service-supervisors-dialog-description = Quién puede ser responsable de turno. Solo personas con el privilegio “Predicación pública”.
+service-supervisors-saved = Responsables de turno guardados.
+service-chosen-count = { $count ->
+    [one] 1 elegido.
+   *[other] { $count } elegidos.
+}
+service-shifts-preset-title = Turno semanal
+service-shifts-preset-description = Un turno de predicación pública que se hace cada semana.
+service-shifts-preset-off-help = Desactivada: Completar el mes la omite, por ejemplo durante unas semanas. Los turnos ya creados se quedan.
+service-who-is-available = Quién está disponible
+service-who-is-available-help = { $count } de { $total } con el privilegio. Marca quién puede participar a esta hora: solo a ellos se les asigna.
+service-shifts-nobody-has-privilege = Nadie tiene todavía el privilegio “Predicación pública”.
+service-shifts-delete-preset-message = Los turnos ya creados con ella se quedan. Completar el mes ya no la añade.
+service-shifts-preset-none = Ninguna: un turno puntual
+service-place-empty = Vacío
+service-shifts-saved = Turno guardado. Envíalo cuando el mes esté listo.
+service-shifts-added-one = Turno añadido. Envíalo cuando el mes esté listo.
+service-shifts-dialog-title = Turno de predicación pública
+service-shifts-dialog-description = Cuándo y dónde, y quién participa.
+service-shifts-still-sees-sent = Todos siguen viendo la versión que enviaste hasta que envíes el mes.
+service-shifts-removed-help = Todos siguen viendo este turno hasta que envíes el mes.
+service-shifts-kept = El turno se conserva.
+service-who-takes-part = Quién participa
+service-who-takes-part-help = Toca a alguien para cambiarlo. × lo quita (un puesto vacío desaparece). Cuántas personas de cada tipo necesita un turno se indica en su plantilla.
+service-add-person = Añadir persona
+service-add-supervisor = Añadir responsable
+service-no-shift-supervisor = Sin responsable del turno
+service-no-shift-supervisor-help = Los responsables de turno están activados, pero nadie de este turno lo es. Añade un responsable o guárdalo así.
+service-shifts-delete-title = ¿Eliminar este turno?
+service-shifts-deleted = Turno eliminado.
+service-nobody-leave-empty = Nadie (dejar vacío)
+service-stat-shifts = Turnos
+service-stat-sent-shifts = turnos enviados
+service-stat-places-filled = Puestos cubiertos
+service-stat-took-part = Participaron
+service-shifts-per-person = Turnos por persona
+service-as-supervisor-count = { $count } como responsable del turno
+service-shifts-count = { $count ->
+    [one] 1 turno
+   *[other] { $count } turnos
+}
+service-not-enough-for-shift = { $place } · no alcanza para un turno
+service-most-shifts = Más turnos: { $name }
+service-shifts-in-last-months = { $count ->
+    [one] 1 turno en los últimos { $months } meses
+   *[other] { $count } turnos en los últimos { $months } meses
+}
+service-without-shift-count = { $count } sin ningún turno
+
+## Tareas (Departamentos)
+
+service-department-audio-video = Audio, video y plataforma
+service-department-attendants = Acomodadores
+service-department-microphones = Micrófonos
+service-department-cleaning = Limpieza
+service-department-maintenance = Mantenimiento
+service-duty-audio = Audio
+service-duty-video = Video
+service-duty-stage = Plataforma
+service-duty-zoom-host = Anfitrión de Zoom
+service-duty-zoom-attendant = Acomodador de Zoom
+service-duty-entrance = Entrada
+service-duty-hall = Auditorio
+service-duty-roving-microphones = Micrófonos de mano
+service-duty-numbered = { $name } { $number }
+service-duty-removed = Tarea eliminada
+service-duties-notice-title = Tareas · { $meeting }
+service-error-duty-name = Escribe un nombre para la tarea.
+service-error-duty-not-scheduled = La limpieza y el mantenimiento no se programan por reunión.
+service-error-duty-name-taken = Este departamento ya tiene una tarea con este nombre.
+service-error-duty-slots = Una tarea tiene de 1 a { $max } personas por reunión.
+service-error-duty-meeting = Elige al menos una reunión.
+service-error-duty-gone = Esta tarea ya no existe.
+service-error-duty-fewer-places = Esta tarea tiene menos puestos.
+service-error-may-not-do-duty = { $name } no puede hacer esta tarea.
+service-error-cleaning-weeks = Cada grupo limpia al menos una semana.
+service-error-cleaning-start = Escribe la primera semana del turno de limpieza.
+service-error-maintenance-title = Escribe lo que hay que hacer.
+service-error-maintenance-due = Escribe la fecha límite como una fecha.
+service-error-maintenance-every = Una tarea que se repite lo hace después de al menos un día.

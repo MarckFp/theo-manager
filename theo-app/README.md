@@ -29,8 +29,8 @@ The debug web build is large (about 70 MB of WebAssembly) and loads slowly. Use
    congregations: *Riverside* (local) and *Hillcrest* (cloud).
 2. **Unlock** (`/unlock`): choose the congregation in the dropdown (icon = local or cloud) and type
    `demo`. Turn on "Use … next time" to try biometric unlock (simulated).
-3. **App** (`/app`): dashboard. **Customize** → drag widgets by the handle, resize them from the
-   corner. Sidebar on desktop, icon rail on tablets, dock on phones.
+3. **App** (`/app`): dashboard, with **My ministry** and **My assignments** at the top. **Customize**
+   (only the cog on phones) → drag widgets by the handle, resize them from the corner. Sidebar on desktop, icon rail on tablets, dock on phones.
 4. The congregation switcher (top of the sidebar, or the top bar on phones) changes congregation
    (this locks the current one) or starts **Create congregation**.
 5. **Sign up** creates a new account and goes straight to the 5-step congregation wizard.
@@ -55,7 +55,7 @@ The debug web build is large (about 70 MB of WebAssembly) and loads slowly. Use
 | `/login`, `/signup` | Account ("Home" link on the web only; "Try the demo" everywhere) | Signed in → unlock or wizard |
 | `/unlock` | Choose and unlock a congregation | Needs sign-in; no congregation → wizard |
 | `/congregations/new` | Congregation wizard | Needs sign-in |
-| `/app` | Dashboard | Needs sign-in and an unlocked congregation |
+| `/app` | Dashboard: My ministry and My assignments buttons, widgets | Needs sign-in and an unlocked congregation |
 | `/app/users/all` | All users: tabs People and Families, search, filters, cards, labels, export | Same |
 | `/app/users/all/new`, `/app/users/all/<number>` | Person page: new or edit, labels, family, emergency contacts, activity, invite (Cloud) | Same |
 | `/app/users/families/<id>` | Family page (from the Families tab) | Same |
@@ -66,7 +66,8 @@ The debug web build is large (about 70 MB of WebAssembly) and loads slowly. Use
 | `/app/meetings/attendance/<YYYY-MM>` | One month: 5 weeks × midweek and weekend meeting | Same |
 | `/app/ministry/witnessing/presets`, `/app/ministry/service-meetings/presets` | Presets of public witnessing and of meetings for field service | Same |
 | `/app/meetings/midweek` | Midweek meeting: week (meeting day to meeting day) and month plans from the workbook EPUB, assigning with candidates, auxiliary classroom, autofill, send, statistics | Same |
-| `/app/me/ministry` | My ministry: log each day (time, credit, Bible studies), send the month as the report, earlier months | Same |
+| `/app/me/assignments` | My assignments: what changed for me, then what is coming up (from the home page) | Same |
+| `/app/me/ministry` | My ministry (from the home page): log each day (time, credit, Bible studies), send the month as the report, earlier months | Same |
 | `/app/ministry/territories` | Territories: assignments (available, assigned and late, registry), the territories (list or map), statistics, export of cards and the registry | Same |
 | `/app/ministry/territories/:id`, `…/:id/edit`, `…/new`, `…/settings` | One territory (map, do-not-calls, history, card PDF), the editor (map drawing, GeoJSON/KML import), the settings (late limit, map provider, categories, labels) | Same |
 | `/app/ministry/witnessing` | Public witnessing: shifts (list, calendar), presets and supervisors, fill, assign, send, statistics | Same |
@@ -85,8 +86,9 @@ Sections and pages are defined in one place: `src/nav.rs`.
 
 Date format, time format, first day of the week, language and name format. Congregations have
 defaults (`/app/settings`, the cog next to the open congregation in the switcher); users can override each one (`/app/me`). See
-`src/prefs.rs`. Languages are wired through `dioxus-i18n` (`locales/en.ftl`); every language uses
-the English texts until translations are written.
+`src/prefs.rs`. Every text comes from `theo-i18n` (English, Spanish, French, German; Fluent files
+in `theo-i18n/locales/`, see `theo-i18n/README.md`). The language is the user's choice, else the
+congregation's, else the device's; changing it draws every screen again in that language.
 
 ## People and exports
 

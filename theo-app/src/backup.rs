@@ -55,7 +55,7 @@ impl Backup {
 /// Packs, compresses and encrypts a backup.
 pub fn seal(backup: &Backup, password: &str, params: KdfParams) -> Result<Vec<u8>, String> {
     let mut cbor = Vec::new();
-    ciborium::into_writer(backup, &mut cbor).map_err(|_| "The backup could not be written.".to_string())?;
+    ciborium::into_writer(backup, &mut cbor).map_err(|_| theo_i18n::tr("account-backup-not-written"))?;
     let mut payload = MAGIC.to_vec();
     payload.extend_from_slice(&miniz_oxide::deflate::compress_to_vec(&cbor, 9));
     theo_crypto::seal_with_password(password, &payload, params).map_err(|e| e.to_string())
@@ -64,7 +64,7 @@ pub fn seal(backup: &Backup, password: &str, params: KdfParams) -> Result<Vec<u8
 /// Decrypts and reads a backup file (format 2, or an older format-1 file).
 pub fn open(bytes: &[u8], password: &str) -> Result<Backup, String> {
     let plain = theo_crypto::open_with_password(password, bytes).map_err(|e| e.to_string())?;
-    let unreadable = || "This backup could not be read.".to_string();
+    let unreadable = || theo_i18n::tr("account-backup-unreadable");
     let backup: Backup = match plain.strip_prefix(MAGIC.as_slice()) {
         Some(packed) => {
             let cbor = miniz_oxide::inflate::decompress_to_vec_with_limit(packed, MAX_SIZE).map_err(|_| unreadable())?;
@@ -73,7 +73,7 @@ pub fn open(bytes: &[u8], password: &str) -> Result<Backup, String> {
         None => serde_json::from_slice(&plain).map_err(|_| unreadable())?,
     };
     if backup.format != FORMAT && backup.format != 1 {
-        return Err("This backup was made by a newer version of Theo Manager. Update the app.".into());
+        return Err(theo_i18n::tr("account-backup-newer"));
     }
     Ok(backup)
 }

@@ -8,13 +8,18 @@ use crate::state::use_app_state;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_ui::*;
+use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
 const F_WHEN: &str = "when";
 const F_WHO: &str = "who";
 /// The people filters of All users that make sense here (same look and behaviour).
 const PEOPLE_FACETS: [&str; 5] = [people::FACET_LABELS, people::FACET_TYPE, people::FACET_APPOINTMENT, people::FACET_GROUP, people::FACET_GENDER];
-const EVERYONE: &str = "Whole congregation";
+
+/// The name shown for an absence of the whole congregation.
+fn everyone() -> String {
+    tr("people-whole-congregation")
+}
 
 fn show(prefs: &Preferences, iso: &str) -> String {
     parse_date(iso).map(|d| prefs.format_date(d)).unwrap_or_else(|| iso.to_string())
@@ -59,15 +64,15 @@ pub fn AbsencesPage() -> Element {
     let v = |a: &str, b: &str| (a.to_string(), b.to_string());
     let person_defs = people::standard_facets(&dir, &PEOPLE_FACETS);
     let mut defs: Vec<people::FacetDef> = vec![
-        (F_WHEN, "When", Icon::Calendar, vec![v("now", "Away now"), v("upcoming", "Coming up"), v("past", "Past")]),
-        (F_WHO, "Who", Icon::Users, vec![v("person", "One person"), v("congregation", EVERYONE)]),
+        (F_WHEN, tr("people-when"), Icon::Calendar, vec![v("now", &tr("people-when-away-now")), v("upcoming", &tr("people-when-upcoming")), v("past", &tr("people-when-past"))]),
+        (F_WHO, tr("people-absence-who"), Icon::Users, vec![v("person", &tr("people-absence-one-person")), v("congregation", &everyone())]),
     ];
     defs.extend(person_defs.iter().cloned());
 
     let tokens: Vec<String> = people::fold(&query()).split_whitespace().map(str::to_string).collect();
     let name_of = |a: &Absence| match a.person.and_then(|p| dir.person(p)) {
         Some(p) => format!("{} {}", p.first_name, p.last_name),
-        None => EVERYONE.to_string(),
+        None => everyone(),
     };
     let matches = |a: &Absence, skip: Option<&str>| {
         let hay = people::fold(&name_of(a));
@@ -95,28 +100,29 @@ pub fn AbsencesPage() -> Element {
     let mut shown: Vec<&Absence> = dir.absences.iter().filter(|a| matches(a, None)).collect();
     shown.sort_by(|a, b| a.from.cmp(&b.from));
     let total = dir.absences.len();
+    let summary = tr!("people-absences-shown", shown = shown.len(), total = total);
 
     rsx! {
         Page {
-            title: "Absences",
-            subtitle: "{congregation} · Who is away when. Schedules do not assign people while they are away.",
+            title: tr("people-absences-title"),
+            subtitle: tr!("people-absences-subtitle", congregation = congregation),
             actions: rsx! {
-                ActionButton { action: Action::Add, label: "Add absence", onclick: move |_| editing.set(Some(None)) }
+                ActionButton { action: Action::Add, label: tr("people-absence-add"), onclick: move |_| editing.set(Some(None)) }
             },
             StickyBar {
                 FilterBar {
                     query: query(),
                     on_query: move |q| query.set(q),
-                    search_placeholder: "Search by name",
+                    search_placeholder: tr("common-search-by-name"),
                     facets,
                     selected: sel(),
                     on_select: move |s| sel.set(s),
-                    summary: format!("{} of {total} absences", shown.len()),
+                    summary,
                     defaults: default_filters(),
                 }
             }
             if shown.is_empty() {
-                EmptyState { icon: Icon::Absence, title: "No absences here", description: "Add one, or change the filters." }
+                EmptyState { icon: Icon::Absence, title: tr("people-absences-none"), description: tr("people-absences-none-help") }
             } else {
                 Grid { cols: 3, gap: Gap::Sm,
                     for a in shown.iter() {
@@ -124,22 +130,22 @@ pub fn AbsencesPage() -> Element {
                             let id = a.id;
                             let name = match a.person.and_then(|p| dir.person(p)) {
                                 Some(p) => p.display_name(&prefs),
-                                None => EVERYONE.to_string(),
+                                None => everyone(),
                             };
                             let n = days(a);
                             let mut tags = vec![
                                 match a.when(&today) {
-                                    When::Now => Tag::new("Away now", Tone::Warning).with_icon(Icon::Absence),
-                                    When::Upcoming => Tag::new("Coming up", Tone::Info).with_icon(Icon::Calendar),
-                                    When::Past => Tag::new("Past", Tone::Neutral),
+                                    When::Now => Tag::new(tr("people-when-away-now"), Tone::Warning).with_icon(Icon::Absence),
+                                    When::Upcoming => Tag::new(tr("people-when-upcoming"), Tone::Info).with_icon(Icon::Calendar),
+                                    When::Past => Tag::new(tr("people-when-past"), Tone::Neutral),
                                 },
-                                Tag::new(if n == 1 { "1 day".to_string() } else { format!("{n} days") }, Tone::Neutral),
+                                Tag::new(tr!("common-days-count", count = n), Tone::Neutral),
                             ];
                             if a.person.is_none() {
-                                tags.push(Tag::new("Everyone", Tone::Neutral).with_icon(Icon::Congregation));
+                                tags.push(Tag::new(tr("people-absence-everyone-tag"), Tone::Neutral).with_icon(Icon::Congregation));
                             }
                             if a.event.is_some() {
-                                tags.push(Tag::new("Event", Tone::Info).with_icon(Icon::Calendar));
+                                tags.push(Tag::new(tr("people-absence-event-tag"), Tone::Info).with_icon(Icon::Calendar));
                             }
                             rsx! {
                                 RecordCard {
@@ -176,25 +182,25 @@ fn EventAbsenceDialog(event: u32, onclose: EventHandler<()>) -> Element {
     let dir = state.directory();
     let visible = dir.event(event).filter(|e| dir.can_see_event(e, state.me(), state.i_am_admin())).cloned();
     let text = match &visible {
-        Some(e) => format!("It comes from the event \"{}\" ({}). It changes with the event: open Events to change or delete it.", e.title, super::events::period(&prefs, &e.from, &e.to)),
-        None => "It comes from an event you cannot see. It changes with the event.".to_string(),
+        Some(e) => tr!("people-absence-from-event", title = e.title.clone(), period = super::events::period(&prefs, &e.from, &e.to)),
+        None => tr("people-absence-from-hidden-event"),
     };
     rsx! {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Absence from an event",
+            title: tr("people-absence-event-title"),
             actions: rsx! {
-                ActionButton { action: Action::Cancel, label: "Close", onclick: move |_| onclose.call(()) }
+                ActionButton { action: Action::Cancel, label: tr("people-close"), onclick: move |_| onclose.call(()) }
                 if visible.is_some() {
                     ActionButton {
                         action: Action::View,
-                        label: "Open events",
+                        label: tr("people-open-events"),
                         onclick: move |_| { navigator.push(crate::Route::EventsPage {}); },
                     }
                 }
             },
-            Alert { tone: Tone::Info, title: "Changed with its event", "{text}" }
+            Alert { tone: Tone::Info, title: tr("people-absence-event-alert"), "{text}" }
         }
     }
 }
@@ -239,8 +245,8 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
 
     let mut current: Vec<&Person> = dir.people.iter().filter(|p| p.moved_away.is_none()).collect();
     current.sort_by_cached_key(|p| people::fold(&p.display_name(&prefs)));
-    let mut options = vec![SelectOption::new("", "Choose…"), SelectOption::new("all", EVERYONE)];
-    options.extend(current.iter().map(|p| SelectOption::new(p.id.to_string(), p.display_name(&prefs)).in_group("People")));
+    let mut options = vec![SelectOption::new("", tr("people-choose")), SelectOption::new("all", everyone())];
+    options.extend(current.iter().map(|p| SelectOption::new(p.id.to_string(), p.display_name(&prefs)).in_group(tr("common-people"))));
 
     let target = parse_target(&person());
     let who = match target {
@@ -259,7 +265,7 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     // Saves the absence, and the same absence for the chosen family members (`with_family`).
     let mut save = move |with_family: bool| {
         let Some(target) = parse_target(&person()) else {
-            errors.set(vec![("person", "Choose a person, or the whole congregation.".into())]);
+            errors.set(vec![("person", tr("people-error-person-or-congregation"))]);
             return;
         };
         let e = state.directory().absence_errors(target, &from(), &to());
@@ -285,10 +291,7 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         });
         match result {
             Ok(_) => {
-                toaster.success(match extra.len() {
-                    0 => "Absence saved.".to_string(),
-                    k => format!("Absence saved for {} people.", k + 1),
-                });
+                toaster.success(tr!("people-absence-saved", count = extra.len() + 1));
                 onclose.call(());
             }
             Err(e) => errors.set(e),
@@ -297,25 +300,27 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut delete = move || {
         let ids: Vec<u32> = id.into_iter().chain(also().iter().filter_map(|s| s.parse().ok())).collect();
         state.update_directory(|d| ids.iter().for_each(|i| d.delete_absence(*i)));
-        toaster.success(if ids.len() == 1 { "Absence deleted.".to_string() } else { format!("{} absences deleted.", ids.len()) });
+        toaster.success(tr!("people-absences-deleted", count = ids.len()));
         onclose.call(());
     };
     let period = format!("{} – {}", show(&prefs, &from()), show(&prefs, &to()));
     let chosen = with().len();
+    let family_help = tr!("people-absence-family-help", name = who.clone(), period = period);
+    let only_label = tr!("people-absence-only", name = who.clone());
 
     rsx! {
         if family_step() {
             Dialog {
                 open: true,
                 onclose: move |_| onclose.call(()),
-                title: "Is the family away too?",
-                description: "{who} is away {period}. Choose the family members who are away too.",
+                title: tr("people-absence-family-title"),
+                description: family_help,
                 actions: rsx! {
                     ActionButton { action: Action::Back, onclick: move |_| family_step.set(false) }
-                    ActionButton { action: Action::Save, variant: ButtonVariant::Secondary, label: "Only {who}", onclick: move |_| save(false) }
+                    ActionButton { action: Action::Save, variant: ButtonVariant::Secondary, label: only_label, onclick: move |_| save(false) }
                     ActionButton {
                         action: Action::Save,
-                        label: if chosen == 0 { "Continue".to_string() } else { format!("Save for {} people", chosen + 1) },
+                        label: if chosen == 0 { tr("people-continue") } else { tr!("people-absence-save-for", count = chosen + 1) },
                         onclick: move |_| save(true),
                     }
                 },
@@ -334,8 +339,8 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             Dialog {
                 open: true,
                 onclose: move |_| onclose.call(()),
-                title: if existing.is_some() { "Absence" } else { "Add absence" },
-                description: "From the first to the last day (both included), for one person or the whole congregation.",
+                title: if existing.is_some() { tr("people-absence") } else { tr("people-absence-add") },
+                description: tr("people-absence-dialog-help"),
                 actions: rsx! {
                     EditActions {
                         on_save: move |_| save(false),
@@ -344,18 +349,18 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                     }
                 },
                 Stack {
-                    Field { label: "Who", required: true, error: err("person"),
+                    Field { label: tr("people-absence-who"), required: true, error: err("person"),
                         Select { value: person(), options, onchange: move |v| { person.set(v); errors.set(Vec::new()); } }
                     }
                     Grid { cols: 2,
-                        Field { label: "First day", required: true, error: err("from"),
+                        Field { label: tr("people-first-day"), required: true, error: err("from"),
                             TextInput { kind: InputKind::Date, value: from(), oninput: move |v| from.set(v) }
                         }
-                        Field { label: "Last day", required: true, error: err("to"),
+                        Field { label: tr("people-last-day"), required: true, error: err("to"),
                             TextInput { kind: InputKind::Date, value: to(), oninput: move |v| to.set(v) }
                         }
                     }
-                    Field { label: "Notes", help: "Optional. Only shown here, not in the list.",
+                    Field { label: tr("common-notes"), help: tr("people-absence-notes-help"),
                         TextArea { value: notes(), rows: 3, oninput: move |v| notes.set(v) }
                     }
                 }
@@ -365,8 +370,8 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             Dialog {
                 open: confirm(),
                 onclose: move |_| confirm.set(false),
-                title: "Delete this absence?",
-                description: "These family members have the same absence. Choose whose absence to delete too.",
+                title: tr("people-absence-delete-title"),
+                description: tr("people-absence-delete-family-help"),
                 actions: rsx! {
                     ActionButton { action: Action::Cancel, onclick: move |_| confirm.set(false) }
                     ActionButton { action: Action::Delete, onclick: move |_| delete() }
@@ -385,8 +390,8 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         } else {
             ConfirmDialog {
                 open: confirm(),
-                title: "Delete this absence?",
-                message: "Schedules can assign them again on these days.",
+                title: tr("people-absence-delete-title"),
+                message: tr("people-absence-delete-message"),
                 confirm: Action::Delete,
                 oncancel: move |_| confirm.set(false),
                 onconfirm: move |_| delete(),

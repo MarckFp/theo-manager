@@ -1,47 +1,49 @@
 //! The app's navigation model: 5 main sections (sidebar and dock) and their pages.
 //!
 //! This is a first proposal of the sub-menus; each page gets its data model in phase 3.
-//! Ids are used in URLs: `/app/<section>` (hub) and `/app/<section>/<page>`.
+//! Ids are used in URLs: `/app/<section>` (hub) and `/app/<section>/<page>`. Labels and
+//! descriptions are in the language in use (`theo-i18n`), so the menu is built on every call.
 
+use theo_i18n::tr;
 use theo_ui::{Icon, NavEntry};
 
-fn page(id: &str, label: &str, icon: Icon, description: &str) -> NavEntry {
+fn page(id: &str, label: String, icon: Icon, description: String) -> NavEntry {
     NavEntry::new(id, label, icon).with_description(description)
 }
 
 pub fn sections() -> Vec<NavEntry> {
     vec![
-        NavEntry::new("home", "Home", Icon::Home),
-        NavEntry::new("users", "Users", Icon::Users).with_description("People, accounts and what they may do").with_children(vec![
-            page("all", "All users", Icon::Contact, "Publishers and other members, contact details and families."),
-            page("privileges", "Privileges", Icon::Privilege, "What each person may take part in: meeting parts and duties."),
-            page("absences", "Absences", Icon::Absence, "Who is away when, so schedules leave them out."),
-            page("permissions", "Permissions", Icon::Permission, "What each account may see and change in the app."),
-            page("elderly-care", "Elderly care", Icon::Family, "Transport, visits and help for older ones."),
-            page("moved-away", "Moved away", Icon::MovedAway, "People who moved away, kept for 1 year."),
+        NavEntry::new("home", tr("common-home"), Icon::Home),
+        NavEntry::new("users", tr("account-nav-users"), Icon::Users).with_description(tr("account-nav-users-desc")).with_children(vec![
+            page("all", tr("account-nav-all-users"), Icon::Contact, tr("account-nav-all-users-desc")),
+            page("privileges", tr("account-nav-privileges"), Icon::Privilege, tr("account-nav-privileges-desc")),
+            page("absences", tr("account-nav-absences"), Icon::Absence, tr("account-nav-absences-desc")),
+            page("permissions", tr("account-nav-permissions"), Icon::Permission, tr("account-nav-permissions-desc")),
+            page("elderly-care", tr("account-nav-elderly-care"), Icon::Family, tr("account-nav-elderly-care-desc")),
+            page("moved-away", tr("common-moved-away"), Icon::MovedAway, tr("account-nav-moved-away-desc")),
         ]),
-        NavEntry::new("meetings", "Meetings", Icon::Meetings).with_description("Meeting schedules, talks and attendance").with_children(vec![
-            page("midweek", "Midweek meeting", Icon::BookOpen, "Life and Ministry meeting parts and students."),
-            page("weekend", "Weekend meeting", Icon::Talk, "Chairman, public talk and Watchtower Study."),
-            page("talks", "Public talks", Icon::PublicTalk, "Incoming speakers and the talk catalogue."),
-            page("outgoing", "Outgoing talks", Icon::Outgoing, "Local speakers visiting other congregations."),
-            page("attendance", "Meeting attendance", Icon::Chart, "Attendance per meeting, in person and online."),
-            page("events", "Events", Icon::Calendar, "Circuit overseer visits, assemblies, Memorial."),
+        NavEntry::new("meetings", tr("common-meetings"), Icon::Meetings).with_description(tr("account-nav-meetings-desc")).with_children(vec![
+            page("midweek", tr("common-midweek-meeting"), Icon::BookOpen, tr("account-nav-midweek-desc")),
+            page("weekend", tr("common-weekend-meeting"), Icon::Talk, tr("account-nav-weekend-desc")),
+            page("talks", tr("account-nav-public-talks"), Icon::PublicTalk, tr("account-nav-public-talks-desc")),
+            page("outgoing", tr("account-nav-outgoing-talks"), Icon::Outgoing, tr("account-nav-outgoing-talks-desc")),
+            page("attendance", tr("account-nav-attendance"), Icon::Chart, tr("account-nav-attendance-desc")),
+            page("events", tr("account-nav-events"), Icon::Calendar, tr("account-nav-events-desc")),
         ]),
-        NavEntry::new("ministry", "Ministry", Icon::Ministry).with_description("Field service organisation").with_children(vec![
-            page("reports", "Field service reports", Icon::Report, "Monthly reports, pioneers and missing reports."),
-            page("groups", "Field service groups", Icon::Group, "Groups, overseers and assistants."),
-            page("territories", "Territories", Icon::Map, "Territory cards, maps, check-out and coverage."),
-            page("witnessing", "Public witnessing", Icon::PublicWitnessing, "Locations, carts and shifts."),
-            page("service-meetings", "Meetings for field service", Icon::Footprints, "Who conducts, where and when."),
+        NavEntry::new("ministry", tr("account-nav-ministry"), Icon::Ministry).with_description(tr("account-nav-ministry-desc")).with_children(vec![
+            page("reports", tr("common-field-service-reports"), Icon::Report, tr("account-nav-reports-desc")),
+            page("groups", tr("common-field-service-groups"), Icon::Group, tr("account-nav-groups-desc")),
+            page("territories", tr("common-territories"), Icon::Map, tr("account-nav-territories-desc")),
+            page("witnessing", tr("common-public-witnessing"), Icon::PublicWitnessing, tr("account-nav-witnessing-desc")),
+            page("service-meetings", tr("account-nav-service-meetings"), Icon::Footprints, tr("account-nav-service-meetings-desc")),
         ]),
-        NavEntry::new("departments", "Departments", Icon::Building).with_description("Duties that keep the meetings and the Kingdom Hall running").with_children(vec![
-            page("audio-video", "Audio, video and stage", Icon::Video, "Sound, video, Zoom and the stage at each meeting."),
-            page("attendants", "Attendants", Icon::Attendant, "Attendants at the entrance and in the hall."),
-            page("microphones", "Microphones", Icon::Audio, "Roving microphones at each meeting."),
-            page("cleaning", "Cleaning", Icon::Cleaning, "Cleaning groups and rota."),
-            page("maintenance", "Maintenance", Icon::Maintenance, "Kingdom Hall maintenance tasks and who does them."),
-            page("custom-tasks", "Custom tasks", Icon::Task, "Any other task, like the literature desk, and who does it."),
+        NavEntry::new("departments", tr("account-nav-departments"), Icon::Building).with_description(tr("account-nav-departments-desc")).with_children(vec![
+            page("audio-video", tr("account-nav-audio-video"), Icon::Video, tr("account-nav-audio-video-desc")),
+            page("attendants", tr("account-nav-attendants"), Icon::Attendant, tr("account-nav-attendants-desc")),
+            page("microphones", tr("account-nav-microphones"), Icon::Audio, tr("account-nav-microphones-desc")),
+            page("cleaning", tr("account-nav-cleaning"), Icon::Cleaning, tr("account-nav-cleaning-desc")),
+            page("maintenance", tr("account-nav-maintenance"), Icon::Maintenance, tr("account-nav-maintenance-desc")),
+            page("custom-tasks", tr("account-nav-custom-tasks"), Icon::Task, tr("account-nav-custom-tasks-desc")),
         ]),
     ]
 }

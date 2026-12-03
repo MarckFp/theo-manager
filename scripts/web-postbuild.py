@@ -80,6 +80,9 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
     )
+    // No connection and not kept: a clean "offline" answer instead of an uncaught
+    // "Failed to fetch" in the worker.
+    .catch(() => new Response("", { status: 503, statusText: "Offline" }))
   );
 });
 """

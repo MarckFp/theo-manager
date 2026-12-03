@@ -6,6 +6,7 @@ use theo_ui::{Icon, WidgetLayout};
 
 pub struct WidgetDef {
     pub id: &'static str,
+    /// The English title; [`title`] gives it in the language in use.
     pub title: &'static str,
     pub icon: Icon,
     pub cols: u8,
@@ -43,8 +44,29 @@ pub fn find(id: &str) -> Option<&'static WidgetDef> {
     ALL.iter().find(|d| d.id == id)
 }
 
+/// The title of a widget, in the language in use (`WidgetDef::title` is the English one).
+pub fn title(id: &str) -> String {
+    let key = match id {
+        "assignments" => "common-my-assignments",
+        "my-reports" => "reports-widget-my-reports",
+        "my-goal" => "reports-my-goal",
+        "my-territories" => "reports-widget-my-territories",
+        "next-meeting" => "common-midweek-meeting",
+        "service-meetings" => "reports-widget-service-meetings",
+        "events" => "reports-widget-events",
+        "publishers" => "common-publishers",
+        "reports" => "common-field-service-reports",
+        "territories" => "common-territories",
+        "away" => "reports-widget-away",
+        "attendance" => "reports-widget-attendance",
+        "duties" => "reports-widget-duties",
+        other => return find(other).map(|d| d.title.to_string()).unwrap_or_default(),
+    };
+    theo_i18n::tr(key)
+}
+
 pub fn layout_of(d: &WidgetDef) -> WidgetLayout {
-    WidgetLayout::new(d.id, d.title, d.icon, d.cols, d.rows)
+    WidgetLayout::new(d.id, title(d.id), d.icon, d.cols, d.rows)
 }
 
 /// The layout a new user starts with: every widget.

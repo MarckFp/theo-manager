@@ -957,9 +957,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -1481,19 +1481,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dioxus-i18n"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a14946b7d1d239d8f0430111574d820bb133989b14552503990cba3000c93d2"
-dependencies = [
- "dioxus",
- "fluent",
- "thiserror 2.0.21",
- "unic-langid",
- "walkdir",
-]
-
-[[package]]
 name = "dioxus-interpreter-js"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1958,16 +1945,6 @@ dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
  "zlib-rs",
-]
-
-[[package]]
-name = "fluent"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8137a6d5a2c50d6b0ebfcb9aaa91a28154e0a70605f112d30cb0cd4a78670477"
-dependencies = [
- "fluent-bundle",
- "unic-langid",
 ]
 
 [[package]]
@@ -5744,7 +5721,6 @@ version = "0.1.0"
 dependencies = [
  "ciborium",
  "dioxus",
- "dioxus-i18n",
  "dirs 7.0.0",
  "futures-channel",
  "js-sys",
@@ -5755,8 +5731,8 @@ dependencies = [
  "theo-core",
  "theo-crypto",
  "theo-db",
+ "theo-i18n",
  "theo-ui",
- "unic-langid",
  "ureq",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -5777,6 +5753,7 @@ dependencies = [
  "serde_json",
  "theo-crypto",
  "theo-db",
+ "theo-i18n",
  "web-time",
 ]
 
@@ -5808,11 +5785,20 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "theo-crypto",
+ "theo-i18n",
  "ureq",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+]
+
+[[package]]
+name = "theo-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-bundle",
+ "unic-langid",
 ]
 
 [[package]]
@@ -5822,6 +5808,7 @@ dependencies = [
  "dioxus",
  "dioxus-free-icons",
  "futures-timer",
+ "theo-i18n",
 ]
 
 [[package]]
@@ -6248,7 +6235,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ba52c9b05311f4f6e62d5d9d46f094bd6e84cb8df7b3ef952748d752a7d05"
 dependencies = [
  "unic-langid-impl",
- "unic-langid-macros",
 ]
 
 [[package]]
@@ -6258,30 +6244,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dce1bf08044d4b7a94028c93786f8566047edc11110595914de93362559bc658"
 dependencies = [
  "tinystr",
-]
-
-[[package]]
-name = "unic-langid-macros"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5957eb82e346d7add14182a3315a7e298f04e1ba4baac36f7f0dbfedba5fc25"
-dependencies = [
- "proc-macro-hack",
- "tinystr",
- "unic-langid-impl",
- "unic-langid-macros-impl",
-]
-
-[[package]]
-name = "unic-langid-macros-impl"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1249a628de3ad34b821ecb1001355bca3940bcb2f88558f1a8bd82e977f75b5"
-dependencies = [
- "proc-macro-hack",
- "quote",
- "syn 2.0.119",
- "unic-langid-impl",
 ]
 
 [[package]]

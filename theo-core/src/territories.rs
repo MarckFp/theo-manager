@@ -5,6 +5,7 @@
 
 use crate::people::{parse_date, today_iso, Directory, Label, LabelColor, Person};
 use std::collections::BTreeSet;
+use theo_i18n::tr;
 
 /// A place on the map (WGS 84 degrees).
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -121,20 +122,20 @@ impl MapProvider {
         Self::ALL.into_iter().find(|p| p.value() == s).unwrap_or_default()
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            MapProvider::OpenStreetMap => "OpenStreetMap",
-            MapProvider::OpenTopoMap => "OpenTopoMap",
-            MapProvider::EsriImagery => "Esri satellite",
+            MapProvider::OpenStreetMap => "OpenStreetMap".into(),
+            MapProvider::OpenTopoMap => "OpenTopoMap".into(),
+            MapProvider::EsriImagery => tr("territories-provider-esri"),
         }
     }
 
-    pub fn description(self) -> &'static str {
-        match self {
-            MapProvider::OpenStreetMap => "The standard map, with house numbers when you zoom in.",
-            MapProvider::OpenTopoMap => "Contour lines and paths, for rural territories. Up to zoom 17.",
-            MapProvider::EsriImagery => "Aerial photos: buildings and gardens, no street names.",
-        }
+    pub fn description(self) -> String {
+        tr(match self {
+            MapProvider::OpenStreetMap => "territories-provider-osm-description",
+            MapProvider::OpenTopoMap => "territories-provider-topo-description",
+            MapProvider::EsriImagery => "territories-provider-esri-description",
+        })
     }
 
     /// (url template, subdomains, attribution, max zoom).
@@ -173,21 +174,21 @@ impl Default for TerritorySettings {
 /// Days as months for people: 120 → "4 months", 70 → "2.3 months", 30 → "1 month".
 pub fn months_text(days: u16) -> String {
     let m = (days as f64 / 30.0 * 10.0).round() / 10.0;
-    if (m - 1.0).abs() < f64::EPSILON {
-        "1 month".into()
-    } else if m.fract() == 0.0 {
-        format!("{m:.0} months")
-    } else {
-        format!("{m:.1} months")
-    }
+    let months = if m.fract() == 0.0 { format!("{m:.0}") } else { decimal(format!("{m:.1}")) };
+    theo_i18n::tr!("territories-months", count = m, months = months)
+}
+
+/// A number written with a decimal point, with the decimal comma of the language in use.
+fn decimal(s: String) -> String {
+    if theo_i18n::language() == "en" { s } else { s.replace('.', ",") }
 }
 
 /// The assignment labels a new congregation starts with.
 pub fn default_assignment_labels() -> Vec<Label> {
     vec![
-        Label { id: 1, name: "Memorial campaign".into(), color: LabelColor::Blue },
-        Label { id: 2, name: "Regional convention campaign".into(), color: LabelColor::Green },
-        Label { id: 3, name: "Special campaign".into(), color: LabelColor::Yellow },
+        Label { id: 1, name: tr("territories-default-label-memorial"), color: LabelColor::Blue },
+        Label { id: 2, name: tr("territories-default-label-convention"), color: LabelColor::Green },
+        Label { id: 3, name: tr("territories-default-label-special"), color: LabelColor::Yellow },
     ]
 }
 
@@ -283,12 +284,14 @@ pub fn add_months(iso: &str, n: i32) -> Option<String> {
 /// "3 months", "5 weeks", "12 days".
 pub fn duration_label(days: i64) -> String {
     match days {
-        d if d < 0 => "0 days".into(),
-        1 => "1 day".into(),
-        d if d < 21 => format!("{d} days"),
-        d if d < 61 => format!("{} weeks", d / 7),
-        d if d < 730 => format!("{} months", d / 30),
-        d => format!("{:.1} years", d as f64 / 365.0),
+        d if d < 0 => theo_i18n::tr!("common-days-count", count = 0),
+        d if d < 21 => theo_i18n::tr!("common-days-count", count = d),
+        d if d < 61 => theo_i18n::tr!("common-weeks-count", count = d / 7),
+        d if d < 730 => theo_i18n::tr!("common-months-count", count = d / 30),
+        d => {
+            let y = d as f64 / 365.0;
+            theo_i18n::tr!("territories-duration-years", count = (y * 10.0).round() / 10.0, years = decimal(format!("{y:.1}")))
+        }
     }
 }
 
@@ -325,19 +328,19 @@ impl Directory {
         let mut errors = Vec::new();
         let title = d.title.trim().to_string();
         if title.is_empty() {
-            errors.push(("title", "Give the territory a title or number.".to_string()));
+            errors.push(("title", tr("territories-error-title-required")));
         } else if self.territories.iter().any(|t| Some(t.id) != id && t.title.trim().to_lowercase() == title.to_lowercase()) {
-            errors.push(("title", format!("There is already a territory \"{title}\".")));
+            errors.push(("title", theo_i18n::tr!("territories-error-title-taken", title = title.as_str())));
         }
         let url = d.url.trim().to_string();
         if !url.is_empty() && !(url.starts_with("https://") || url.starts_with("http://")) {
-            errors.push(("url", "The link starts with https://".to_string()));
+            errors.push(("url", tr("territories-error-link")));
         }
         if d.do_not_calls.iter().any(|x| x.address.trim().is_empty()) {
-            errors.push(("do_not_calls", "Every do-not-call needs an address.".to_string()));
+            errors.push(("do_not_calls", tr("territories-error-dnc-address")));
         }
         if d.do_not_calls.iter().any(|x| x.date.as_deref().is_some_and(|v| !v.is_empty() && parse_date(v).is_none())) {
-            errors.push(("do_not_calls", "A date is not valid.".to_string()));
+            errors.push(("do_not_calls", tr("territories-error-dnc-date")));
         }
         if !errors.is_empty() {
             return Err(errors);
@@ -399,10 +402,10 @@ impl Directory {
             TagKind::Assignment => &mut self.assignment_labels,
         };
         if name.is_empty() {
-            return Err("Give it a name.".into());
+            return Err(tr("territories-error-tag-name"));
         }
         if list.iter().any(|l| Some(l.id) != id && l.name.to_lowercase() == name.to_lowercase()) {
-            return Err(format!("\"{name}\" already exists."));
+            return Err(theo_i18n::tr!("territories-error-tag-taken", name = name.as_str()));
         }
         let id = id.unwrap_or_else(|| list.iter().map(|l| l.id).max().unwrap_or(0) + 1);
         match list.iter_mut().find(|l| l.id == id) {
@@ -486,35 +489,35 @@ impl Directory {
 
     fn check_assignment(&self, id: Option<u32>, territory: u32, person: u32, assigned: &str, completed: Option<&str>) -> Result<(), String> {
         if self.territory(territory).is_none() {
-            return Err("This territory does not exist any more.".into());
+            return Err(tr("territories-error-territory-gone"));
         }
         if !self.territory_people().iter().any(|p| p.id == person) {
-            return Err("Choose a publisher. Bible students and visitors cannot get a territory.".into());
+            return Err(tr("territories-error-not-publisher"));
         }
         if parse_date(assigned).is_none() {
-            return Err("The date it was assigned is not valid.".into());
+            return Err(tr("territories-error-assigned-date"));
         }
         if assigned > today_iso().as_str() {
-            return Err("The date it was assigned is in the future.".into());
+            return Err(tr("territories-error-assigned-future"));
         }
         if let Some(c) = completed {
             if parse_date(c).is_none() {
-                return Err("The date it was completed is not valid.".into());
+                return Err(tr("territories-error-completed-date"));
             }
             if c < assigned {
-                return Err("It cannot be completed before it was assigned.".into());
+                return Err(tr("territories-error-completed-before"));
             }
             if c > today_iso().as_str() {
-                return Err("The date it was completed is in the future.".into());
+                return Err(tr("territories-error-completed-future"));
             }
         }
         if completed.is_none() && self.territory_assignments.iter().any(|a| Some(a.id) != id && a.territory == territory && a.completed.is_none()) {
-            return Err("The territory is already assigned. Take it back first.".into());
+            return Err(tr("territories-error-already-assigned"));
         }
         // Assignments of one territory do not overlap.
         let end = completed.unwrap_or("9999-12-31");
         if self.territory_assignments.iter().any(|a| Some(a.id) != id && a.territory == territory && a.assigned.as_str() < end && assigned < a.completed.as_deref().unwrap_or("9999-12-31")) {
-            return Err("It overlaps with another assignment of this territory in the registry.".into());
+            return Err(tr("territories-error-overlap"));
         }
         Ok(())
     }
@@ -529,7 +532,7 @@ impl Directory {
 
     /// The territory came back worked.
     pub fn complete_territory(&mut self, assignment: u32, date: &str) -> Result<(), String> {
-        let a = self.territory_assignment(assignment).cloned().ok_or("This assignment does not exist any more.")?;
+        let a = self.territory_assignment(assignment).cloned().ok_or_else(|| tr("territories-error-assignment-gone"))?;
         self.check_assignment(Some(a.id), a.territory, a.person, &a.assigned, Some(date))?;
         if let Some(x) = self.territory_assignments.iter_mut().find(|x| x.id == assignment) {
             x.completed = Some(date.into());
@@ -539,7 +542,7 @@ impl Directory {
 
     /// Corrects a line of the registry.
     pub fn update_territory_assignment(&mut self, id: u32, person: u32, assigned: &str, completed: Option<&str>) -> Result<(), String> {
-        let a = self.territory_assignment(id).cloned().ok_or("This assignment does not exist any more.")?;
+        let a = self.territory_assignment(id).cloned().ok_or_else(|| tr("territories-error-assignment-gone"))?;
         self.check_assignment(Some(id), a.territory, person, assigned, completed)?;
         if let Some(x) = self.territory_assignments.iter_mut().find(|x| x.id == id) {
             x.person = person;
@@ -658,13 +661,13 @@ impl Directory {
 pub fn import_shapes(text: &str) -> Result<Vec<Shape>, String> {
     let shapes = if text.trim_start().starts_with('{') { from_geojson(text)? } else { from_kml(text) };
     if shapes.is_empty() {
-        return Err("The file has no areas, lines or points.".into());
+        return Err(tr("territories-error-import-empty"));
     }
     Ok(shapes)
 }
 
 fn from_geojson(text: &str) -> Result<Vec<Shape>, String> {
-    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| "The file is not valid GeoJSON.".to_string())?;
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| tr("territories-error-import-geojson"))?;
     fn point(c: &serde_json::Value) -> Option<Point> {
         Some(Point::new(c.get(1)?.as_f64()?, c.get(0)?.as_f64()?))
     }

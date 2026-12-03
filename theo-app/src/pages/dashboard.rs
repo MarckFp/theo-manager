@@ -10,6 +10,7 @@ use crate::widgets;
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 /// Is the widget big (more than one cell)?
 fn big(w: &WidgetLayout) -> bool {
@@ -46,7 +47,7 @@ fn fit_rows<T>(items: Vec<T>, rows: u8, row_px: f64, lines: usize) -> (Vec<T>, u
 fn more(n: usize) -> Element {
     rsx! {
         if n > 0 {
-            Text { tone: TextTone::Small, "and {n} more." }
+            Text { tone: TextTone::Small, {tr!("common-and-more", count = n)} }
         }
     }
 }
@@ -55,13 +56,23 @@ fn more(n: usize) -> Element {
 #[component]
 pub fn Dashboard() -> Element {
     let mut state = use_app_state();
+    let navigator = navigator();
     let mut editing = use_signal(|| false);
     let name = state.account().map(|a| a.display_name).unwrap_or_default();
     let first = name.split_whitespace().next().unwrap_or("").to_string();
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     let can = move |page: &str| state.can_read(page);
     // Only the widgets this user may see, personal ones first.
-    let layout: Vec<WidgetLayout> = state.layout().into_iter().filter(|w| widgets::allowed(&w.id, can)).collect();
+    // Titles in the language in use (stored layouts only keep ids and sizes).
+    let layout: Vec<WidgetLayout> = state
+        .layout()
+        .into_iter()
+        .filter(|w| widgets::allowed(&w.id, can))
+        .map(|mut w| {
+            w.title = widgets::title(&w.id);
+            w
+        })
+        .collect();
     let personal: Vec<WidgetLayout> = layout.iter().filter(|w| widgets::is_personal(&w.id)).cloned().collect();
     let congregation_widgets: Vec<WidgetLayout> = layout.iter().filter(|w| !widgets::is_personal(&w.id)).cloned().collect();
     // Widgets that were removed: they can be added back while customizing.
@@ -72,14 +83,19 @@ pub fn Dashboard() -> Element {
 
     rsx! {
         Page {
-            title: "Welcome back, {first}",
-            subtitle: "{congregation} · Some widgets still show sample data",
+            title: tr!("reports-welcome", name = first.clone()),
+            subtitle: tr!("reports-home-subtitle", congregation = congregation.clone()),
             actions: rsx! {
+                // Shortcuts to the user's own pages (My ministry is no longer on the Me page).
+                if !editing() {
+                    Button { icon: Icon::Footprints, onclick: move |_| { navigator.push(crate::Route::MyMinistryPage {}); }, {tr("common-my-ministry")} }
+                    Button { icon: Icon::Assignment, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, {tr("common-my-assignments")} }
+                }
                 if editing() && !hidden.is_empty() {
                     MenuButton {
-                        label: "Add widget",
+                        label: tr("reports-add-widget"),
                         icon: Icon::Plus,
-                        items: hidden.iter().map(|d| MenuItem::new(d.id, d.title, d.icon).with_description(if d.personal { "For you" } else { "Congregation" })).collect::<Vec<_>>(),
+                        items: hidden.iter().map(|d| MenuItem::new(d.id, widgets::title(d.id), d.icon).with_description(if d.personal { tr("reports-for-you") } else { tr("common-congregation") })).collect::<Vec<_>>(),
                         onselect: move |id: String| {
                             if let Some(d) = widgets::find(&id) {
                                 let mut l = state.layout();
@@ -95,14 +111,16 @@ pub fn Dashboard() -> Element {
                 ActionButton {
                     action: if editing() { Action::Done } else { Action::Customize },
                     variant: if editing() { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                    // On phones only the cog, so the shortcuts fit next to it.
+                    compact: !editing(),
                     onclick: move |_| editing.set(!editing()),
                 }
             },
             if editing() {
-                Alert { tone: Tone::Info, "Drag a widget by its handle to move it, drag the corner to make it bigger (it shows more), and remove it with ×. Add widget brings it back." }
+                Alert { tone: Tone::Info, {tr("reports-customize-help")} }
             }
             if any_congregation {
-                Heading { level: HeadingLevel::H2, "For you" }
+                Heading { level: HeadingLevel::H2, {tr("reports-for-you")} }
             }
             theo_ui::Dashboard {
                 widgets: personal,
@@ -111,9 +129,9 @@ pub fn Dashboard() -> Element {
                 render: move |w: WidgetLayout| widget(&w, &state),
             }
             if any_congregation && (!congregation_widgets.is_empty() || editing()) {
-                Heading { level: HeadingLevel::H2, "Congregation" }
+                Heading { level: HeadingLevel::H2, {tr("common-congregation")} }
                 if congregation_widgets.is_empty() {
-                    Text { tone: TextTone::Muted, "No congregation widgets. Add them with Add widget." }
+                    Text { tone: TextTone::Muted, {tr("reports-no-congregation-widgets")} }
                 }
                 theo_ui::Dashboard {
                     widgets: congregation_widgets,
@@ -126,8 +144,9 @@ pub fn Dashboard() -> Element {
     }
 }
 
-fn not_linked(what: &str) -> Element {
-    rsx! { Text { tone: TextTone::Muted, "Your {what} appear here when your account is linked to your person in Users." } }
+/// "Your … appear here when your account is linked": `text` is the whole sentence.
+fn not_linked(text: String) -> Element {
+    rsx! { Text { tone: TextTone::Muted, "{text}" } }
 }
 
 /// "My assignments": what changed for me (until I mark it seen), then what is coming up.
@@ -136,7 +155,7 @@ fn MyAssignments(cols: u8, rows: u8) -> Element {
     let mut state = use_app_state();
     let navigator = navigator();
     let prefs = state.preferences();
-    let Some(me) = state.me() else { return not_linked("assignments") };
+    let Some(me) = state.me() else { return not_linked(tr("reports-not-linked-assignments")) };
     let dir = state.directory();
     let today = today_iso();
     let large = cols >= 2;
@@ -151,14 +170,14 @@ fn MyAssignments(cols: u8, rows: u8) -> Element {
     // ones (no longer in the list) are shown on top.
     let notices: Vec<&crate::assignments::Notice> = dir.my_notices(me).into_iter().filter(|n| n.date.as_str() >= today.as_str()).collect();
     let badge = |k: crate::assignments::NoticeKind| match k {
-        crate::assignments::NoticeKind::New => Tag::new("New", Tone::Info).with_icon(Icon::Sparkles),
-        crate::assignments::NoticeKind::Changed => Tag::new("Changed", Tone::Warning).with_icon(Icon::Edit),
-        crate::assignments::NoticeKind::Cancelled => Tag::new("Cancelled", Tone::Error).with_icon(Icon::Close),
+        crate::assignments::NoticeKind::New => Tag::new(k.label(), Tone::Info).with_icon(Icon::Sparkles),
+        crate::assignments::NoticeKind::Changed => Tag::new(k.label(), Tone::Warning).with_icon(Icon::Edit),
+        crate::assignments::NoticeKind::Cancelled => Tag::new(k.label(), Tone::Error).with_icon(Icon::Close),
     };
     let cancelled: Vec<AccentItem> = notices
         .iter()
         .filter(|n| n.kind == crate::assignments::NoticeKind::Cancelled)
-        .map(|n| AccentItem { icon: n.what.icon(), accent: n.what.accent(), kind: n.what.label().into(), text: format!("{} · {}", when(&n.date, &n.time), n.detail), badge: Some(badge(n.kind)) })
+        .map(|n| AccentItem { icon: n.what.icon(), accent: n.what.accent(), kind: n.what.label(), text: format!("{} · {}", when(&n.date, &n.time), n.detail), badge: Some(badge(n.kind)) })
         .collect();
     let row_px = if large { 66.0 } else { 54.0 };
     let all: Vec<AccentItem> = dir
@@ -167,7 +186,7 @@ fn MyAssignments(cols: u8, rows: u8) -> Element {
         .map(|a| AccentItem {
             icon: a.kind.icon(),
             accent: a.kind.accent(),
-            kind: a.kind.label().into(),
+            kind: a.kind.label(),
             text: format!("{} · {}", when(&a.date, &a.time), a.detail),
             badge: notices.iter().find(|n| n.what == a.kind && n.record == a.record && n.kind != crate::assignments::NoticeKind::Cancelled).map(|n| badge(n.kind)),
         })
@@ -175,8 +194,7 @@ fn MyAssignments(cols: u8, rows: u8) -> Element {
     let (upcoming, hidden) = fit_rows(all, rows, row_px, 1 + cancelled.len() * 2);
     let changes = match notices.len() {
         0 => String::new(),
-        1 => "1 change for you".to_string(),
-        n => format!("{n} changes for you"),
+        n => tr!("reports-changes-for-you", count = n),
     };
     let has_notices = !notices.is_empty();
     rsx! {
@@ -185,16 +203,16 @@ fn MyAssignments(cols: u8, rows: u8) -> Element {
                 if has_notices {
                     Cluster { gap: Gap::Xs,
                         Badge { tone: Tone::Info, icon: Icon::Sparkles, "{changes}" }
-                        ActionButton { action: Action::Done, variant: ButtonVariant::Ghost, label: "Got it", onclick: move |_| state.mark_notices_seen(me) }
+                        ActionButton { action: Action::Done, variant: ButtonVariant::Ghost, label: tr("reports-got-it"), onclick: move |_| state.mark_notices_seen(me) }
                     }
                 }
-                TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, "All" }
+                TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, {tr("common-all")} }
             }
             if !cancelled.is_empty() {
                 AccentList { items: cancelled, large }
             }
             if upcoming.is_empty() {
-                Text { tone: TextTone::Muted, "Nothing coming up for you." }
+                Text { tone: TextTone::Muted, {tr("reports-nothing-coming-up-for-you")} }
             } else {
                 AccentList { items: upcoming, large }
             }
@@ -209,21 +227,25 @@ fn MyAssignments(cols: u8, rows: u8) -> Element {
 fn MyReports(cols: u8, rows: u8) -> Element {
     let state = use_app_state();
     let navigator = navigator();
-    let Some(me) = state.me() else { return not_linked("reports") };
+    let Some(me) = state.me() else { return not_linked(tr("reports-not-linked-reports")) };
     let dir = state.directory();
     let now = crate::ministry::this_month();
     let Some(_) = dir.my_kind(me, now) else {
-        return rsx! { Text { tone: TextTone::Muted, "Bible students and visitors do not send a field service report." } };
+        return rsx! { Text { tone: TextTone::Muted, {tr("reports-only-publishers-description")} } };
     };
     let _ = cols;
     let rm = reporting_month();
     let sent = dir.report(me, rm).cloned();
     let log = dir.month_log(me, now);
     let so_far = if log.days > 0 {
-        let studies = if log.week_studies > 0 { format!(" · {} studies", log.week_studies) } else { String::new() };
-        format!("{} so far: {}{studies}", theo_ui::month_name(now.1), crate::ministry::hm_long(log.minutes))
+        let (month, time) = (theo_ui::month_name(now.1), crate::ministry::hm_long(log.minutes));
+        if log.week_studies > 0 {
+            tr!("reports-so-far-studies", month = month, time = time, studies = tr!("reports-studies-count", count = log.week_studies))
+        } else {
+            tr!("reports-so-far", month = month, time = time)
+        }
     } else {
-        format!("Nothing logged in {} yet.", theo_ui::month_name(now.1))
+        tr!("reports-nothing-logged-in", month = theo_ui::month_name(now.1))
     };
     let earlier: Vec<ListEntry> = if rows >= 2 {
         (1..=12)
@@ -242,10 +264,10 @@ fn MyReports(cols: u8, rows: u8) -> Element {
         Stack { gap: Gap::Sm,
             Cluster { justify: Justify::Between,
                 match &sent {
-                    Some(_) => rsx! { Badge { tone: Tone::Success, icon: Icon::Check, "{theo_ui::month_name(rm.1)} sent" } },
-                    None => rsx! { Badge { tone: Tone::Warning, icon: Icon::Clock, "{theo_ui::month_name(rm.1)} not sent" } },
+                    Some(_) => rsx! { Badge { tone: Tone::Success, icon: Icon::Check, {tr!("reports-month-sent-short", month = theo_ui::month_name(rm.1))} } },
+                    None => rsx! { Badge { tone: Tone::Warning, icon: Icon::Clock, {tr!("reports-month-not-sent-short", month = theo_ui::month_name(rm.1))} } },
                 }
-                TextLink { icon: Icon::ArrowRight, onclick: open, if sent.is_some() { "Log today" } else { "Send" } }
+                TextLink { icon: Icon::ArrowRight, onclick: open, if sent.is_some() { {tr("reports-log-today")} } else { {tr("reports-send")} } }
             }
             Text { tone: TextTone::Small, "{so_far}" }
             if !earlier.is_empty() {
@@ -261,7 +283,7 @@ fn MyReports(cols: u8, rows: u8) -> Element {
 fn MyGoal(cols: u8, rows: u8) -> Element {
     let state = use_app_state();
     let navigator = navigator();
-    let Some(me) = state.me() else { return not_linked("goal") };
+    let Some(me) = state.me() else { return not_linked(tr("reports-not-linked-goal")) };
     let dir = state.directory();
     let Some(p) = dir.person(me).cloned() else { return rsx! {} };
     let now = crate::ministry::this_month();
@@ -277,38 +299,38 @@ fn MyGoal(cols: u8, rows: u8) -> Element {
         rsx! {
             ProgressRow {
                 label,
-                detail: format!("{have} / {goal} h"),
+                detail: tr!("reports-hours-slash-goal", hours = have, goal = goal),
                 value: have as f64,
                 max: goal.max(1) as f64,
-                note: if have >= goal { "Reached".to_string() } else { format!("{} h to go", goal - have) },
+                note: if have >= goal { tr("reports-goal-reached") } else { tr!("reports-hours-to-go", hours = goal - have) },
                 tone: if have >= goal { Tone::Success } else { Tone::Neutral },
             }
         }
     };
-    let what = match (kind, p.publisher_type) {
-        (Kind::Pioneer, PublisherType::SpecialPioneer) => "Special pioneer",
-        (Kind::Pioneer, PublisherType::Missionary) => "Missionary",
-        (Kind::Pioneer, _) => "Regular pioneer",
-        (Kind::ContinuousAuxiliary, _) => "Continuous auxiliary",
-        (Kind::AuxiliaryMonth, _) => "Auxiliary pioneer",
-        _ => "Publisher",
-    };
+    let what = tr(match (kind, p.publisher_type) {
+        (Kind::Pioneer, PublisherType::SpecialPioneer) => "common-type-special-pioneer",
+        (Kind::Pioneer, PublisherType::Missionary) => "common-type-missionary",
+        (Kind::Pioneer, _) => "common-type-regular-pioneer",
+        (Kind::ContinuousAuxiliary, _) => "reports-continuous-auxiliary-short",
+        (Kind::AuxiliaryMonth, _) => "common-auxiliary-pioneer",
+        _ => "common-publisher",
+    });
     let top = rsx! {
         Cluster { justify: Justify::Between,
             Text { tone: TextTone::Small, "{what}" }
-            TextLink { icon: Icon::ArrowRight, onclick: open, "Log" }
+            TextLink { icon: Icon::ArrowRight, onclick: open, {tr("reports-log")} }
         }
     };
     let month = theo_ui::month_name(now.1);
     match kind {
         Kind::Publisher => match personal {
             Some(g) => rsx! {
-                Stack { gap: Gap::Sm, {top} {bar(format!("{month} · my goal"), done, g)} }
+                Stack { gap: Gap::Sm, {top} {bar(tr!("reports-month-my-goal", month = month.clone()), done, g)} }
             },
             None => rsx! {
                 Stack { gap: Gap::Sm,
-                    Text { tone: TextTone::Muted, "You are not pioneering this month." }
-                    TextLink { icon: Icon::ArrowRight, onclick: open, "Set a personal goal" }
+                    Text { tone: TextTone::Muted, {tr("reports-not-pioneering")} }
+                    TextLink { icon: Icon::ArrowRight, onclick: open, {tr("reports-set-personal-goal")} }
                 }
             },
         },
@@ -317,10 +339,10 @@ fn MyGoal(cols: u8, rows: u8) -> Element {
             rsx! {
                 Stack { gap: Gap::Sm,
                     {top}
-                    {bar(format!("{month} · goal"), done, goal)}
+                    {bar(tr!("reports-month-goal", month = month.clone()), done, goal)}
                     if tall {
                         if let Some(g) = personal {
-                            {bar("My goal".to_string(), done, g)}
+                            {bar(tr("reports-my-goal"), done, g)}
                         }
                     }
                 }
@@ -343,23 +365,23 @@ fn MyGoal(cols: u8, rows: u8) -> Element {
                 .filter(|m| *m <= now)
                 .map(|m| {
                     let h = if m == now { done } else { dir.report(me, m).map(|r| r.total()).unwrap_or(0) };
-                    StatItem::new(theo_ui::month_name(m.1), format!("{h} h")).with_tone(if h >= YEARLY_GOAL / 12 { Tone::Success } else { Tone::Neutral })
+                    StatItem::new(theo_ui::month_name(m.1), tr!("common-h-short", count = h)).with_tone(if h >= YEARLY_GOAL / 12 { Tone::Success } else { Tone::Neutral })
                 })
                 .collect();
             rsx! {
                 Stack { gap: Gap::Sm,
                     {top}
                     ProgressRow {
-                        label: format!("Service year {}", service_year_label(start)),
-                        detail: if exempt { format!("{hours} h") } else { format!("{hours} / {year_goal} h") },
+                        label: tr!("reports-service-year-label", year = service_year_label(start)),
+                        detail: if exempt { tr!("common-h-short", count = hours) } else { tr!("reports-hours-slash-goal", hours = hours, goal = year_goal) },
                         value: if exempt { 1.0 } else { hours as f64 },
                         max: if exempt { 1.0 } else { year_goal as f64 },
                         marker: (!exempt).then_some(expected as f64),
-                        note: if exempt { "Infirm: no hour goal, counted as met".to_string() } else if hours >= expected { "On track".to_string() } else { format!("{} h behind", expected - hours) },
+                        note: if exempt { tr("reports-goal-infirm") } else if hours >= expected { tr("reports-on-track") } else { tr!("reports-hours-behind", hours = expected - hours) },
                         tone: if exempt || hours >= expected { Tone::Success } else { Tone::Warning },
                     }
                     if tall {
-                        {bar(format!("{month} · monthly average"), done, YEARLY_GOAL / 12)}
+                        {bar(tr!("reports-month-monthly-average", month = month.clone()), done, YEARLY_GOAL / 12)}
                         if rows >= 3 || cols >= 2 {
                             StatList { items: months, columns: if cols >= 2 { 2 } else { 1 } }
                         }
@@ -393,7 +415,7 @@ fn ServiceMeetings(rows: u8) -> Element {
         })
         .collect();
     if items.is_empty() {
-        return rsx! { Text { tone: TextTone::Muted, "No meetings for field service in the next 7 days." } };
+        return rsx! { Text { tone: TextTone::Muted, {tr("reports-no-service-meetings")} } };
     }
     let (items, hidden) = fit_rows(items, rows, COMPACT_ROW, 0);
     rsx! {
@@ -422,16 +444,16 @@ fn Events(rows: u8) -> Element {
                 title: e.title.clone(),
                 subtitle: if e.from == e.to { from } else { format!("{from} – {}", parse_date(&e.to).map(|d| prefs.format_date(d)).unwrap_or_default()) },
                 meta: match days {
-                    d if d <= 0 => "Now".into(),
-                    1 => "Tomorrow".into(),
-                    d if d < 14 => format!("{d} days"),
-                    d => format!("{} wk", d / 7),
+                    d if d <= 0 => tr("reports-now"),
+                    1 => tr("common-tomorrow"),
+                    d if d < 14 => tr!("common-days-count", count = d),
+                    d => tr!("reports-weeks-short", count = d / 7),
                 },
             }
         })
         .collect();
     if items.is_empty() {
-        return rsx! { Text { tone: TextTone::Muted, "No upcoming events." } };
+        return rsx! { Text { tone: TextTone::Muted, {tr("reports-no-upcoming-events")} } };
     }
     let (items, hidden) = fit_rows(items, rows, COMPACT_ROW, 0);
     rsx! {
@@ -443,7 +465,7 @@ fn Events(rows: u8) -> Element {
 /// "Publishers": how many, and by kind when bigger.
 fn publishers(dir: &Directory, w: &WidgetLayout) -> Element {
     let (value, delta) = super::reports::publishers_widget_values(dir);
-    let tile = rsx! { StatTile { label: "Publishers", value, icon: Icon::Users, delta, trend: Trend::Flat } };
+    let tile = rsx! { StatTile { label: tr("common-publishers"), value, icon: Icon::Users, delta, trend: Trend::Flat } };
     if w.rows < 2 {
         return tile;
     }
@@ -451,15 +473,15 @@ fn publishers(dir: &Directory, w: &WidgetLayout) -> Element {
     let now = crate::ministry::this_month();
     let count = |f: &dyn Fn(&&crate::people::Person) -> bool| people.iter().filter(|p| f(p)).count().to_string();
     let mut items = vec![
-        StatItem::new("Elders", count(&|p| p.appointment == Some(crate::people::Appointment::Elder))),
-        StatItem::new("Ministerial servants", count(&|p| p.appointment == Some(crate::people::Appointment::MinisterialServant))),
-        StatItem::new("Regular pioneers", count(&|p| p.publisher_type == PublisherType::RegularPioneer)),
-        StatItem::new("Special pioneers and missionaries", count(&|p| matches!(p.publisher_type, PublisherType::SpecialPioneer | PublisherType::Missionary))),
-        StatItem::new("Continuous auxiliary pioneers", count(&|p| p.publisher_type == PublisherType::ContinuousAuxiliaryPioneer)),
-        StatItem::new(format!("Auxiliary pioneers in {}", theo_ui::month_name(now.1)), count(&|p| p.publisher_type == PublisherType::BaptisedPublisher && dir.is_aux(p.id, now))),
-        StatItem::new("Unbaptised publishers", count(&|p| p.publisher_type == PublisherType::UnbaptisedPublisher)),
-        StatItem::new("Irregular", count(&|p| dir.activity(p) == Some(Activity::Irregular))).with_tone(Tone::Warning),
-        StatItem::new("Inactive", count(&|p| dir.activity(p) == Some(Activity::Inactive))).with_tone(Tone::Error),
+        StatItem::new(tr("common-elders"), count(&|p| p.appointment == Some(crate::people::Appointment::Elder))),
+        StatItem::new(tr("common-ministerial-servants"), count(&|p| p.appointment == Some(crate::people::Appointment::MinisterialServant))),
+        StatItem::new(tr("reports-regular-pioneers"), count(&|p| p.publisher_type == PublisherType::RegularPioneer)),
+        StatItem::new(tr("reports-special-pioneers-and-missionaries"), count(&|p| matches!(p.publisher_type, PublisherType::SpecialPioneer | PublisherType::Missionary))),
+        StatItem::new(tr("reports-continuous-aux-pioneers"), count(&|p| p.publisher_type == PublisherType::ContinuousAuxiliaryPioneer)),
+        StatItem::new(tr!("reports-aux-pioneers-in-month", month = theo_ui::month_name(now.1)), count(&|p| p.publisher_type == PublisherType::BaptisedPublisher && dir.is_aux(p.id, now))),
+        StatItem::new(tr("reports-unbaptised-publishers"), count(&|p| p.publisher_type == PublisherType::UnbaptisedPublisher)),
+        StatItem::new(tr("common-activity-irregular"), count(&|p| dir.activity(p) == Some(Activity::Irregular))).with_tone(Tone::Warning),
+        StatItem::new(tr("common-activity-inactive"), count(&|p| dir.activity(p) == Some(Activity::Inactive))).with_tone(Tone::Error),
     ];
     // Only what fits (two per line when wide).
     let per_line = if w.cols >= 2 { 2 } else { 1 };
@@ -495,17 +517,17 @@ fn ReportsWidget(cols: u8, rows: u8) -> Element {
         .iter()
         .take(shown)
         .map(|(name, s)| match s {
-            ReportStatus::Late => StatItem::new(name.clone(), "Late").with_tone(Tone::Error),
-            ReportStatus::Missing => StatItem::new(name.clone(), "Missing").with_tone(Tone::Warning),
-            _ => StatItem::new(name.clone(), "Not yet"),
+            ReportStatus::Late => StatItem::new(name.clone(), ReportStatus::Late.label()).with_tone(Tone::Error),
+            ReportStatus::Missing => StatItem::new(name.clone(), ReportStatus::Missing.label()).with_tone(Tone::Warning),
+            _ => StatItem::new(name.clone(), ReportStatus::NotYet.label()),
         })
         .collect();
     rsx! {
         Stack { gap: Gap::Sm,
             {tile}
             Cluster { justify: Justify::Between,
-                Text { tone: TextTone::Small, if n == 0 { "Everyone reported {month_label(rm)}." } else { "Missing for {month_label(rm)}:" } }
-                TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(crate::Route::ReportsPage {}); }, "Open" }
+                Text { tone: TextTone::Small, if n == 0 { {tr!("reports-everyone-reported", month = month_label(rm))} } else { {tr!("reports-missing-for", month = month_label(rm))} } }
+                TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(crate::Route::ReportsPage {}); }, {tr("reports-open")} }
             }
             if n > 0 {
                 StatList { items, columns: if cols >= 2 { 2 } else { 1 } }
@@ -518,7 +540,7 @@ fn ReportsWidget(cols: u8, rows: u8) -> Element {
 /// "Territories": how many are assigned, and the late ones when bigger.
 fn territories(dir: &Directory, prefs: &crate::prefs::Preferences, w: &WidgetLayout) -> Element {
     let (value, delta, ok) = super::territories::territories_widget_values(dir);
-    let tile = rsx! { StatTile { label: "Assigned", value, icon: Icon::Map, delta, trend: if ok { Trend::Flat } else { Trend::Down } } };
+    let tile = rsx! { StatTile { label: tr("reports-territories-assigned"), value, icon: Icon::Map, delta, trend: if ok { Trend::Flat } else { Trend::Down } } };
     if !big(w) {
         return tile;
     }
@@ -532,16 +554,16 @@ fn territories(dir: &Directory, prefs: &crate::prefs::Preferences, w: &WidgetLay
             let t = dir.territory(a.territory)?;
             let who = dir.person(a.person).map(|p| p.display_name(prefs)).unwrap_or_default();
             let days = crate::territories::days_between(&a.assigned, &today).unwrap_or(0);
-            Some(StatItem::new(format!("Territory {} · {who}", t.title), crate::territories::duration_label(days)).with_tone(Tone::Error))
+            Some(StatItem::new(tr!("reports-territory-person", title = t.title.clone(), person = who), crate::territories::duration_label(days)).with_tone(Tone::Error))
         })
         .collect();
     let available = dir.territories.iter().filter(|t| dir.current_assignment(t.id).is_none()).count();
     rsx! {
         Stack { gap: Gap::Sm,
             {tile}
-            Text { tone: TextTone::Small, "{available} available. Late:" }
+            Text { tone: TextTone::Small, {tr!("reports-territories-available-late", count = available)} }
             if items.is_empty() {
-                Text { tone: TextTone::Small, "None." }
+                Text { tone: TextTone::Small, {tr("common-none")} }
             } else {
                 StatList { items }
             }
@@ -556,7 +578,7 @@ fn away(dir: &Directory, prefs: &crate::prefs::Preferences, w: &WidgetLayout) ->
     let mut list: Vec<&crate::absences::Absence> = dir.absences.iter().filter(|a| a.from <= until && a.to >= today).collect();
     list.sort_by(|a, b| a.from.cmp(&b.from));
     if list.is_empty() {
-        return rsx! { Text { tone: TextTone::Muted, "Nobody is away this week." } };
+        return rsx! { Text { tone: TextTone::Muted, {tr("reports-nobody-away")} } };
     }
     let day = |s: &str| parse_date(s).map(|d| prefs.format_date(d)).unwrap_or_default();
     let items: Vec<ListEntry> = list
@@ -565,7 +587,7 @@ fn away(dir: &Directory, prefs: &crate::prefs::Preferences, w: &WidgetLayout) ->
             icon: Icon::Absence,
             title: match a.person.and_then(|p| dir.person(p)) {
                 Some(p) => p.display_name(prefs),
-                None => "The whole congregation".into(),
+                None => tr("reports-whole-congregation"),
             },
             subtitle: if a.from == a.to { day(&a.from) } else { format!("{} – {}", day(&a.from), day(&a.to)) },
             meta: String::new(),
@@ -587,7 +609,7 @@ fn MidweekWidget(cols: u8, rows: u8) -> Element {
     let mut all = use_signal(|| false);
     // The widget lists who does what; the times are in "Show all".
     let Some((title, lines)) = super::midweek::next_meeting_lines(&state, false) else {
-        return rsx! { Text { tone: TextTone::Muted, "The plan of this week's meeting is not sent yet." } };
+        return rsx! { Text { tone: TextTone::Muted, {tr("reports-midweek-not-sent")} } };
     };
     let mine: Vec<String> = lines.iter().filter(|l| l.2).map(|l| l.0.clone()).collect();
     let every_line = super::midweek::next_meeting_lines(&state, true).map(|x| x.1).unwrap_or_default();
@@ -607,13 +629,13 @@ fn MidweekWidget(cols: u8, rows: u8) -> Element {
         Stack { gap: Gap::Sm,
             Cluster { justify: Justify::Between,
                 Text { tone: TextTone::Small, "{title}" }
-                TextLink { icon: Icon::ArrowRight, onclick: move |_| all.set(true), "Show all" }
+                TextLink { icon: Icon::ArrowRight, onclick: move |_| all.set(true), {tr("reports-show-all")} }
             }
             if !mine.is_empty() {
-                Badge { tone: Tone::Info, icon: Icon::Sparkles, "You: {mine.join(\", \")}" }
+                Badge { tone: Tone::Info, icon: Icon::Sparkles, {tr!("reports-you-roles", roles = mine.join(", "))} }
             }
             if lines.is_empty() {
-                Text { tone: TextTone::Muted, "No meeting this week." }
+                Text { tone: TextTone::Muted, {tr("reports-no-meeting-this-week")} }
             } else {
                 StatList { items: shown, columns: per_line as u8 }
                 {more(hidden)}
@@ -623,15 +645,44 @@ fn MidweekWidget(cols: u8, rows: u8) -> Element {
             Dialog {
                 open: true,
                 onclose: move |_| all.set(false),
-                title: "Midweek meeting",
+                title: tr("common-midweek-meeting"),
                 description: title.clone(),
                 actions: rsx! {
                     if can_open {
-                        ActionButton { action: Action::View, label: "Open the meeting", onclick: move |_| { navigator.push(crate::Route::MidweekPage {}); } }
+                        ActionButton { action: Action::View, label: tr("reports-open-meeting"), onclick: move |_| { navigator.push(crate::Route::MidweekPage {}); } }
                     }
                     ActionButton { action: Action::Done, onclick: move |_| all.set(false) }
                 },
                 StatList { items: every }
+            }
+        }
+    }
+}
+
+/// Meeting attendance: the average per meeting (midweek and weekend together) of the last 6
+/// months with a record, the latest highlighted. Bigger: the latest month per meeting too.
+fn attendance(dir: &Directory, w: &WidgetLayout) -> Element {
+    use crate::attendance::{show_average, Meeting};
+    let now = crate::ministry::this_month();
+    let months: Vec<_> = (0..6).rev().map(|i| dir.attendance(crate::reports::shift(now, -i))).filter(|a| !a.is_empty()).collect();
+    let Some(last) = months.last() else {
+        return rsx! { Text { tone: TextTone::Muted, {tr("reports-no-attendance")} } };
+    };
+    let caption = tr!(
+        "reports-attendance-caption",
+        month = month_label(last.month),
+        midweek = show_average(last.stats(Meeting::Midweek).average()),
+        weekend = show_average(last.stats(Meeting::Weekend).average())
+    );
+    let data: Vec<ChartPoint> = months
+        .iter()
+        .map(|a| ChartPoint::new(crate::reports::short_month(a.month), (a.stats(Meeting::Midweek) + a.stats(Meeting::Weekend)).average().map(f64::round).unwrap_or(0.0)))
+        .collect();
+    rsx! {
+        Stack { gap: Gap::Sm,
+            BarChart { data, highlight_last: true }
+            if w.rows >= 2 || w.cols >= 2 {
+                Text { tone: TextTone::Small, "{caption}" }
             }
         }
     }
@@ -653,7 +704,7 @@ fn widget(w: &WidgetLayout, state: &AppState) -> Element {
         "reports" => rsx! { ReportsWidget { cols, rows } },
         "territories" => territories(&dir, &p, w),
         "away" => away(&dir, &p, w),
-        "attendance" => rsx! { BarChart { data: mock::attendance(), highlight_last: true } },
+        "attendance" => attendance(&dir, w),
         "duties" => {
             let (items, hidden) = fit_rows(mock::duties(), rows, COMPACT_ROW, 0);
             rsx! {

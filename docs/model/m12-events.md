@@ -69,7 +69,9 @@ grid with a dot per event on each day, and the list of the month below it; tappi
 that day's events. The week starts on the user's first day of the week (R-062).
 
 **Add or change an event:** a dialog with the type, title, first and last day, description, the
-absence switch, and for whom (whole congregation or chosen people, with a search; the switch
+absence switch, and for whom (whole congregation or chosen people, with a search and the
+people filters type, appointment, group, gender and labels, and *Select all* for everyone the
+filters show (2026-11-30); the switch
 comes first so it does not move down when the list of people opens). Delete asks
 first and says that the absences are deleted too.
 

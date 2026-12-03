@@ -5,12 +5,13 @@
 
 use crate::people::{self, parse_date, Directory, Person};
 use crate::prefs::{Preferences, WeekStart};
-use crate::public_witnessing::{resize_slots, Fit, Needs, Role, ShiftDraft, ShiftVersion, Slot, WEEKDAYS};
+use crate::public_witnessing::{resize_slots, weekday_label, Fit, Needs, Role, ShiftDraft, ShiftVersion, Slot};
 use crate::reports::{month_label, Ym};
 use crate::service_meetings::{weekday_of, SendStatus};
 use crate::state::use_app_state;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
+use theo_i18n::tr;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
@@ -23,7 +24,7 @@ fn this_month() -> Ym {
 
 fn day_title(iso: &str) -> String {
     match (parse_date(iso), weekday_of(iso)) {
-        (Some((_, m, d)), Some(w)) => format!("{} {d} {}", WEEKDAYS[w as usize], theo_ui::month_name(m)),
+        (Some((_, m, d)), Some(w)) => tr!("service-day-title", weekday = weekday_label(w), day = d, month = theo_ui::month_name(m)),
         _ => iso.to_string(),
     }
 }
@@ -40,21 +41,32 @@ fn names(dir: &Directory, prefs: &Preferences, slots: &[Slot]) -> String {
 fn status_tag(s: SendStatus) -> Option<Tag> {
     match s {
         SendStatus::Sent => None,
-        SendStatus::NotSent => Some(Tag::new("Not sent", Tone::Warning).with_icon(Icon::Clock)),
-        SendStatus::Changed => Some(Tag::new("Changed · not sent", Tone::Warning).with_icon(Icon::Edit)),
-        SendStatus::Removed => Some(Tag::new("Removed · not sent", Tone::Error).with_icon(Icon::Trash)),
+        SendStatus::NotSent => Some(Tag::new(tr("service-status-not-sent"), Tone::Warning).with_icon(Icon::Clock)),
+        SendStatus::Changed => Some(Tag::new(tr("service-status-changed"), Tone::Warning).with_icon(Icon::Edit)),
+        SendStatus::Removed => Some(Tag::new(tr("service-status-removed"), Tone::Error).with_icon(Icon::Trash)),
     }
 }
 
 fn filled_tag(filled: usize, places: usize) -> Tag {
     match (filled, places) {
-        (0, _) => Tag::new("Nobody yet", Tone::Error).with_icon(Icon::Warning),
-        (f, p) if f < p => Tag::new(format!("{f} of {p} people"), Tone::Warning).with_icon(Icon::Users),
-        (_, p) => Tag::new(if p == 1 { "1 person".to_string() } else { format!("{p} people") }, Tone::Success).with_icon(Icon::Users),
+        (0, _) => Tag::new(tr("service-nobody-yet"), Tone::Error).with_icon(Icon::Warning),
+        (f, p) if f < p => Tag::new(tr!("service-people-filled", count = f, total = p), Tone::Warning).with_icon(Icon::Users),
+        (_, p) => Tag::new(tr!("common-people-count", count = p), Tone::Success).with_icon(Icon::Users),
     }
 }
 
+/// "Choose a shift supervisor", "Choose a brother"… for an empty place.
+fn choose_title(role: Role) -> String {
+    tr(match role {
+        Role::Supervisor => "service-choose-supervisor",
+        Role::Man => "service-choose-brother",
+        Role::Woman => "service-choose-sister",
+        Role::Anyone => "service-choose-publisher",
+    })
+}
+
 fn fit_tag(f: Fit) -> Option<Tag> {
+
     match f {
         Fit::Available => Some(Tag::new(f.label(), Tone::Success).with_icon(Icon::Check)),
         Fit::NotForThisSlot | Fit::BusyThatDay => Some(Tag::new(f.label(), Tone::Warning).with_icon(Icon::Clock)),
@@ -87,26 +99,28 @@ pub fn WitnessingPage() -> Element {
 
     let on_fill = move |id: String| {
         if (id == "fill" || id == "fill-assign") && state.directory().shift_presets.iter().all(|p| !p.enabled) {
-            toaster.error("Add the weekly shifts first (Presets), or switch one on.");
+            toaster.error(tr("service-shifts-add-presets-first"));
             navigator.push(crate::Route::WitnessingPresetsPage {});
             return;
         }
         match id.as_str() {
             "fill" | "fill-assign" => {
                 let r = state.update_directory(|d| d.fill_shift_month(month, id == "fill-assign"));
+                // Whole sentences, one after the other.
                 let mut text = match r.added {
-                    0 => "The month already has every shift of the presets.".to_string(),
-                    1 => "1 shift added.".to_string(),
-                    n => format!("{n} shifts added."),
+                    0 => tr("service-shifts-filled-none"),
+                    n => tr!("service-shifts-added", count = n),
                 };
                 if id == "fill-assign" {
-                    text.push_str(&format!(" {} places filled.", r.assigned));
+                    text.push(' ');
+                    text.push_str(&tr!("service-places-filled", count = r.assigned));
                 }
                 if !r.skipped_days.is_empty() {
-                    text.push_str(&format!(" {} days skipped: the congregation is away.", r.skipped_days.len()));
+                    text.push(' ');
+                    text.push_str(&tr!("service-days-skipped", count = r.skipped_days.len()));
                 }
                 if r.empty > 0 {
-                    toaster.show(Tone::Warning, format!("{text} {} places empty: nobody fits.", r.empty));
+                    toaster.show(Tone::Warning, format!("{text} {}", tr!("service-places-empty", count = r.empty)));
                 } else {
                     toaster.success(text);
                 }
@@ -114,11 +128,11 @@ pub fn WitnessingPage() -> Element {
             "assign" => {
                 let (a, left) = state.update_directory(|d| d.assign_shifts(month));
                 if left > 0 {
-                    toaster.show(Tone::Warning, format!("{a} places filled. {left} still empty: nobody fits."));
+                    toaster.show(Tone::Warning, format!("{} {}", tr!("service-places-filled", count = a), tr!("service-places-still-empty", count = left)));
                 } else if a == 0 {
-                    toaster.success("Every place already has someone.");
+                    toaster.success(tr("service-every-place-filled"));
                 } else {
-                    toaster.success(format!("{a} places filled."));
+                    toaster.success(tr!("service-places-filled", count = a));
                 }
             }
             "clear" => confirm_clear.set(true),
@@ -142,66 +156,66 @@ pub fn WitnessingPage() -> Element {
                 })
                 .collect();
             if rows.is_empty() {
-                toaster.error("There are no shifts to export in this month.");
+                toaster.error(tr("service-shifts-export-empty"));
                 return;
             }
-            let columns = ["Date", "Time", "Place", "Shift supervisor", "People"];
+            let columns = [tr("common-date"), tr("common-time"), tr("service-place"), tr("service-role-supervisor"), tr("common-people")];
             let table = crate::export::Table {
-                title: format!("{congregation} · Public witnessing"),
+                title: format!("{congregation} · {}", tr("common-public-witnessing")),
                 subtitle: month_label(month),
-                columns: columns.iter().map(|c| c.to_string()).collect(),
+                columns: columns.to_vec(),
                 widths: vec![2.0, 1.2, 2.0, 1.6, 3.2],
                 rows,
             };
             super::users::save_export(&table, format, &congregation, &format!("public-witnessing-{:04}-{:02}", month.0, month.1), toaster);
         }
     };
-    let export = rsx! { super::users::ExportMenu { csv_description: "The shifts of the month, for spreadsheets", onselect: on_export } };
+    let export = rsx! { super::users::ExportMenu { csv_description: tr("service-shifts-export-csv"), onselect: on_export } };
     let actions: Element = if !planner {
         export
     } else if view == "statistics" {
-        rsx! { ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: "Presets", onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } } }
+        rsx! { ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-presets"), onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } } }
     } else {
         rsx! {
-            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: "Presets", onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } }
+            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-presets"), onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } }
             {export}
             MenuButton {
-                label: "Fill month",
+                label: tr("service-fill-month"),
                 icon: Icon::Magic,
                 items: vec![
-                    MenuItem::new("fill", "Fill", Icon::Calendar).with_description("Every preset on its days, without people"),
-                    MenuItem::new("fill-assign", "Fill and assign", Icon::Magic).with_description("Every preset, and people for every place"),
-                    MenuItem::new("assign", "Assign the empty places", Icon::User).with_description("People for places that have nobody"),
-                    MenuItem::new("clear", "Clear the month", Icon::Trash).with_description("Delete every shift of the month"),
+                    MenuItem::new("fill", tr("service-fill"), Icon::Calendar).with_description(tr("service-shifts-fill-help")),
+                    MenuItem::new("fill-assign", tr("service-fill-and-assign"), Icon::Magic).with_description(tr("service-shifts-fill-assign-help")),
+                    MenuItem::new("assign", tr("service-shifts-assign"), Icon::User).with_description(tr("service-shifts-assign-help")),
+                    MenuItem::new("clear", tr("service-clear-month"), Icon::Trash).with_description(tr("service-shifts-clear-help")),
                 ],
                 onselect: on_fill,
             }
             ActionButton {
                 action: Action::Send,
                 variant: ButtonVariant::Secondary,
-                label: if unsent.is_empty() { "Send".to_string() } else { format!("Send ({})", unsent.len()) },
+                label: if unsent.is_empty() { tr("service-send") } else { tr!("service-send-count", count = unsent.len()) },
                 disabled: unsent.is_empty(),
                 onclick: move |_| confirm_send.set(true),
             }
-            ActionButton { action: Action::Add, label: "Add shift", onclick: move |_| editing.set(Some(None)) }
+            ActionButton { action: Action::Add, label: tr("service-shifts-add"), onclick: move |_| editing.set(Some(None)) }
         }
     };
 
     rsx! {
         Page {
-            title: "Public witnessing",
-            subtitle: "{congregation} · Shifts at the carts and stands, and who takes part",
+            title: tr("common-public-witnessing"),
+            subtitle: tr!("service-witnessing-subtitle", congregation = congregation.as_str()),
             actions,
             StickyBar {
                 Segmented {
                     value: view.clone(),
                     options: {
                         let mut o = vec![
-                            Segment { value: "list".into(), label: "List".into(), icon: Some(Icon::Report) },
-                            Segment { value: "calendar".into(), label: "Calendar".into(), icon: Some(Icon::Calendar) },
+                            Segment { value: "list".into(), label: tr("service-view-list"), icon: Some(Icon::Report) },
+                            Segment { value: "calendar".into(), label: tr("service-view-calendar"), icon: Some(Icon::Calendar) },
                         ];
                         if planner {
-                            o.push(Segment { value: "statistics".into(), label: "Statistics".into(), icon: Some(Icon::Chart) });
+                            o.push(Segment { value: "statistics".into(), label: tr("service-view-statistics"), icon: Some(Icon::Chart) });
                         }
                         o
                     },
@@ -224,7 +238,7 @@ pub fn WitnessingPage() -> Element {
                     if planner {
                         Summary { month }
                     } else {
-                        Text { tone: TextTone::Muted, "The public witnessing shifts of {month_label(month)}. Changes appear here when they are sent." }
+                        Text { tone: TextTone::Muted, {tr!("service-witnessing-intro", month = month_label(month))} }
                     }
                     if view == "calendar" {
                         ShiftsCalendar { month, planner, on_open: move |id| editing.set(Some(Some(id))) }
@@ -239,32 +253,32 @@ pub fn WitnessingPage() -> Element {
         }
         ConfirmDialog {
             open: confirm_send(),
-            title: format!("Send {}?", month_label(month)),
+            title: tr!("service-send-title", month = month_label(month)),
             message: {
                 let mut parts = Vec::new();
-                if new > 0 { parts.push(format!("{new} new")); }
-                if changed > 0 { parts.push(format!("{changed} changed")); }
-                if removed > 0 { parts.push(format!("{removed} removed")); }
-                format!("{}. Everyone who can see public witnessing will see the shifts as they are now, and the people concerned get a notice.", parts.join(", "))
+                if new > 0 { parts.push(tr!("service-shifts-send-new", count = new)); }
+                if changed > 0 { parts.push(tr!("service-shifts-send-changed", count = changed)); }
+                if removed > 0 { parts.push(tr!("service-shifts-send-removed", count = removed)); }
+                tr!("service-shifts-send-message", changes = parts.join(", "))
             },
             confirm: Action::Send,
             oncancel: move |_| confirm_send.set(false),
             onconfirm: move |_| {
                 let n = state.update_directory(|d| d.send_shift_month(month));
                 confirm_send.set(false);
-                toaster.success(if n == 1 { "1 change sent.".to_string() } else { format!("{n} changes sent.") });
+                toaster.success(tr!("service-changes-sent", count = n));
             },
         }
         ConfirmDialog {
             open: confirm_clear(),
-            title: format!("Clear {}?", month_label(month)),
-            message: "Every shift of the month is deleted. Shifts that were sent stay visible to everyone until you send again.",
+            title: tr!("service-clear-title", month = month_label(month)),
+            message: tr("service-shifts-clear-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm_clear.set(false),
             onconfirm: move |_| {
                 state.update_directory(|d| d.clear_shift_month(month));
                 confirm_clear.set(false);
-                toaster.success("The month is cleared.");
+                toaster.success(tr("service-month-cleared"));
             },
         }
     }
@@ -280,23 +294,23 @@ fn Summary(month: Ym) -> Element {
     let without_supervisor = if dir.witnessing.supervisors_on { shifts.iter().filter(|s| !s.has_supervisor()).count() } else { 0 };
     if shifts.is_empty() && unsent == 0 {
         return rsx! {
-            Alert { tone: Tone::Info, title: "Nothing planned for {month_label(month)}",
-                "Use Fill month to add the weekly shifts from the presets, or Add shift for a single one."
+            Alert { tone: Tone::Info, title: tr!("service-nothing-planned", month = month_label(month)),
+                {tr("service-shifts-nothing-help")}
             }
         };
     }
     let mut lines = Vec::new();
     if unsent > 0 {
-        lines.push(format!("{unsent} {} not sent yet: only planners see {}.", if unsent == 1 { "change is" } else { "changes are" }, if unsent == 1 { "it" } else { "them" }));
+        lines.push(tr!("service-shifts-unsent", count = unsent));
     }
     if empty > 0 {
-        lines.push(format!("{empty} {} without anyone.", if empty == 1 { "place is" } else { "places are" }));
+        lines.push(tr!("service-places-without-anyone", count = empty));
     }
     if without_supervisor > 0 {
-        lines.push(format!("{without_supervisor} {} no shift supervisor.", if without_supervisor == 1 { "shift has" } else { "shifts have" }));
+        lines.push(tr!("service-shifts-without-supervisor", count = without_supervisor));
     }
     if lines.is_empty() {
-        return rsx! { Text { tone: TextTone::Small, "Everything is sent and every place is filled." } };
+        return rsx! { Text { tone: TextTone::Small, {tr("service-shifts-all-done")} } };
     }
     rsx! {
         Alert { tone: Tone::Warning, title: "{month_label(month)}",
@@ -327,7 +341,7 @@ fn ShiftsList(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Element {
     let shown = shown_shifts(&dir, month, planner);
     if shown.is_empty() {
         return rsx! {
-            EmptyState { icon: Icon::PublicWitnessing, title: "No shifts this month", description: if planner { "Fill the month from the presets, or add a shift." } else { "They appear here when they are sent." } }
+            EmptyState { icon: Icon::PublicWitnessing, title: tr("service-shifts-empty-title"), description: if planner { tr("service-shifts-empty-planner") } else { tr("service-appear-when-sent") } }
         };
     }
     rsx! {
@@ -339,7 +353,7 @@ fn ShiftsList(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Element {
                     let mut tags = vec![filled_tag(filled, v.slots.len())];
                     match v.slots.iter().find(|s| s.role == Role::Supervisor && s.person.is_some()).and_then(|s| s.person).and_then(|p| dir.person(p)) {
                         Some(sup) => tags.push(Tag::new(sup.display_name(&prefs), Tone::Neutral).with_icon(Icon::Shield)),
-                        None if supervisors_on => tags.push(Tag::new("No supervisor", Tone::Warning).with_icon(Icon::Shield)),
+                        None if supervisors_on => tags.push(Tag::new(tr("service-no-supervisor"), Tone::Warning).with_icon(Icon::Shield)),
                         None => {}
                     }
                     if let Some(t) = status.and_then(status_tag) {
@@ -387,18 +401,18 @@ fn ShiftsCalendar(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Eleme
             Some(CalendarEntry {
                 id: id.to_string(),
                 title: format!("{} {}", v.start, v.place),
-                subtitle: format!("{}–{} · {}", v.start, v.end, if who.is_empty() { "Nobody yet".into() } else { who.clone() }),
+                subtitle: format!("{}–{} · {}", v.start, v.end, if who.is_empty() { tr("service-nobody-yet") } else { who.clone() }),
                 from: date,
                 to: date,
                 tone,
                 icon: Icon::PublicWitnessing,
-                detail: Some(if who.is_empty() { "Nobody yet".into() } else { who }),
+                detail: Some(if who.is_empty() { tr("service-nobody-yet") } else { who }),
             })
         })
         .collect();
     rsx! {
         if planner {
-            Text { tone: TextTone::Small, "Blue: sent and full. Yellow: not sent yet or places empty. Red: nobody yet." }
+            Text { tone: TextTone::Small, {tr("service-shifts-calendar-legend")} }
         }
         Calendar {
             month,
@@ -407,7 +421,7 @@ fn ShiftsCalendar(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Eleme
             min: crate::reports::shift(this_month(), -24),
             max: crate::reports::shift(this_month(), 12),
             week_starts_sunday: prefs.week_start == WeekStart::Sunday,
-            empty_text: "No shifts in this month.",
+            empty_text: tr("service-shifts-calendar-empty"),
             on_month: move |v| state.pw_month.set(Some(v)),
             on_select: move |id: String| {
                 if planner && let Ok(id) = id.parse::<u32>() {
@@ -427,7 +441,7 @@ fn ShiftsCalendar(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Eleme
 fn NeedsEditor(needs: Needs, supervisors_on: bool, onchange: EventHandler<Needs>, #[props(default)] error: Option<String>) -> Element {
     let roles: Vec<Role> = Role::ALL.into_iter().filter(|r| *r != Role::Supervisor || supervisors_on).collect();
     rsx! {
-        Field { label: "People per shift", error, help: needs.describe(),
+        Field { label: tr("service-people-per-shift"), error, help: needs.describe(),
             Grid { cols: 4, gap: Gap::Sm,
                 for r in roles {
                     Field { key: "{r:?}", label: r.short_plural(),
@@ -459,20 +473,20 @@ pub fn WitnessingPresetsPage() -> Element {
     let navigator = navigator();
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     let mut editing = use_signal(|| None::<Option<u32>>);
-    let back = ("Public witnessing".to_string(), EventHandler::new(move |_| { navigator.push(crate::Route::WitnessingPage {}); }));
+    let back = (tr("common-public-witnessing"), EventHandler::new(move |_| { navigator.push(crate::Route::WitnessingPage {}); }));
     if !state.can_write(PAGE) {
         return rsx! {
-            Page { title: "Presets", back,
-                EmptyState { icon: Icon::Lock, title: "Only planners can change the presets", description: "Ask an administrator for write access to Public witnessing." }
+            Page { title: tr("service-presets"), back,
+                EmptyState { icon: Icon::Lock, title: tr("service-presets-locked"), description: tr("service-shifts-presets-locked-help") }
             }
         };
     }
     rsx! {
         Page {
-            title: "Presets",
-            subtitle: "{congregation} · Public witnessing: the weekly shifts and the shift supervisors",
+            title: tr("service-presets"),
+            subtitle: tr!("service-shifts-presets-subtitle", congregation = congregation.as_str()),
             back,
-            actions: rsx! { ActionButton { action: Action::Add, label: "Add preset", onclick: move |_| editing.set(Some(None)) } },
+            actions: rsx! { ActionButton { action: Action::Add, label: tr("service-add-preset"), onclick: move |_| editing.set(Some(None)) } },
             PresetsTab { on_open: move |id| editing.set(Some(Some(id))) }
         }
         if let Some(id) = editing() {
@@ -493,29 +507,29 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
     let settings = dir.witnessing.clone();
     rsx! {
         Text { tone: TextTone::Muted,
-            "The usual shifts of a week. Fill month adds them to every matching day, and assigns only people who are ticked as available."
+            {tr("service-shifts-presets-intro")}
         }
         if witnesses == 0 {
-            Alert { tone: Tone::Warning, title: "Nobody can take part yet",
-                "Give the privilege \"Public witnessing\" in Users › Privileges."
+            Alert { tone: Tone::Warning, title: tr("service-shifts-nobody-can-take-part"),
+                {tr("service-shifts-give-privilege")}
             }
         }
-        Card { title: "Shift supervisors", icon: Icon::Shield,
+        Card { title: tr("service-role-supervisors"), icon: Icon::Shield,
             Switch {
                 checked: settings.supervisors_on,
-                label: "Shifts have a supervisor",
-                description: "A brother or sister responsible for the people of the shift. Each preset says how many.",
+                label: tr("service-supervisors-switch"),
+                description: tr("service-supervisors-switch-help"),
                 onchange: move |on| state.update_directory(|d| d.set_supervisors_on(on)),
             }
             if settings.supervisors_on {
                 Cluster { justify: Justify::Between,
-                    Text { tone: TextTone::Small, "{settings.supervisors.len()} of {witnesses} can be a shift supervisor." }
-                    ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: "Choose who", onclick: move |_| choosing.set(true) }
+                    Text { tone: TextTone::Small, {tr!("service-supervisors-count", count = settings.supervisors.len(), total = witnesses)} }
+                    ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("service-choose-who"), onclick: move |_| choosing.set(true) }
                 }
             }
         }
         if presets.is_empty() {
-            EmptyState { icon: Icon::Settings, title: "No presets yet", description: "For example: every Tuesday 09:00–11:00 at the market square, with 1 supervisor and 2 publishers." }
+            EmptyState { icon: Icon::Settings, title: tr("service-no-presets-title"), description: tr("service-shifts-presets-example") }
         } else {
             Grid { cols: 3, gap: Gap::Sm,
                 for p in presets {
@@ -524,16 +538,16 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
                         let can = dir.witnesses().iter().filter(|w| p.available.contains(&w.id)).count();
                         let mut tags = vec![
                             Tag::new(p.needs.describe(), Tone::Neutral).with_icon(Icon::Users),
-                            Tag::new(format!("{can} of {witnesses} available"), if can < p.needs.total() as usize { Tone::Warning } else { Tone::Neutral }).with_icon(Icon::Check),
+                            Tag::new(tr!("service-available-of-total", count = can, total = witnesses), if can < p.needs.total() as usize { Tone::Warning } else { Tone::Neutral }).with_icon(Icon::Check),
                         ];
                         if !p.enabled {
-                            tags.insert(0, Tag::new("Off: not filled", Tone::Neutral).with_icon(Icon::Hide));
+                            tags.insert(0, Tag::new(tr("service-off-not-filled"), Tone::Neutral).with_icon(Icon::Hide));
                         }
                         rsx! {
                             RecordCard {
                                 key: "{id}",
                                 title: p.label(),
-                                avatar: p.weekday_name().to_string(),
+                                avatar: p.weekday_name(),
                                 subtitle: p.place.clone(),
                                 tags,
                                 onclick: move |_| on_open.call(id),
@@ -569,20 +583,20 @@ fn SupervisorsDialog(onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Shift supervisors",
-            description: "Who can be a shift supervisor. Only people with the privilege \"Public witnessing\".",
+            title: tr("service-role-supervisors"),
+            description: tr("service-supervisors-dialog-description"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
                 ActionButton {
                     action: Action::Save,
                     onclick: move |_| {
                         state.update_directory(|d| d.set_supervisors(chosen()));
-                        toaster.success("Shift supervisors saved.");
+                        toaster.success(tr("service-supervisors-saved"));
                         onclose.call(());
                     },
                 }
             },
-            Text { tone: TextTone::Small, "{chosen().len()} chosen." }
+            Text { tone: TextTone::Small, {tr!("service-chosen-count", count = chosen().len())} }
             PickList {
                 rows,
                 selected,
@@ -618,14 +632,14 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut confirm = use_signal(|| false);
     let err = move |f: &str| errors.read().iter().find(|(k, _)| *k == f).map(|(_, m)| m.clone());
 
-    let days: Vec<SelectOption> = week_order(&prefs).into_iter().map(|w| SelectOption::new(w.to_string(), WEEKDAYS[w as usize])).collect();
+    let days: Vec<SelectOption> = week_order(&prefs).into_iter().map(|w| SelectOption::new(w.to_string(), weekday_label(w))).collect();
     let witnesses: Vec<&Person> = dir.witnesses();
     let rows: Vec<Row> = witnesses
         .iter()
         .map(|p| {
             let mut r = Row::new(p.id.to_string(), p.display_name(&prefs)).with_subtitle(p.gender.label());
             if supervisors_on && dir.witnessing.supervisors.contains(&p.id) {
-                r = r.with_tag(Tag::new("Supervisor", Tone::Neutral).with_icon(Icon::Shield));
+                r = r.with_tag(Tag::new(tr("service-role-supervisor-short"), Tone::Neutral).with_icon(Icon::Shield));
             }
             r
         })
@@ -635,7 +649,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let save = move |_| {
         match state.update_directory(|d| d.save_shift_preset(id, weekday(), &start(), &end(), &place(), needs(), available(), enabled())) {
             Ok(_) => {
-                toaster.success("Preset saved.");
+                toaster.success(tr("service-preset-saved"));
                 onclose.call(());
             }
             Err(e) => errors.set(e),
@@ -645,8 +659,8 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if existing.is_some() { "Weekly shift" } else { "Add preset" },
-            description: "A public witnessing shift that happens every week.",
+            title: if existing.is_some() { tr("service-shifts-preset-title") } else { tr("service-add-preset") },
+            description: tr("service-shifts-preset-description"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
@@ -656,29 +670,29 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             },
             Stack {
                 Grid { cols: 3,
-                    Field { label: "Day", error: err("weekday"),
+                    Field { label: tr("common-day"), error: err("weekday"),
                         Select { value: weekday().to_string(), options: days, onchange: move |v: String| weekday.set(v.parse().unwrap_or(2)) }
                     }
-                    Field { label: "Start", required: true, error: err("start"),
+                    Field { label: tr("service-start"), required: true, error: err("start"),
                         TextInput { kind: InputKind::Time, value: start(), oninput: move |v| start.set(v) }
                     }
-                    Field { label: "End", required: true, error: err("end"),
+                    Field { label: tr("service-end"), required: true, error: err("end"),
                         TextInput { kind: InputKind::Time, value: end(), oninput: move |v| end.set(v) }
                     }
                 }
-                Field { label: "Place", required: true, error: err("place"),
-                    TextInput { value: place(), placeholder: "For example: Market square", oninput: move |v| place.set(v) }
+                Field { label: tr("service-place"), required: true, error: err("place"),
+                    TextInput { value: place(), placeholder: tr("service-place-example-square"), oninput: move |v| place.set(v) }
                 }
                 NeedsEditor { needs: needs(), supervisors_on, error: err("needs"), onchange: move |n| needs.set(n) }
                 Switch {
                     checked: enabled(),
-                    label: "On",
-                    description: "Off: Fill month skips it, for example for a few weeks. Shifts already made stay.",
+                    label: tr("service-preset-on"),
+                    description: tr("service-shifts-preset-off-help"),
                     onchange: move |v| enabled.set(v),
                 }
-                Field { label: "Who is available", help: format!("{can} of {all} with the privilege. Tick who can take part at this time: only they are assigned."),
+                Field { label: tr("service-who-is-available"), help: tr!("service-who-is-available-help", count = can, total = all),
                     if rows.is_empty() {
-                        Text { tone: TextTone::Muted, "Nobody has the privilege \"Public witnessing\" yet." }
+                        Text { tone: TextTone::Muted, {tr("service-shifts-nobody-has-privilege")} }
                     } else {
                         PickList {
                             rows,
@@ -698,15 +712,15 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         }
         ConfirmDialog {
             open: confirm(),
-            title: "Delete this preset?",
-            message: "Shifts already made from it stay. Fill month no longer adds it.",
+            title: tr("service-delete-preset-title"),
+            message: tr("service-shifts-delete-preset-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
             onconfirm: move |_| {
                 if let Some(i) = id {
                     state.update_directory(|d| d.delete_shift_preset(i));
                 }
-                toaster.success("Preset deleted.");
+                toaster.success(tr("service-preset-deleted"));
                 onclose.call(());
             },
         }
@@ -746,7 +760,7 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
     let d = draft();
 
     let first = week_order(&prefs)[0];
-    let mut preset_options = vec![SelectOption::new("", "None: a one-off shift")];
+    let mut preset_options = vec![SelectOption::new("", tr("service-shifts-preset-none"))];
     preset_options.extend(dir.shift_presets_sorted(first).iter().map(|p| SelectOption::new(p.id.to_string(), format!("{} · {}", p.label(), p.place))));
 
     // The places: who, and whether they fit.
@@ -762,7 +776,7 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                 }
                 r
             }
-            None => Row::new(i.to_string(), format!("Choose a {}", s.role.label().to_lowercase())).with_subtitle("Empty"),
+            None => Row::new(i.to_string(), choose_title(s.role)).with_subtitle(tr("service-place-empty")),
         })
         .collect();
     let status = existing.as_ref().map(|s| s.status());
@@ -772,7 +786,7 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
         let d = draft();
         match state.update_directory(|dir| dir.save_shift(id, &d)) {
             Ok(_) => {
-                toaster.success(if id.is_some() { "Shift saved. Send it when the month is ready." } else { "Shift added. Send it when the month is ready." });
+                toaster.success(if id.is_some() { tr("service-shifts-saved") } else { tr("service-shifts-added-one") });
                 onclose.call(());
             }
             Err(e) => errors.set(e),
@@ -783,8 +797,8 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if existing.is_some() { "Public witnessing shift" } else { "Add shift" },
-            description: "When and where, and who takes part.",
+            title: if existing.is_some() { tr("service-shifts-dialog-title") } else { tr("service-shifts-add") },
+            description: tr("service-shifts-dialog-description"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
@@ -794,20 +808,20 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
             },
             Stack {
                 match status {
-                    Some(SendStatus::Changed) => rsx! { Alert { tone: Tone::Warning, title: "Changed, not sent yet", "Everyone still sees the version you sent until you send the month." } },
+                    Some(SendStatus::Changed) => rsx! { Alert { tone: Tone::Warning, title: tr("service-changed-title"), {tr("service-shifts-still-sees-sent")} } },
                     Some(SendStatus::Removed) => rsx! {
-                        Alert { tone: Tone::Error, title: "Removed, not sent yet",
+                        Alert { tone: Tone::Error, title: tr("service-removed-title"),
                             Stack { gap: Gap::Sm,
-                                Text { "Everyone still sees this shift until you send the month." }
+                                Text { {tr("service-shifts-removed-help")} }
                                 Cluster {
                                     ActionButton {
                                         action: Action::Undo,
-                                        label: "Keep it",
+                                        label: tr("service-keep-it"),
                                         onclick: move |_| {
                                             if let Some(i) = id {
                                                 state.update_directory(|d| d.keep_shift(i));
                                             }
-                                            toaster.success("The shift is kept.");
+                                            toaster.success(tr("service-shifts-kept"));
                                             onclose.call(());
                                         },
                                     }
@@ -815,10 +829,10 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                             }
                         }
                     },
-                    Some(SendStatus::NotSent) => rsx! { Text { tone: TextTone::Small, "Not sent yet: only planners see it." } },
+                    Some(SendStatus::NotSent) => rsx! { Text { tone: TextTone::Small, {tr("service-not-sent-help")} } },
                     _ => rsx! {},
                 }
-                Field { label: "Preset",
+                Field { label: tr("service-preset"),
                     Select {
                         value: d.preset.map(|p| p.to_string()).unwrap_or_default(),
                         options: preset_options,
@@ -837,25 +851,25 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                     }
                 }
                 Grid { cols: 3,
-                    Field { label: "Date", required: true, error: err("date"),
+                    Field { label: tr("common-date"), required: true, error: err("date"),
                         TextInput { kind: InputKind::Date, value: d.date.clone(), oninput: move |v| draft.write().date = v }
                     }
-                    Field { label: "Start", required: true, error: err("start"),
+                    Field { label: tr("service-start"), required: true, error: err("start"),
                         TextInput { kind: InputKind::Time, value: d.start.clone(), oninput: move |v| draft.write().start = v }
                     }
-                    Field { label: "End", required: true, error: err("end"),
+                    Field { label: tr("service-end"), required: true, error: err("end"),
                         TextInput { kind: InputKind::Time, value: d.end.clone(), oninput: move |v| draft.write().end = v }
                     }
                 }
-                Field { label: "Place", required: true, error: err("place"),
-                    TextInput { value: d.place.clone(), placeholder: "For example: Market square", oninput: move |v| draft.write().place = v }
+                Field { label: tr("service-place"), required: true, error: err("place"),
+                    TextInput { value: d.place.clone(), placeholder: tr("service-place-example-square"), oninput: move |v| draft.write().place = v }
                 }
-                Field { label: "Who takes part", error: err("slots"), help: "Tap someone to change them. × takes them out (an empty place goes away). How many of each kind a shift needs is set in its preset.",
+                Field { label: tr("service-who-takes-part"), error: err("slots"), help: tr("service-who-takes-part-help"),
                     if !rows.is_empty() {
                         RowList {
                             rows,
                             on_open: move |i: String| picking.set(i.parse().ok()),
-                            action: (Icon::Close, "Remove".to_string()),
+                            action: (Icon::Close, Action::Remove.label()),
                             on_action: move |i: String| {
                                 if let Ok(i) = i.parse::<usize>() {
                                     let mut w = draft.write();
@@ -875,7 +889,7 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                     ActionButton {
                         action: Action::Add,
                         variant: ButtonVariant::Secondary,
-                        label: "Add person",
+                        label: tr("service-add-person"),
                         onclick: move |_| {
                             let mut w = draft.write();
                             w.slots.push(Slot { role: Role::Anyone, person: None });
@@ -886,7 +900,7 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                         ActionButton {
                             action: Action::Add,
                             variant: ButtonVariant::Secondary,
-                            label: "Add supervisor",
+                            label: tr("service-add-supervisor"),
                             onclick: move |_| {
                                 let mut w = draft.write();
                                 w.slots.insert(0, Slot { role: Role::Supervisor, person: None });
@@ -896,8 +910,8 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                     }
                 }
                 if no_supervisor {
-                    Alert { tone: Tone::Warning, title: "No shift supervisor",
-                        "Shift supervisors are on, but nobody in this shift is one. Add a supervisor, or save it as it is."
+                    Alert { tone: Tone::Warning, title: tr("service-no-shift-supervisor"),
+                        {tr("service-no-shift-supervisor-help")}
                     }
                 }
             }
@@ -925,15 +939,15 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
         }
         ConfirmDialog {
             open: confirm(),
-            title: "Delete this shift?",
-            message: if existing.as_ref().is_some_and(|s| s.sent.is_some()) { "It was sent: everyone still sees it until you send the month." } else { "It was not sent, so nobody else saw it." },
+            title: tr("service-shifts-delete-title"),
+            message: if existing.as_ref().is_some_and(|s| s.sent.is_some()) { tr("service-delete-sent-message") } else { tr("service-delete-unsent-message") },
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
             onconfirm: move |_| {
                 if let Some(i) = id {
                     state.update_directory(|d| d.delete_shift(i));
                 }
-                toaster.success("Shift deleted.");
+                toaster.success(tr("service-shifts-deleted"));
                 onclose.call(());
             },
         }
@@ -993,9 +1007,9 @@ fn PersonPicker(draft: ShiftDraft, shift: Option<u32>, index: usize, onpick: Eve
         r
     };
     let groups = vec![
-        RowGroup { title: if slot.role == Role::Supervisor { "Shift supervisors".into() } else { "Public witnessing".into() }, rows: with.iter().map(|(p, f)| row(p, *f)).collect() },
+        RowGroup { title: if slot.role == Role::Supervisor { tr("service-role-supervisors") } else { tr("common-public-witnessing") }, rows: with.iter().map(|(p, f)| row(p, *f)).collect() },
         RowGroup {
-            title: "Other baptised publishers".into(),
+            title: tr("service-other-baptised"),
             rows: others
                 .iter()
                 .map(|p| {
@@ -1009,15 +1023,15 @@ fn PersonPicker(draft: ShiftDraft, shift: Option<u32>, index: usize, onpick: Eve
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Choose a {slot.role.label().to_lowercase()}",
+            title: choose_title(slot.role),
             description: "{day_title(&draft.date)} · {draft.start}–{draft.end}",
             actions: rsx! { ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) } },
             Stack {
-                TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: "Search by name", oninput: move |v| query.set(v) }
+                TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: tr("common-search-by-name"), oninput: move |v| query.set(v) }
                 ChoiceList {
                     groups,
                     selected: slot.person.map(|p| p.to_string()),
-                    none_label: "Nobody (leave empty)",
+                    none_label: tr("service-nobody-leave-empty"),
                     on_choose: move |c: Option<String>| onpick.call(c.and_then(|c| c.parse().ok())),
                 }
             }
@@ -1059,32 +1073,32 @@ fn StatisticsTab() -> Element {
         Segmented {
             value: period(),
             options: vec![
-                Segment { value: "6".into(), label: "Last 6 months".into(), icon: Some(Icon::Calendar) },
-                Segment { value: "12".into(), label: "Last 12 months".into(), icon: Some(Icon::History) },
+                Segment { value: "6".into(), label: tr!("service-last-months", count = 6), icon: Some(Icon::Calendar) },
+                Segment { value: "12".into(), label: tr!("service-last-months", count = 12), icon: Some(Icon::History) },
             ],
             onchange: move |v: String| period.set(v),
         }
         Grid { cols: 4, gap: Gap::Sm, compact: true,
-            Card { StatTile { label: "Shifts", value: shifts.to_string(), icon: Icon::PublicWitnessing, delta: "sent shifts".to_string() } }
-            Card { StatTile { label: "Places filled", value: format!("{fill_pct}%"), icon: Icon::Check, delta: format!("{filled} of {places}") } }
-            Card { StatTile { label: "Took part", value: format!("{took_part} of {witnesses}"), icon: Icon::Users, delta: "with the privilege".to_string() } }
-            Card { StatTile { label: "Shifts per person", value: if witnesses > 0 { format!("{:.1}", filled as f64 / witnesses as f64) } else { "–".into() }, icon: Icon::User, delta: "on average".to_string() } }
+            Card { StatTile { label: tr("service-stat-shifts"), value: shifts.to_string(), icon: Icon::PublicWitnessing, delta: tr("service-stat-sent-shifts") } }
+            Card { StatTile { label: tr("service-stat-places-filled"), value: format!("{fill_pct}%"), icon: Icon::Check, delta: tr!("common-of-total", shown = filled, total = places) } }
+            Card { StatTile { label: tr("service-stat-took-part"), value: tr!("common-of-total", shown = took_part, total = witnesses), icon: Icon::Users, delta: tr("service-stat-with-privilege") } }
+            Card { StatTile { label: tr("service-shifts-per-person"), value: if witnesses > 0 { format!("{:.1}", filled as f64 / witnesses as f64) } else { "–".into() }, icon: Icon::User, delta: tr("service-stat-on-average") } }
         }
         Grid { cols: 2,
-            Card { title: "Shifts per person", icon: Icon::Users,
+            Card { title: tr("service-shifts-per-person"), icon: Icon::Users,
                 if per_person.is_empty() {
-                    Text { tone: TextTone::Muted, "Nobody has the privilege yet." }
+                    Text { tone: TextTone::Muted, {tr("service-nobody-has-privilege")} }
                 } else {
                     Stack { gap: Gap::Sm,
                         for r in per_person.iter() {
                             {
                                 let name = dir.person(r.person).map(|p| p.display_name(&prefs)).unwrap_or_default();
-                                let note = (r.as_supervisor > 0).then(|| format!("{} as shift supervisor", r.as_supervisor));
+                                let note = (r.as_supervisor > 0).then(|| tr!("service-as-supervisor-count", count = r.as_supervisor));
                                 rsx! {
                                     ProgressRow {
                                         key: "{r.person}",
                                         label: name,
-                                        detail: if r.shifts == 1 { "1 shift".to_string() } else { format!("{} shifts", r.shifts) },
+                                        detail: tr!("service-shifts-count", count = r.shifts),
                                         value: r.shifts as f64,
                                         max: top as f64,
                                         note,
@@ -1097,43 +1111,43 @@ fn StatisticsTab() -> Element {
                 }
             }
             Stack {
-                Card { title: "Availability per preset", icon: Icon::Settings,
+                Card { title: tr("service-availability-per-preset"), icon: Icon::Settings,
                     if presets.is_empty() {
-                        Text { tone: TextTone::Muted, "No presets yet." }
+                        Text { tone: TextTone::Muted, {tr("service-no-presets-yet")} }
                     } else {
                         Stack { gap: Gap::Sm,
-                            Text { tone: TextTone::Small, "Fewest available first: these are the hardest to fill." }
+                            Text { tone: TextTone::Small, {tr("service-fewest-first")} }
                             for (i, (label, place, can, need)) in presets.iter().enumerate() {
                                 ProgressRow {
                                     key: "{i}",
                                     label: label.clone(),
-                                    detail: format!("{can} of {witnesses} available"),
+                                    detail: tr!("service-available-of-total", count = *can, total = witnesses),
                                     value: *can as f64,
                                     max: witnesses.max(1) as f64,
-                                    note: if (*can as u8) < *need { format!("{place} · not enough for one shift") } else { place.clone() },
+                                    note: if (*can as u8) < *need { tr!("service-not-enough-for-shift", place = place.as_str()) } else { place.clone() },
                                     tone: if (*can as u8) < *need { Tone::Error } else if (*can as u8) < need * 2 { Tone::Warning } else { Tone::Success },
                                 }
                             }
                         }
                     }
                 }
-                Card { title: "Highlights", icon: Icon::Sparkles,
+                Card { title: tr("service-highlights"), icon: Icon::Sparkles,
                     ItemList {
                         items: {
                             let mut items = Vec::new();
                             if let (Some(low), Some(high)) = (presets.first(), presets.last()) {
-                                items.push(ListEntry { icon: Icon::Warning, title: format!("Fewest available: {}", low.0), subtitle: format!("{} · {} of {witnesses}", low.1, low.2), meta: String::new() });
+                                items.push(ListEntry { icon: Icon::Warning, title: tr!("service-fewest-available", preset = low.0.as_str()), subtitle: format!("{} · {}", low.1, tr!("common-of-total", shown = low.2, total = witnesses)), meta: String::new() });
                                 if presets.len() > 1 {
-                                    items.push(ListEntry { icon: Icon::Check, title: format!("Most available: {}", high.0), subtitle: format!("{} · {} of {witnesses}", high.1, high.2), meta: String::new() });
+                                    items.push(ListEntry { icon: Icon::Check, title: tr!("service-most-available", preset = high.0.as_str()), subtitle: format!("{} · {}", high.1, tr!("common-of-total", shown = high.2, total = witnesses)), meta: String::new() });
                                 }
                             }
                             if let Some((name, n)) = &busiest {
-                                items.push(ListEntry { icon: Icon::User, title: format!("Most shifts: {name}"), subtitle: format!("{n} shifts in the last {months} months"), meta: String::new() });
+                                items.push(ListEntry { icon: Icon::User, title: tr!("service-most-shifts", name = name.as_str()), subtitle: tr!("service-shifts-in-last-months", count = *n, months = months), meta: String::new() });
                             }
                             if !none.is_empty() {
                                 items.push(ListEntry {
                                     icon: Icon::Users,
-                                    title: format!("{} without a shift", none.len()),
+                                    title: tr!("service-without-shift-count", count = none.len()),
                                     subtitle: none.iter().take(5).cloned().collect::<Vec<_>>().join(", ") + if none.len() > 5 { "…" } else { "" },
                                     meta: String::new(),
                                 });

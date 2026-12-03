@@ -6,10 +6,11 @@
 use crate::people::{self, parse_date, Directory, Person};
 use crate::prefs::{Preferences, WeekStart};
 use crate::reports::{month_label, Ym};
-use crate::service_meetings::{weekday_of, Availability, MeetingVersion, SendStatus, ServiceMeetingDraft, WEEKDAYS};
+use crate::service_meetings::{weekday_label, weekday_of, Availability, MeetingVersion, SendStatus, ServiceMeetingDraft};
 use crate::state::use_app_state;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
+use theo_i18n::tr;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
@@ -23,7 +24,7 @@ fn this_month() -> Ym {
 /// "Monday 2 November".
 fn day_title(iso: &str) -> String {
     match (parse_date(iso), weekday_of(iso)) {
-        (Some((_, m, d)), Some(w)) => format!("{} {d} {}", WEEKDAYS[w as usize], theo_ui::month_name(m)),
+        (Some((_, m, d)), Some(w)) => tr!("service-day-title", weekday = weekday_label(w), day = d, month = theo_ui::month_name(m)),
         _ => iso.to_string(),
     }
 }
@@ -36,9 +37,9 @@ fn name_of(dir: &Directory, prefs: &Preferences, id: Option<u32>) -> Option<Stri
 fn status_tag(s: SendStatus) -> Option<Tag> {
     match s {
         SendStatus::Sent => None,
-        SendStatus::NotSent => Some(Tag::new("Not sent", Tone::Warning).with_icon(Icon::Clock)),
-        SendStatus::Changed => Some(Tag::new("Changed · not sent", Tone::Warning).with_icon(Icon::Edit)),
-        SendStatus::Removed => Some(Tag::new("Removed · not sent", Tone::Error).with_icon(Icon::Trash)),
+        SendStatus::NotSent => Some(Tag::new(tr("service-status-not-sent"), Tone::Warning).with_icon(Icon::Clock)),
+        SendStatus::Changed => Some(Tag::new(tr("service-status-changed"), Tone::Warning).with_icon(Icon::Edit)),
+        SendStatus::Removed => Some(Tag::new(tr("service-status-removed"), Tone::Error).with_icon(Icon::Trash)),
     }
 }
 
@@ -83,26 +84,28 @@ pub fn ServiceMeetingsPage() -> Element {
 
     let on_fill = move |id: String| {
         if (id == "fill" || id == "fill-assign") && state.directory().service_presets.is_empty() {
-            toaster.error("Add the weekly meetings first (Presets).");
+            toaster.error(tr("service-meetings-add-presets-first"));
             navigator.push(crate::Route::ServicePresetsPage {});
             return;
         }
         match id.as_str() {
             "fill" | "fill-assign" => {
                 let r = state.update_directory(|d| d.fill_service_month(month, id == "fill-assign"));
+                // Whole sentences, one after the other.
                 let mut text = match r.added {
-                    0 => "The month already has every meeting of the presets.".to_string(),
-                    1 => "1 meeting added.".to_string(),
-                    n => format!("{n} meetings added."),
+                    0 => tr("service-meetings-filled-none"),
+                    n => tr!("service-meetings-added", count = n),
                 };
                 if id == "fill-assign" {
-                    text.push_str(&format!(" {} with a conductor.", r.assigned));
+                    text.push(' ');
+                    text.push_str(&tr!("service-meetings-with-conductor", count = r.assigned));
                 }
                 if !r.skipped_days.is_empty() {
-                    text.push_str(&format!(" {} days skipped: the congregation is away.", r.skipped_days.len()));
+                    text.push(' ');
+                    text.push_str(&tr!("service-days-skipped", count = r.skipped_days.len()));
                 }
                 if r.unassigned > 0 {
-                    toaster.show(Tone::Warning, format!("{text} {} without a conductor: nobody is available.", r.unassigned));
+                    toaster.show(Tone::Warning, format!("{text} {}", tr!("service-meetings-without-conductor", count = r.unassigned)));
                 } else {
                     toaster.success(text);
                 }
@@ -110,11 +113,11 @@ pub fn ServiceMeetingsPage() -> Element {
             "assign" => {
                 let (a, left) = state.update_directory(|d| d.assign_service_meetings(month));
                 if left > 0 {
-                    toaster.show(Tone::Warning, format!("{a} conductors assigned. {left} meetings without a conductor: nobody is available."));
+                    toaster.show(Tone::Warning, format!("{} {}", tr!("service-conductors-assigned", count = a), tr!("service-meetings-left-without", count = left)));
                 } else if a == 0 {
-                    toaster.success("Every meeting already has a conductor.");
+                    toaster.success(tr("service-meetings-all-have-conductor"));
                 } else {
-                    toaster.success(format!("{a} conductors assigned."));
+                    toaster.success(tr!("service-conductors-assigned", count = a));
                 }
             }
             "clear" => confirm_clear.set(true),
@@ -134,27 +137,27 @@ pub fn ServiceMeetingsPage() -> Element {
                 dir.sent_service_meetings_in(month).into_iter().map(|(_, v)| v).collect()
             };
             if versions.is_empty() {
-                toaster.error("There are no meetings to export in this month.");
+                toaster.error(tr("service-meetings-export-empty"));
                 return;
             }
             let rows = versions
                 .iter()
                 .map(|v| vec![day_title(&v.date), v.time.clone(), v.place.clone(), name_of(&dir, &prefs, v.conductor).unwrap_or_default()])
                 .collect();
-            let columns = ["Date", "Time", "Place", "Conductor"];
+            let columns = [tr("common-date"), tr("common-time"), tr("service-place"), tr("service-conductor")];
             let table = crate::export::Table {
-                title: format!("{congregation} · Meetings for field service"),
+                title: format!("{congregation} · {}", tr("service-meetings-title")),
                 subtitle: month_label(month),
-                columns: columns.iter().map(|c| c.to_string()).collect(),
+                columns: columns.to_vec(),
                 widths: vec![2.2, 1.0, 3.0, 2.2],
                 rows,
             };
             super::users::save_export(&table, format, &congregation, &format!("field-service-meetings-{:04}-{:02}", month.0, month.1), toaster);
         }
     };
-    let export = rsx! { super::users::ExportMenu { csv_description: "The meetings of the month, for spreadsheets", onselect: on_export } };
+    let export = rsx! { super::users::ExportMenu { csv_description: tr("service-meetings-export-csv"), onselect: on_export } };
     let presets_button = rsx! {
-        ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: "Presets", onclick: move |_| { navigator.push(crate::Route::ServicePresetsPage {}); } }
+        ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-presets"), onclick: move |_| { navigator.push(crate::Route::ServicePresetsPage {}); } }
     };
     let actions: Element = if planner {
         if view == "statistics" {
@@ -164,24 +167,24 @@ pub fn ServiceMeetingsPage() -> Element {
                 {presets_button}
                 {export}
                 MenuButton {
-                    label: "Fill month",
+                    label: tr("service-fill-month"),
                     icon: Icon::Magic,
                     items: vec![
-                        MenuItem::new("fill", "Fill", Icon::Calendar).with_description("Every preset on its days, without conductors"),
-                        MenuItem::new("fill-assign", "Fill and assign", Icon::Magic).with_description("Every preset, and a conductor for each meeting"),
-                        MenuItem::new("assign", "Assign the empty ones", Icon::User).with_description("A conductor for meetings that have none"),
-                        MenuItem::new("clear", "Clear the month", Icon::Trash).with_description("Delete every meeting of the month"),
+                        MenuItem::new("fill", tr("service-fill"), Icon::Calendar).with_description(tr("service-meetings-fill-help")),
+                        MenuItem::new("fill-assign", tr("service-fill-and-assign"), Icon::Magic).with_description(tr("service-meetings-fill-assign-help")),
+                        MenuItem::new("assign", tr("service-meetings-assign"), Icon::User).with_description(tr("service-meetings-assign-help")),
+                        MenuItem::new("clear", tr("service-clear-month"), Icon::Trash).with_description(tr("service-meetings-clear-help")),
                     ],
                     onselect: on_fill,
                 }
                 ActionButton {
                     action: Action::Send,
                     variant: ButtonVariant::Secondary,
-                    label: if unsent.is_empty() { "Send".to_string() } else { format!("Send ({})", unsent.len()) },
+                    label: if unsent.is_empty() { tr("service-send") } else { tr!("service-send-count", count = unsent.len()) },
                     disabled: unsent.is_empty(),
                     onclick: move |_| confirm_send.set(true),
                 }
-                ActionButton { action: Action::Add, label: "Add meeting", onclick: move |_| editing.set(Some(None)) }
+                ActionButton { action: Action::Add, label: tr("service-meetings-add"), onclick: move |_| editing.set(Some(None)) }
             }
         }
     } else {
@@ -190,19 +193,19 @@ pub fn ServiceMeetingsPage() -> Element {
 
     rsx! {
         Page {
-            title: "Meetings for field service",
-            subtitle: "{congregation} · Where and when to meet for the ministry, and who conducts",
+            title: tr("service-meetings-title"),
+            subtitle: tr!("service-meetings-subtitle", congregation = congregation.as_str()),
             actions: actions,
             StickyBar {
                 Segmented {
                     value: view.clone(),
                     options: {
                         let mut o = vec![
-                            Segment { value: "list".into(), label: "List".into(), icon: Some(Icon::Report) },
-                            Segment { value: "calendar".into(), label: "Calendar".into(), icon: Some(Icon::Calendar) },
+                            Segment { value: "list".into(), label: tr("service-view-list"), icon: Some(Icon::Report) },
+                            Segment { value: "calendar".into(), label: tr("service-view-calendar"), icon: Some(Icon::Calendar) },
                         ];
                         if planner {
-                            o.push(Segment { value: "statistics".into(), label: "Statistics".into(), icon: Some(Icon::Chart) });
+                            o.push(Segment { value: "statistics".into(), label: tr("service-view-statistics"), icon: Some(Icon::Chart) });
                         }
                         o
                     },
@@ -225,7 +228,7 @@ pub fn ServiceMeetingsPage() -> Element {
                 if planner {
                     PlannerSummary { month, has_presets }
                 } else {
-                    Text { tone: TextTone::Muted, "The meetings for field service of {month_label(month)}. Changes appear here when they are sent." }
+                    Text { tone: TextTone::Muted, {tr!("service-meetings-intro", month = month_label(month))} }
                 }
                 if view == "calendar" {
                     MeetingsCalendar { month, planner, on_open: move |id| editing.set(Some(Some(id))) }
@@ -239,32 +242,32 @@ pub fn ServiceMeetingsPage() -> Element {
         }
         ConfirmDialog {
             open: confirm_send(),
-            title: format!("Send {}?", month_label(month)),
+            title: tr!("service-send-title", month = month_label(month)),
             message: {
                 let mut parts = Vec::new();
-                if new > 0 { parts.push(format!("{new} new")); }
-                if changed > 0 { parts.push(format!("{changed} changed")); }
-                if removed > 0 { parts.push(format!("{removed} removed")); }
-                format!("{}. Everyone who can see the meetings for field service will see them as they are now.", parts.join(", "))
+                if new > 0 { parts.push(tr!("service-meetings-send-new", count = new)); }
+                if changed > 0 { parts.push(tr!("service-meetings-send-changed", count = changed)); }
+                if removed > 0 { parts.push(tr!("service-meetings-send-removed", count = removed)); }
+                tr!("service-meetings-send-message", changes = parts.join(", "))
             },
             confirm: Action::Send,
             oncancel: move |_| confirm_send.set(false),
             onconfirm: move |_| {
                 let n = state.update_directory(|d| d.send_service_month(month));
                 confirm_send.set(false);
-                toaster.success(if n == 1 { "1 change sent.".to_string() } else { format!("{n} changes sent.") });
+                toaster.success(tr!("service-changes-sent", count = n));
             },
         }
         ConfirmDialog {
             open: confirm_clear(),
-            title: format!("Clear {}?", month_label(month)),
-            message: "Every meeting of the month is deleted. Meetings that were sent stay visible to everyone until you send again.",
+            title: tr!("service-clear-title", month = month_label(month)),
+            message: tr("service-meetings-clear-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm_clear.set(false),
             onconfirm: move |_| {
                 state.update_directory(|d| d.clear_service_month(month));
                 confirm_clear.set(false);
-                toaster.success("The month is cleared.");
+                toaster.success(tr("service-month-cleared"));
             },
         }
     }
@@ -280,25 +283,21 @@ fn PlannerSummary(month: Ym, has_presets: bool) -> Element {
     let total = dir.service_meetings_in(month).iter().filter(|m| !m.removed).count();
     if total == 0 && unsent == 0 {
         return rsx! {
-            Alert { tone: Tone::Info, title: "Nothing planned for {month_label(month)}",
-                if has_presets { "Use Fill month to add the weekly meetings, or Add meeting for a single one." } else { "Add the weekly meetings in the Presets tab, then use Fill month." }
+            Alert { tone: Tone::Info, title: tr!("service-nothing-planned", month = month_label(month)),
+                if has_presets { {tr("service-meetings-nothing-help")} } else { {tr("service-meetings-nothing-help-no-presets")} }
             }
         };
     }
     let mut lines = Vec::new();
     if unsent > 0 {
-        lines.push(format!(
-            "{unsent} {} not sent yet: only planners see {}. Send when the month is ready.",
-            if unsent == 1 { "change is" } else { "changes are" },
-            if unsent == 1 { "it" } else { "them" }
-        ));
+        lines.push(tr!("service-meetings-unsent", count = unsent));
     }
     if empty > 0 {
-        lines.push(format!("{empty} {} no conductor.", if empty == 1 { "meeting has" } else { "meetings have" }));
+        lines.push(tr!("service-meetings-no-conductor-count", count = empty));
     }
     if lines.is_empty() {
         return rsx! {
-            Text { tone: TextTone::Small, "Everything is sent: everyone sees these {total} meetings." }
+            Text { tone: TextTone::Small, {tr!("service-meetings-all-sent", count = total)} }
         };
     }
     rsx! {
@@ -325,7 +324,7 @@ fn MeetingsList(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Element
     };
     if shown.is_empty() {
         return rsx! {
-            EmptyState { icon: Icon::Footprints, title: "No meetings for field service this month", description: if planner { "Fill the month from the presets, or add a meeting." } else { "They appear here when they are sent." } }
+            EmptyState { icon: Icon::Footprints, title: tr("service-meetings-empty-title"), description: if planner { tr("service-meetings-empty-planner") } else { tr("service-appear-when-sent") } }
         };
     }
     rsx! {
@@ -335,7 +334,7 @@ fn MeetingsList(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Element
                     let conductor = name_of(&dir, &prefs, v.conductor);
                     let mut tags = vec![match &conductor {
                         Some(n) => Tag::new(n.clone(), Tone::Neutral).with_icon(Icon::User),
-                        None => Tag::new("No conductor", Tone::Error).with_icon(Icon::Warning),
+                        None => Tag::new(tr("service-no-conductor"), Tone::Error).with_icon(Icon::Warning),
                     }];
                     if let Some(t) = status.and_then(status_tag) {
                         tags.push(t);
@@ -379,7 +378,7 @@ fn MeetingsCalendar(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Ele
             };
             Some(CalendarEntry {
                 id: id.to_string(),
-                title: format!("{} {}", v.time, conductor.clone().unwrap_or_else(|| "No conductor".into())),
+                title: format!("{} {}", v.time, conductor.clone().unwrap_or_else(|| tr("service-no-conductor"))),
                 subtitle: format!("{} · {}", day_title(&v.date), v.place),
                 from: date,
                 to: date,
@@ -391,7 +390,7 @@ fn MeetingsCalendar(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Ele
         .collect();
     rsx! {
         if planner {
-            Text { tone: TextTone::Small, "Blue: sent. Yellow: not sent yet. Red: no conductor." }
+            Text { tone: TextTone::Small, {tr("service-meetings-calendar-legend")} }
         }
         Calendar {
             month,
@@ -400,7 +399,7 @@ fn MeetingsCalendar(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Ele
             min: crate::reports::shift(this_month(), -24),
             max: crate::reports::shift(this_month(), 12),
             week_starts_sunday: prefs.week_start == WeekStart::Sunday,
-            empty_text: "No meetings for field service in this month.",
+            empty_text: tr("service-meetings-calendar-empty"),
             on_month: move |v| state.service_month.set(Some(v)),
             on_select: move |id: String| {
                 if planner && let Ok(id) = id.parse::<u32>() {
@@ -422,20 +421,20 @@ pub fn ServicePresetsPage() -> Element {
     let navigator = navigator();
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     let mut editing = use_signal(|| None::<Option<u32>>);
-    let back = ("Meetings for field service".to_string(), EventHandler::new(move |_| { navigator.push(crate::Route::ServiceMeetingsPage {}); }));
+    let back = (tr("service-meetings-title"), EventHandler::new(move |_| { navigator.push(crate::Route::ServiceMeetingsPage {}); }));
     if !state.can_write(PAGE) {
         return rsx! {
-            Page { title: "Presets", back,
-                EmptyState { icon: Icon::Lock, title: "Only planners can change the presets", description: "Ask an administrator for write access to Meetings for field service." }
+            Page { title: tr("service-presets"), back,
+                EmptyState { icon: Icon::Lock, title: tr("service-presets-locked"), description: tr("service-meetings-presets-locked-help") }
             }
         };
     }
     rsx! {
         Page {
-            title: "Presets",
-            subtitle: "{congregation} · Meetings for field service: the weekly meetings and who can conduct them",
+            title: tr("service-presets"),
+            subtitle: tr!("service-meetings-presets-subtitle", congregation = congregation.as_str()),
             back,
-            actions: rsx! { ActionButton { action: Action::Add, label: "Add preset", onclick: move |_| editing.set(Some(None)) } },
+            actions: rsx! { ActionButton { action: Action::Add, label: tr("service-add-preset"), onclick: move |_| editing.set(Some(None)) } },
             PresetsView { on_open: move |id| editing.set(Some(Some(id))) }
         }
         if let Some(id) = editing() {
@@ -473,28 +472,28 @@ fn StatisticsTab() -> Element {
         Segmented {
             value: period(),
             options: vec![
-                Segment { value: "6".into(), label: "Last 6 months".into(), icon: Some(Icon::Calendar) },
-                Segment { value: "12".into(), label: "Last 12 months".into(), icon: Some(Icon::History) },
+                Segment { value: "6".into(), label: tr!("service-last-months", count = 6), icon: Some(Icon::Calendar) },
+                Segment { value: "12".into(), label: tr!("service-last-months", count = 12), icon: Some(Icon::History) },
             ],
             onchange: move |v: String| period.set(v),
         }
         Grid { cols: 4, gap: Gap::Sm, compact: true,
-            Card { StatTile { label: "Meetings", value: meetings.to_string(), icon: Icon::Footprints, delta: "sent meetings".to_string() } }
-            Card { StatTile { label: "With a conductor", value: format!("{pct}%"), icon: Icon::Check, delta: format!("{with_conductor} of {meetings}") } }
-            Card { StatTile { label: "Conducted", value: format!("{conducted} of {conductors}"), icon: Icon::Users, delta: "with the privilege".to_string() } }
-            Card { StatTile { label: "Meetings per conductor", value: if conductors > 0 { format!("{:.1}", with_conductor as f64 / conductors as f64) } else { "–".into() }, icon: Icon::User, delta: "on average".to_string() } }
+            Card { StatTile { label: tr("service-stat-meetings"), value: meetings.to_string(), icon: Icon::Footprints, delta: tr("service-stat-sent-meetings") } }
+            Card { StatTile { label: tr("service-stat-with-conductor"), value: format!("{pct}%"), icon: Icon::Check, delta: tr!("common-of-total", shown = with_conductor, total = meetings) } }
+            Card { StatTile { label: tr("service-stat-conducted"), value: tr!("common-of-total", shown = conducted, total = conductors), icon: Icon::Users, delta: tr("service-stat-with-privilege") } }
+            Card { StatTile { label: tr("service-meetings-per-conductor"), value: if conductors > 0 { format!("{:.1}", with_conductor as f64 / conductors as f64) } else { "–".into() }, icon: Icon::User, delta: tr("service-stat-on-average") } }
         }
         Grid { cols: 2,
-            Card { title: "Meetings per conductor", icon: Icon::Users,
+            Card { title: tr("service-meetings-per-conductor"), icon: Icon::Users,
                 if per.is_empty() {
-                    Text { tone: TextTone::Muted, "Nobody has the privilege yet." }
+                    Text { tone: TextTone::Muted, {tr("service-nobody-has-privilege")} }
                 } else {
                     Stack { gap: Gap::Sm,
                         for (p, n) in per.iter() {
                             ProgressRow {
                                 key: "{p}",
                                 label: dir.person(*p).map(|x| x.display_name(&prefs)).unwrap_or_default(),
-                                detail: if *n == 1 { "1 meeting".to_string() } else { format!("{n} meetings") },
+                                detail: tr!("service-meetings-count", count = *n),
                                 value: *n as f64,
                                 max: top as f64,
                                 tone: if *n == 0 { Tone::Warning } else { Tone::Neutral },
@@ -504,17 +503,17 @@ fn StatisticsTab() -> Element {
                 }
             }
             Stack {
-                Card { title: "Availability per preset", icon: Icon::Settings,
+                Card { title: tr("service-availability-per-preset"), icon: Icon::Settings,
                     if presets.is_empty() {
-                        Text { tone: TextTone::Muted, "No presets yet." }
+                        Text { tone: TextTone::Muted, {tr("service-no-presets-yet")} }
                     } else {
                         Stack { gap: Gap::Sm,
-                            Text { tone: TextTone::Small, "Fewest available first: these are the hardest to fill." }
+                            Text { tone: TextTone::Small, {tr("service-fewest-first")} }
                             for (i, (label, place, can)) in presets.iter().enumerate() {
                                 ProgressRow {
                                     key: "{i}",
                                     label: label.clone(),
-                                    detail: format!("{can} of {conductors} available"),
+                                    detail: tr!("service-available-of-total", count = *can, total = conductors),
                                     value: *can as f64,
                                     max: conductors.max(1) as f64,
                                     note: place.clone(),
@@ -524,26 +523,26 @@ fn StatisticsTab() -> Element {
                         }
                     }
                 }
-                Card { title: "Highlights", icon: Icon::Sparkles,
+                Card { title: tr("service-highlights"), icon: Icon::Sparkles,
                     ItemList {
                         items: {
                             let mut items = Vec::new();
                             if let (Some(low), Some(high)) = (presets.first(), presets.last()) {
-                                items.push(ListEntry { icon: Icon::Warning, title: format!("Fewest available: {}", low.0), subtitle: format!("{} · {} of {conductors}", low.1, low.2), meta: String::new() });
+                                items.push(ListEntry { icon: Icon::Warning, title: tr!("service-fewest-available", preset = low.0.as_str()), subtitle: format!("{} · {}", low.1, tr!("common-of-total", shown = low.2, total = conductors)), meta: String::new() });
                                 if presets.len() > 1 {
-                                    items.push(ListEntry { icon: Icon::Check, title: format!("Most available: {}", high.0), subtitle: format!("{} · {} of {conductors}", high.1, high.2), meta: String::new() });
+                                    items.push(ListEntry { icon: Icon::Check, title: tr!("service-most-available", preset = high.0.as_str()), subtitle: format!("{} · {}", high.1, tr!("common-of-total", shown = high.2, total = conductors)), meta: String::new() });
                                 }
                             }
                             if let Some((name, n)) = &busiest {
-                                items.push(ListEntry { icon: Icon::User, title: format!("Most meetings: {name}"), subtitle: format!("{n} meetings in the last {months} months"), meta: String::new() });
+                                items.push(ListEntry { icon: Icon::User, title: tr!("service-most-meetings", name = name.as_str()), subtitle: tr!("service-meetings-in-last-months", count = *n, months = months), meta: String::new() });
                             }
                             if meetings > with_conductor {
-                                items.push(ListEntry { icon: Icon::Warning, title: format!("{} without a conductor", meetings - with_conductor), subtitle: "Sent meetings that nobody conducted".into(), meta: String::new() });
+                                items.push(ListEntry { icon: Icon::Warning, title: tr!("service-without-conductor-count", count = meetings - with_conductor), subtitle: tr("service-sent-nobody-conducted"), meta: String::new() });
                             }
                             if !none.is_empty() {
                                 items.push(ListEntry {
                                     icon: Icon::Users,
-                                    title: format!("{} without a meeting", none.len()),
+                                    title: tr!("service-without-meeting-count", count = none.len()),
                                     subtitle: none.iter().take(5).cloned().collect::<Vec<_>>().join(", ") + if none.len() > 5 { "…" } else { "" },
                                     meta: String::new(),
                                 });
@@ -567,30 +566,30 @@ fn PresetsView(on_open: EventHandler<u32>) -> Element {
     let presets = dir.service_presets_sorted(first);
     rsx! {
         Text { tone: TextTone::Muted,
-            "The usual meetings of a week. Fill month adds them to every matching day, and assigns only people who can conduct that meeting."
+            {tr("service-meetings-presets-intro")}
         }
         if conductors == 0 {
-            Alert { tone: Tone::Warning, title: "Nobody can conduct yet",
-                "Give the privilege \"Meeting for field service\" in Users › Privileges."
+            Alert { tone: Tone::Warning, title: tr("service-meetings-nobody-can-conduct"),
+                {tr("service-meetings-give-privilege")}
             }
         }
         if presets.is_empty() {
-            EmptyState { icon: Icon::Settings, title: "No presets yet", description: "For example: every Monday at 10:00 at the Kingdom Hall." }
+            EmptyState { icon: Icon::Settings, title: tr("service-no-presets-title"), description: tr("service-meetings-presets-example") }
         } else {
             Grid { cols: 3, gap: Gap::Sm,
                 for p in presets {
                     {
                         let id = p.id;
                         let can = dir.conductors().iter().filter(|c| p.available.contains(&c.id)).count();
-                        let mut tags = vec![Tag::new(format!("{can} of {conductors} can conduct"), if can == 0 { Tone::Warning } else { Tone::Neutral }).with_icon(Icon::Users)];
+                        let mut tags = vec![Tag::new(tr!("service-can-conduct-count", count = can, total = conductors), if can == 0 { Tone::Warning } else { Tone::Neutral }).with_icon(Icon::Users)];
                         if !p.enabled {
-                            tags.insert(0, Tag::new("Off: not filled", Tone::Neutral).with_icon(Icon::Hide));
+                            tags.insert(0, Tag::new(tr("service-off-not-filled"), Tone::Neutral).with_icon(Icon::Hide));
                         }
                         rsx! {
                             RecordCard {
                                 key: "{id}",
                                 title: p.label(),
-                                avatar: p.weekday_name().to_string(),
+                                avatar: p.weekday_name(),
                                 subtitle: p.place.clone(),
                                 tags,
                                 onclick: move |_| on_open.call(id),
@@ -612,14 +611,14 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let existing = id.and_then(|i| dir.service_preset(i).cloned());
     let mut weekday = use_signal(|| existing.as_ref().map(|p| p.weekday).unwrap_or(1));
     let mut time = use_signal(|| existing.as_ref().map(|p| p.time.clone()).unwrap_or_else(|| "10:00".into()));
-    let mut place = use_signal(|| existing.as_ref().map(|p| p.place.clone()).unwrap_or_else(|| "Kingdom Hall".into()));
+    let mut place = use_signal(|| existing.as_ref().map(|p| p.place.clone()).unwrap_or_else(|| tr("service-place-default")));
     let mut available_ids = use_signal(|| existing.as_ref().map(|p| p.available.clone()).unwrap_or_default());
     let mut enabled = use_signal(|| existing.as_ref().is_none_or(|p| p.enabled));
     let mut errors = use_signal(Vec::<(&'static str, String)>::new);
     let mut confirm = use_signal(|| false);
     let err = move |f: &str| errors.read().iter().find(|(k, _)| *k == f).map(|(_, m)| m.clone());
 
-    let days: Vec<SelectOption> = week_order(&prefs).into_iter().map(|w| SelectOption::new(w.to_string(), WEEKDAYS[w as usize])).collect();
+    let days: Vec<SelectOption> = week_order(&prefs).into_iter().map(|w| SelectOption::new(w.to_string(), weekday_label(w))).collect();
     let conductors: Vec<&Person> = dir.conductors();
     let rows: Vec<Row> = conductors
         .iter()
@@ -640,7 +639,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             r
         }) {
             Ok(_) => {
-                toaster.success("Preset saved.");
+                toaster.success(tr("service-preset-saved"));
                 onclose.call(());
             }
             Err(e) => errors.set(e),
@@ -650,8 +649,8 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if existing.is_some() { "Weekly meeting" } else { "Add preset" },
-            description: "A meeting for field service that happens every week.",
+            title: if existing.is_some() { tr("service-meetings-preset-title") } else { tr("service-add-preset") },
+            description: tr("service-meetings-preset-description"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
@@ -661,25 +660,25 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             },
             Stack {
                 Grid { cols: 2,
-                    Field { label: "Day", error: err("weekday"),
+                    Field { label: tr("common-day"), error: err("weekday"),
                         Select { value: weekday().to_string(), options: days, onchange: move |v: String| weekday.set(v.parse().unwrap_or(1)) }
                     }
-                    Field { label: "Time", required: true, error: err("time"),
+                    Field { label: tr("common-time"), required: true, error: err("time"),
                         TextInput { kind: InputKind::Time, value: time(), oninput: move |v| time.set(v) }
                     }
                 }
-                Field { label: "Place", required: true, error: err("place"),
-                    TextInput { value: place(), placeholder: "For example: Kingdom Hall", oninput: move |v| place.set(v) }
+                Field { label: tr("service-place"), required: true, error: err("place"),
+                    TextInput { value: place(), placeholder: tr("service-place-example-hall"), oninput: move |v| place.set(v) }
                 }
                 Switch {
                     checked: enabled(),
-                    label: "On",
-                    description: "Off: Fill month skips it, for example for a few weeks. Meetings already made stay. Switch it on again when it is back.",
+                    label: tr("service-preset-on"),
+                    description: tr("service-meetings-preset-off-help"),
                     onchange: move |v| enabled.set(v),
                 }
-                Field { label: "Who can conduct it", help: format!("{can} of {all} with the privilege. Tick who is available at this time: only they are assigned."),
+                Field { label: tr("service-who-can-conduct"), help: tr!("service-who-can-conduct-help", count = can, total = all),
                     if rows.is_empty() {
-                        Text { tone: TextTone::Muted, "Nobody has the privilege \"Meeting for field service\" yet." }
+                        Text { tone: TextTone::Muted, {tr("service-meetings-nobody-has-privilege")} }
                     } else {
                         PickList {
                             rows,
@@ -699,15 +698,15 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         }
         ConfirmDialog {
             open: confirm(),
-            title: "Delete this preset?",
-            message: "Meetings already made from it stay. Fill month no longer adds it.",
+            title: tr("service-delete-preset-title"),
+            message: tr("service-meetings-delete-preset-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
             onconfirm: move |_| {
                 if let Some(i) = id {
                     state.update_directory(|d| d.delete_service_preset(i));
                 }
-                toaster.success("Preset deleted.");
+                toaster.success(tr("service-preset-deleted"));
                 onclose.call(());
             },
         }
@@ -732,7 +731,7 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
     };
     let mut draft = use_signal(|| match &existing {
         Some(m) => ServiceMeetingDraft { date: m.date.clone(), time: m.time.clone(), place: m.place.clone(), conductor: m.conductor, preset: m.preset },
-        None => ServiceMeetingDraft { date: default_date.clone(), time: "10:00".into(), place: "Kingdom Hall".into(), conductor: None, preset: None },
+        None => ServiceMeetingDraft { date: default_date.clone(), time: "10:00".into(), place: tr("service-place-default"), conductor: None, preset: None },
     });
     let mut errors = use_signal(Vec::<(&'static str, String)>::new);
     let mut query = use_signal(String::new);
@@ -742,7 +741,7 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
 
     // Presets: choosing one fills the time and place (and links its availability).
     let first = week_order(&prefs)[0];
-    let mut preset_options = vec![SelectOption::new("", "None: a one-off meeting")];
+    let mut preset_options = vec![SelectOption::new("", tr("service-meetings-preset-none"))];
     preset_options.extend(dir.service_presets_sorted(first).iter().map(|p| SelectOption::new(p.id.to_string(), format!("{} · {}", p.label(), p.place))));
 
     // Conductors: people with the privilege first (available ones on top), then the other
@@ -776,9 +775,9 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
         r
     };
     let groups = vec![
-        RowGroup { title: "Meeting for field service".into(), rows: with.iter().map(|(p, a)| row(p, *a)).collect() },
+        RowGroup { title: tr("common-meeting-for-field-service"), rows: with.iter().map(|(p, a)| row(p, *a)).collect() },
         RowGroup {
-            title: "Other baptised publishers".into(),
+            title: tr("service-other-baptised"),
             rows: others
                 .iter()
                 .map(|p| {
@@ -790,21 +789,21 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
     ];
     let chosen_warning = d.conductor.and_then(|c| match dir.availability(c, &d.date, d.preset, id) {
         Availability::Available => None,
-        Availability::NoPrivilege => Some("This person does not have the privilege \"Meeting for field service\"."),
-        Availability::Away => Some("This person is away that day."),
-        Availability::NotForThisSlot => Some("This person is not available at this time."),
-        Availability::BusyThatDay => Some("This person already conducts another meeting that day."),
+        Availability::NoPrivilege => Some(tr("service-meetings-warning-no-privilege")),
+        Availability::Away => Some(tr("service-warning-away")),
+        Availability::NotForThisSlot => Some(tr("service-warning-not-at-this-time")),
+        Availability::BusyThatDay => Some(tr("service-meetings-warning-busy")),
     });
     let status = existing.as_ref().map(|m| m.status());
     let sent_text = existing.as_ref().and_then(|m| m.sent.clone()).map(|s| {
-        format!("{} · {} · {} · {}", day_title(&s.date), s.time, s.place, name_of(&dir, &prefs, s.conductor).unwrap_or_else(|| "no conductor".into()))
+        format!("{} · {} · {} · {}", day_title(&s.date), s.time, s.place, name_of(&dir, &prefs, s.conductor).unwrap_or_else(|| tr("service-no-conductor-lower")))
     });
 
     let save = move |_| {
         let d = draft();
         match state.update_directory(|dir| dir.save_service_meeting(id, &d)) {
             Ok(_) => {
-                toaster.success(if id.is_some() { "Meeting saved. Send it when the month is ready." } else { "Meeting added. Send it when the month is ready." });
+                toaster.success(if id.is_some() { tr("service-meetings-saved") } else { tr("service-meetings-added-one") });
                 onclose.call(());
             }
             Err(e) => errors.set(e),
@@ -815,8 +814,8 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if existing.is_some() { "Meeting for field service" } else { "Add meeting" },
-            description: "When and where, and who conducts.",
+            title: if existing.is_some() { tr("common-meeting-for-field-service") } else { tr("service-meetings-add") },
+            description: tr("service-meetings-dialog-description"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
@@ -827,23 +826,23 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
             Stack {
                 match status {
                     Some(SendStatus::Changed) => rsx! {
-                        Alert { tone: Tone::Warning, title: "Changed, not sent yet",
-                            "Everyone still sees the sent version: {sent_text.clone().unwrap_or_default()}."
+                        Alert { tone: Tone::Warning, title: tr("service-changed-title"),
+                            {tr!("service-meetings-still-sees-sent", version = sent_text.clone().unwrap_or_default())}
                         }
                     },
                     Some(SendStatus::Removed) => rsx! {
-                        Alert { tone: Tone::Error, title: "Removed, not sent yet",
+                        Alert { tone: Tone::Error, title: tr("service-removed-title"),
                             Stack { gap: Gap::Sm,
-                                Text { "Everyone still sees this meeting until you send the month." }
+                                Text { {tr("service-meetings-removed-help")} }
                                 Cluster {
                                     ActionButton {
                                         action: Action::Undo,
-                                        label: "Keep it",
+                                        label: tr("service-keep-it"),
                                         onclick: move |_| {
                                             if let Some(i) = id {
                                                 state.update_directory(|d| d.keep_service_meeting(i));
                                             }
-                                            toaster.success("The meeting is kept.");
+                                            toaster.success(tr("service-meetings-kept"));
                                             onclose.call(());
                                         },
                                     }
@@ -852,11 +851,11 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
                         }
                     },
                     Some(SendStatus::NotSent) => rsx! {
-                        Text { tone: TextTone::Small, "Not sent yet: only planners see it." }
+                        Text { tone: TextTone::Small, {tr("service-not-sent-help")} }
                     },
                     _ => rsx! {},
                 }
-                Field { label: "Preset",
+                Field { label: tr("service-preset"),
                     Select {
                         value: d.preset.map(|p| p.to_string()).unwrap_or_default(),
                         options: preset_options,
@@ -873,38 +872,39 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
                     }
                 }
                 Grid { cols: 2,
-                    Field { label: "Date", required: true, error: err("date"),
+                    Field { label: tr("common-date"), required: true, error: err("date"),
                         TextInput { kind: InputKind::Date, value: d.date.clone(), oninput: move |v| draft.write().date = v }
                     }
-                    Field { label: "Time", required: true, error: err("time"),
+                    Field { label: tr("common-time"), required: true, error: err("time"),
                         TextInput { kind: InputKind::Time, value: d.time.clone(), oninput: move |v| draft.write().time = v }
                     }
                 }
-                Field { label: "Place", required: true, error: err("place"),
+                Field { label: tr("service-place"), required: true, error: err("place"),
                     TextInput { value: d.place.clone(), oninput: move |v| draft.write().place = v }
                 }
-                Field { label: "Conductor", error: err("conductor"), help: chosen_warning.map(str::to_string),
-                    TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: "Search by name", oninput: move |v| query.set(v) }
+                Field { label: tr("service-conductor"), error: err("conductor"), help: chosen_warning,
+                    TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: tr("common-search-by-name"), oninput: move |v| query.set(v) }
                 }
                 ChoiceList {
                     groups,
                     selected: d.conductor.map(|c| c.to_string()),
-                    none_label: "No conductor yet",
+                    none_label: tr("service-no-conductor-yet"),
                     on_choose: move |c: Option<String>| draft.write().conductor = c.and_then(|c| c.parse().ok()),
                 }
             }
         }
         ConfirmDialog {
             open: confirm(),
-            title: "Delete this meeting?",
-            message: if existing.as_ref().is_some_and(|m| m.sent.is_some()) { "It was sent: everyone still sees it until you send the month." } else { "It was not sent, so nobody else saw it." },
+            title: tr("service-meetings-delete-title"),
+            message: if existing.as_ref().is_some_and(|m| m.sent.is_some()) { tr("service-delete-sent-message") } else { tr("service-delete-unsent-message") },
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
             onconfirm: move |_| {
                 if let Some(i) = id {
                     state.update_directory(|d| d.delete_service_meeting(i));
                 }
-                toaster.success("Meeting deleted.");
+                toaster.success(tr("service-meetings-deleted"));
+
                 onclose.call(());
             },
         }

@@ -45,9 +45,14 @@ pub fn Button(
     #[props(default)] loading: bool,
     #[props(default)] disabled: bool,
     #[props(default)] full_width: bool,
+    /// On small screens, show only the icon. The label is still read by screen readers (R-418).
+    /// Ignored without an icon.
+    #[props(default)]
+    compact: bool,
     onclick: Option<EventHandler<MouseEvent>>,
     children: Element,
 ) -> Element {
+    let compact = compact && icon.is_some();
     let variant_class = match variant {
         ButtonVariant::Primary => "btn-primary shadow-sm",
         ButtonVariant::Secondary => "btn-soft border-base-300 bg-base-100 hover:bg-base-200",
@@ -61,6 +66,7 @@ pub fn Button(
         ButtonSize::Lg => "btn-lg",
     };
     let width = if full_width { "w-full" } else { "" };
+    let square = if compact { "max-sm:btn-square" } else { "" };
     let kind_attr = match kind {
         ButtonKind::Button => "button",
         ButtonKind::Submit => "submit",
@@ -68,7 +74,7 @@ pub fn Button(
     rsx! {
         button {
             r#type: kind_attr,
-            class: "btn {variant_class} {size_class} {width} gap-2 font-medium transition-transform duration-150 active:scale-[0.97]",
+            class: "btn {variant_class} {size_class} {width} {square} gap-2 font-medium transition-transform duration-150 active:scale-[0.97]",
             disabled: disabled || loading,
             "aria-busy": if loading { "true" } else { "false" },
             onclick: move |e| {
@@ -81,7 +87,11 @@ pub fn Button(
             } else if let Some(icon) = icon {
                 IconView { icon, size: IconSize::Sm }
             }
-            {children}
+            if compact {
+                span { class: "max-sm:sr-only", {children} }
+            } else {
+                {children}
+            }
         }
     }
 }

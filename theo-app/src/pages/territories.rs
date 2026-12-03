@@ -17,6 +17,7 @@ use crate::Route;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_ui::*;
+use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
 pub(crate) const PAGE: &str = "ministry/territories";
@@ -25,12 +26,8 @@ fn date(prefs: &Preferences, iso: &str) -> String {
     parse_date(iso).map(|d| prefs.format_date(d)).unwrap_or_else(|| iso.to_string())
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 fn name(dir: &Directory, prefs: &Preferences, person: u32) -> String {
-    dir.person(person).map(|p| p.display_name(prefs)).unwrap_or_else(|| "Unknown person".into())
+    dir.person(person).map(|p| p.display_name(prefs)).unwrap_or_else(|| tr("territories-unknown-person"))
 }
 
 fn tag_of(l: &Label, icon: Icon) -> Tag {
@@ -57,7 +54,7 @@ fn assignment_tags(dir: &Directory, a: &TerritoryAssignment) -> Vec<Tag> {
 /// "Assigned for more than 120 days (about 4 months)."
 fn late_rule(dir: &Directory) -> String {
     let d = dir.territory_settings.late_days;
-    format!("Assigned for more than {d} days (about {}).", months_text(d))
+    tr!("territories-late-rule", days = d, months = months_text(d))
 }
 
 /// Tap to put assignment labels on or off.
@@ -69,7 +66,7 @@ fn AssignmentLabelsField(selected: BTreeSet<u32>, onchange: EventHandler<BTreeSe
         return rsx! {};
     }
     rsx! {
-        Field { label: "Labels", help: "For example when it was given for a campaign.",
+        Field { label: tr("common-labels"), help: tr("territories-assignment-labels-help"),
             Cluster { gap: Gap::Sm,
                 for l in labels {
                     {
@@ -100,7 +97,7 @@ fn AssignmentLabelsField(selected: BTreeSet<u32>, onchange: EventHandler<BTreeSe
 fn dnc_tag(t: &Territory) -> Option<Tag> {
     match t.do_not_calls.len() {
         0 => None,
-        n => Some(Tag::new(format!("{n} do not call"), Tone::Error).with_icon(Icon::DoNotCall)),
+        n => Some(Tag::new(tr!("territories-dnc-count", count = n), Tone::Error).with_icon(Icon::DoNotCall)),
     }
 }
 
@@ -165,22 +162,22 @@ fn facets(dir: &Directory, prefs: &Preferences, query: &str, sel: &FilterSelecti
     let mut out = Vec::new();
     out.push(Facet {
         id: FACET_STATUS.into(),
-        label: "Status".into(),
+        label: tr("common-status"),
         icon: Icon::Assignment,
-        options: [("available", "Available"), ("assigned", "Assigned"), ("late", "Late")]
+        options: [("available", "territories-status-available"), ("assigned", "territories-status-assigned"), ("late", "territories-status-late")]
             .iter()
-            .map(|(v, l)| FacetOption { value: v.to_string(), label: l.to_string(), count: count(FACET_STATUS, v) })
+            .map(|(v, l)| FacetOption { value: v.to_string(), label: tr(l), count: count(FACET_STATUS, v) })
             .collect(),
     });
     if !dir.territory_categories.is_empty() {
         let mut options: Vec<FacetOption> = dir.territory_categories.iter().map(|c| FacetOption { value: c.id.to_string(), label: c.name.clone(), count: count(FACET_CATEGORY, &c.id.to_string()) }).collect();
-        options.push(FacetOption { value: "none".into(), label: "No category".into(), count: count(FACET_CATEGORY, "none") });
-        out.push(Facet { id: FACET_CATEGORY.into(), label: "Category".into(), icon: Icon::Map, options });
+        options.push(FacetOption { value: "none".into(), label: tr("territories-no-category"), count: count(FACET_CATEGORY, "none") });
+        out.push(Facet { id: FACET_CATEGORY.into(), label: tr("territories-category"), icon: Icon::Map, options });
     }
     if !dir.territory_labels.is_empty() {
         out.push(Facet {
             id: FACET_LABEL.into(),
-            label: "Label".into(),
+            label: tr("territories-label"),
             icon: Icon::Tag,
             options: dir.territory_labels.iter().map(|c| FacetOption { value: c.id.to_string(), label: c.name.clone(), count: count(FACET_LABEL, &c.id.to_string()) }).collect(),
         });
@@ -234,7 +231,7 @@ async fn card_of(dir: &Directory, prefs: &Preferences, congregation: &str, t: &T
             })
             .collect(),
         url: t.url.clone(),
-        printed: format!("Printed {}", date(prefs, &today_iso())),
+        printed: tr!("territories-card-printed", date = date(prefs, &today_iso())),
         map: crate::territory_card::CardMap { jpeg, width: CARD_W, height: CARD_H, shapes, attribution: tiles.map(|t| t.attribution).unwrap_or_default() },
     }
 }
@@ -246,10 +243,10 @@ fn export_cards(ids: Vec<u32>, file: String, toaster: Toaster) {
     let prefs = state.preferences();
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     if ids.is_empty() {
-        toaster.error("There are no territories to print.");
+        toaster.error(tr("territories-nothing-to-print"));
         return;
     }
-    toaster.show(Tone::Info, if ids.len() == 1 { "Preparing the card…".to_string() } else { format!("Preparing {} cards…", ids.len()) });
+    toaster.show(Tone::Info, tr!("territories-preparing-cards", count = ids.len()));
     spawn(async move {
         let mut cards = Vec::new();
         for id in ids {
@@ -271,7 +268,7 @@ fn registry_table(dir: &Directory, prefs: &Preferences, congregation: &str, list
     for t in list {
         let history = dir.territory_history(t.id);
         if history.is_empty() {
-            rows.push(vec![t.title.clone(), "Never assigned".into(), String::new(), String::new(), String::new(), String::new()]);
+            rows.push(vec![t.title.clone(), tr("territories-never-assigned"), String::new(), String::new(), String::new(), String::new()]);
         }
         for a in history {
             let days = days_between(&a.assigned, a.completed.as_deref().unwrap_or(&today_iso())).unwrap_or(0);
@@ -279,16 +276,16 @@ fn registry_table(dir: &Directory, prefs: &Preferences, congregation: &str, list
                 t.title.clone(),
                 name(dir, prefs, a.person),
                 date(prefs, &a.assigned),
-                a.completed.as_deref().map(|c| date(prefs, c)).unwrap_or_else(|| "Still assigned".into()),
+                a.completed.as_deref().map(|c| date(prefs, c)).unwrap_or_else(|| tr("territories-still-assigned")),
                 days.to_string(),
                 assignment_tags(dir, a).into_iter().map(|t| t.label).collect::<Vec<_>>().join(", "),
             ]);
         }
     }
     crate::export::Table {
-        title: format!("{congregation} · Territory assignment record"),
-        subtitle: format!("Newest first per territory · {}", date(prefs, &today_iso())),
-        columns: ["Territory", "Publisher", "Assigned", "Completed", "Days", "Labels"].iter().map(|s| s.to_string()).collect(),
+        title: tr!("territories-registry-export-title", congregation = congregation),
+        subtitle: tr!("territories-registry-export-subtitle", date = date(prefs, &today_iso())),
+        columns: ["common-territory", "common-publisher", "territories-column-assigned", "territories-column-completed", "territories-column-days", "common-labels"].iter().map(|s| tr(s)).collect(),
         widths: vec![1.0, 2.0, 1.3, 1.3, 0.6, 1.8],
         rows,
     }
@@ -307,8 +304,8 @@ pub fn TerritoriesPage() -> Element {
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     if !state.can_read(PAGE) {
         return rsx! {
-            Page { title: "Territories",
-                EmptyState { icon: Icon::Lock, title: "Only for the territory servant and helpers", description: "Your own territories are in the My territories widget on the home page. Ask an administrator if you need access." }
+            Page { title: tr("common-territories"),
+                EmptyState { icon: Icon::Lock, title: tr("territories-only-servant-title"), description: tr("territories-only-servant-description") }
             }
         };
     }
@@ -325,7 +322,7 @@ pub fn TerritoriesPage() -> Element {
     let assigned = list.len() - available;
     let late = list.iter().filter(|t| status_of(&dir, t, &today) == "late").count();
     let ids: Vec<u32> = list.iter().map(|t| t.id).collect();
-    let summary = format!("{} of {} territories", list.len(), dir.territories.len());
+    let summary = tr!("territories-count", shown = list.len(), total = dir.territories.len());
     let facets = facets(&dir, &prefs, &query, &sel);
 
     let on_export = {
@@ -346,40 +343,40 @@ pub fn TerritoriesPage() -> Element {
     };
     let export = rsx! {
         MenuButton {
-            label: "Export",
+            label: tr("territories-export"),
             icon: Icon::Download,
             items: vec![
-                MenuItem::new("cards", "Territory cards", Icon::FilePdf).with_description("PDF, one page per territory shown, with its map"),
-                MenuItem::new("registry-pdf", "Registry as PDF", Icon::FilePdf).with_description("Who had each territory, newest first"),
-                MenuItem::new("registry-docx", "Registry as Word", Icon::FileDocx).with_description("The same, to edit"),
-                MenuItem::new("registry-csv", "Registry as CSV", Icon::FileCsv).with_description("For spreadsheets"),
+                MenuItem::new("cards", tr("territories-export-cards"), Icon::FilePdf).with_description(tr("territories-export-cards-description")),
+                MenuItem::new("registry-pdf", tr("territories-export-registry-pdf"), Icon::FilePdf).with_description(tr("territories-export-registry-pdf-description")),
+                MenuItem::new("registry-docx", tr("territories-export-registry-docx"), Icon::FileDocx).with_description(tr("territories-export-registry-docx-description")),
+                MenuItem::new("registry-csv", tr("territories-export-registry-csv"), Icon::FileCsv).with_description(tr("territories-export-registry-csv-description")),
             ],
             onselect: on_export,
         }
     };
     let actions = rsx! {
         if writer {
-            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: "Settings", onclick: move |_| { navigator.push(Route::TerritorySettingsPage {}); } }
+            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("common-settings"), onclick: move |_| { navigator.push(Route::TerritorySettingsPage {}); } }
         }
         {export}
         if writer {
-            ActionButton { action: Action::Add, label: "Add territory", onclick: move |_| { navigator.push(Route::TerritoryNew {}); } }
+            ActionButton { action: Action::Add, label: tr("territories-add"), onclick: move |_| { navigator.push(Route::TerritoryNew {}); } }
         }
     };
     let late_text = late_rule(&dir);
 
     rsx! {
         Page {
-            title: "Territories",
-            subtitle: "{congregation} · Who has which territory, the maps and the registry",
+            title: tr("common-territories"),
+            subtitle: tr!("territories-page-subtitle", congregation = congregation.as_str()),
             actions,
             StickyBar {
                 Segmented {
                     value: tab.clone(),
                     options: vec![
-                        Segment { value: "assignments".into(), label: "Assignments".into(), icon: Some(Icon::Assignment) },
-                        Segment { value: "territories".into(), label: "Territories".into(), icon: Some(Icon::Map) },
-                        Segment { value: "statistics".into(), label: "Statistics".into(), icon: Some(Icon::Chart) },
+                        Segment { value: "assignments".into(), label: tr("common-assignments"), icon: Some(Icon::Assignment) },
+                        Segment { value: "territories".into(), label: tr("common-territories"), icon: Some(Icon::Map) },
+                        Segment { value: "statistics".into(), label: tr("territories-tab-statistics"), icon: Some(Icon::Chart) },
                     ],
                     onchange: move |v: String| state.terr_tab.set(v),
                 }
@@ -387,9 +384,9 @@ pub fn TerritoriesPage() -> Element {
                     Segmented {
                         value: part.clone(),
                         options: vec![
-                            Segment { value: "assigned".into(), label: if late > 0 { format!("Assigned ({assigned} · {late} late)") } else { format!("Assigned ({assigned})") }, icon: Some(Icon::User) },
-                            Segment { value: "available".into(), label: format!("Available ({available})"), icon: Some(Icon::Check) },
-                            Segment { value: "registry".into(), label: "Registry".into(), icon: Some(Icon::History) },
+                            Segment { value: "assigned".into(), label: if late > 0 { tr!("territories-part-assigned-late", count = assigned, late = late) } else { tr!("territories-part-assigned", count = assigned) }, icon: Some(Icon::User) },
+                            Segment { value: "available".into(), label: tr!("territories-part-available", count = available), icon: Some(Icon::Check) },
+                            Segment { value: "registry".into(), label: tr("territories-registry"), icon: Some(Icon::History) },
                         ],
                         onchange: move |v: String| state.terr_part.set(v),
                     }
@@ -398,8 +395,8 @@ pub fn TerritoriesPage() -> Element {
             if dir.territories.is_empty() {
                 EmptyState {
                     icon: Icon::Map,
-                    title: "No territories yet",
-                    description: if writer { "Add the first territory: a title, its area on the map and the do-not-call addresses." } else { "They appear here when the territory servant adds them." },
+                    title: tr("territories-empty-title"),
+                    description: if writer { tr("territories-empty-writer") } else { tr("territories-empty-reader") },
                 }
             } else if tab == "statistics" {
                 StatisticsTab {}
@@ -407,7 +404,7 @@ pub fn TerritoriesPage() -> Element {
                 FilterBar {
                     query: query.clone(),
                     on_query: move |q| state.terr_query.set(q),
-                    search_placeholder: "Search title, address, publisher…",
+                    search_placeholder: tr("territories-search"),
                     facets,
                     selected: sel.clone(),
                     on_select: move |s| state.terr_filters.set(s),
@@ -421,8 +418,8 @@ pub fn TerritoriesPage() -> Element {
                         "registry" => rsx! { RegistryPart { ids: ids.clone(), writer } },
                         _ => rsx! {
                             if late > 0 {
-                                Alert { tone: Tone::Warning, title: if late == 1 { "1 territory is late".to_string() } else { format!("{late} territories are late") },
-                                    "{late_text} They are shown first."
+                                Alert { tone: Tone::Warning, title: tr!("territories-late-count", count = late),
+                                    {tr!("territories-late-shown-first", rule = late_text.as_str())}
                                 }
                             }
                             AssignedPart { ids: ids.clone(), writer }
@@ -446,10 +443,10 @@ fn AvailablePart(ids: Vec<u32>, writer: bool) -> Element {
     let mut list: Vec<(&Territory, Option<String>)> = ids.iter().filter_map(|i| dir.territory(*i)).filter(|t| dir.current_assignment(t.id).is_none()).map(|t| (t, dir.last_completed(t.id))).collect();
     list.sort_by(|a, b| a.1.cmp(&b.1));
     if list.is_empty() {
-        return rsx! { EmptyState { icon: Icon::Check, title: "Every territory is assigned", description: "Territories that come back appear here." } };
+        return rsx! { EmptyState { icon: Icon::Check, title: tr("territories-all-assigned-title"), description: tr("territories-all-assigned-description") } };
     }
     rsx! {
-        Text { tone: TextTone::Small, "Longest since it was last completed first." }
+        Text { tone: TextTone::Small, {tr("territories-available-order")} }
         Grid { cols: 3, gap: Gap::Sm,
             for (t, last) in list {
                 {
@@ -459,13 +456,13 @@ fn AvailablePart(ids: Vec<u32>, writer: bool) -> Element {
                         tags.push(d);
                     }
                     let subtitle = match &last {
-                        Some(l) => format!("Last completed {} · {} ago", date(&prefs, l), duration_label(days_between(l, &today).unwrap_or(0))),
-                        None => "Never completed".to_string(),
+                        Some(l) => tr!("territories-last-completed-ago", date = date(&prefs, l), duration = duration_label(days_between(l, &today).unwrap_or(0))),
+                        None => tr("territories-never-completed"),
                     };
                     rsx! {
                         RecordCard {
                             key: "{id}",
-                            title: format!("Territory {}", t.title),
+                            title: tr!("territories-territory-title", title = t.title.as_str()),
                             avatar: t.title.clone(),
                             subtitle,
                             tags,
@@ -493,7 +490,7 @@ fn AssignedPart(ids: Vec<u32>, writer: bool) -> Element {
     // Late first, then the oldest.
     list.sort_by(|a, b| (!dir.is_late(a.1, &today), &a.1.assigned).cmp(&(!dir.is_late(b.1, &today), &b.1.assigned)));
     if list.is_empty() {
-        return rsx! { EmptyState { icon: Icon::Map, title: "No territory is assigned", description: "Assign one from Available." } };
+        return rsx! { EmptyState { icon: Icon::Map, title: tr("territories-none-assigned-title"), description: tr("territories-none-assigned-description") } };
     }
     rsx! {
         Grid { cols: 3, gap: Gap::Sm,
@@ -504,7 +501,7 @@ fn AssignedPart(ids: Vec<u32>, writer: bool) -> Element {
                     let days = days_between(&a.assigned, &today).unwrap_or(0);
                     let mut tags = Vec::new();
                     if dir.is_late(a, &today) {
-                        tags.push(Tag::new(format!("Late · {}", duration_label(days)), Tone::Error).with_icon(Icon::Warning));
+                        tags.push(Tag::new(tr!("territories-late-for", duration = duration_label(days)), Tone::Error).with_icon(Icon::Warning));
                     } else {
                         tags.push(Tag::new(duration_label(days), Tone::Neutral).with_icon(Icon::Clock));
                     }
@@ -516,9 +513,9 @@ fn AssignedPart(ids: Vec<u32>, writer: bool) -> Element {
                     rsx! {
                         RecordCard {
                             key: "{id}",
-                            title: format!("Territory {}", t.title),
+                            title: tr!("territories-territory-title", title = t.title.as_str()),
                             avatar: t.title.clone(),
-                            subtitle: format!("{} · since {}", name(&dir, &prefs, a.person), date(&prefs, &a.assigned)),
+                            subtitle: tr!("territories-person-since", name = name(&dir, &prefs, a.person), date = date(&prefs, &a.assigned)),
                             tags,
                             onclick: move |_| if writer { returning.set(Some(aid)) } else { navigator.push(Route::TerritoryDetail { id }); },
                         }
@@ -544,10 +541,10 @@ fn RegistryPart(ids: Vec<u32>, writer: bool) -> Element {
         .iter()
         .map(|t| {
             let sub = match dir.last_completed(t.id) {
-                Some(l) => format!("Last completed {}", date(&prefs, &l)),
-                None => "Never completed".to_string(),
+                Some(l) => tr!("territories-last-completed", date = date(&prefs, &l)),
+                None => tr("territories-never-completed"),
             };
-            (format!("Territory {}", t.title), sub)
+            (tr!("territories-territory-title", title = t.title.as_str()), sub)
         })
         .collect();
     let history: Vec<Vec<crate::territories::TerritoryAssignment>> = list.iter().map(|t| dir.territory_history(t.id).into_iter().cloned().collect()).collect();
@@ -559,7 +556,7 @@ fn RegistryPart(ids: Vec<u32>, writer: bool) -> Element {
                     title: name(&dir, &prefs, a.person),
                     detail: match &a.completed {
                         Some(c) => format!("{} – {}", date(&prefs, &a.assigned), date(&prefs, c)),
-                        None => format!("Since {}", date(&prefs, &a.assigned)),
+                        None => tr!("territories-since", date = date(&prefs, &a.assigned)),
                     },
                     tone: match &a.completed {
                         Some(_) => Tone::Neutral,
@@ -573,16 +570,16 @@ fn RegistryPart(ids: Vec<u32>, writer: bool) -> Element {
         .collect();
     rsx! {
         Cluster { justify: Justify::Between,
-            Text { tone: TextTone::Small, "One column per territory, newest first. Blue: assigned now. Red: late." }
+            Text { tone: TextTone::Small, {tr("territories-registry-help")} }
             if writer {
-                ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: "Add a past assignment", onclick: move |_| editing.set(Some(None)) }
+                ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: tr("territories-add-past-assignment"), onclick: move |_| editing.set(Some(None)) }
             }
         }
         MatrixTable {
             columns,
             cells,
-            empty: "Never assigned",
-            caption: "Territory assignment record",
+            empty: tr("territories-never-assigned"),
+            caption: tr("territories-registry-title"),
             on_select: if writer {
                 Some(EventHandler::new(move |(c, r): (usize, usize)| {
                     if let Some(a) = history.get(c).and_then(|h| h.get(r)) {
@@ -631,13 +628,13 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
         Segmented {
             value: view.clone(),
             options: vec![
-                Segment { value: "list".into(), label: "List".into(), icon: Some(Icon::Report) },
-                Segment { value: "map".into(), label: "Map".into(), icon: Some(Icon::Map) },
+                Segment { value: "list".into(), label: tr("territories-view-list"), icon: Some(Icon::Report) },
+                Segment { value: "map".into(), label: tr("territories-view-map"), icon: Some(Icon::Map) },
             ],
             onchange: move |v: String| state.terr_view.set(v),
         }
         if list.is_empty() {
-            EmptyState { icon: Icon::Search, title: "No territory matches", description: "Change the search or the filters." }
+            EmptyState { icon: Icon::Search, title: tr("territories-no-match-title"), description: tr("territories-no-match-description") }
         } else if view == "map" {
             MapView {
                 tiles: dir.territory_settings.tiles(),
@@ -650,7 +647,7 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
                     }
                 },
             }
-            Text { tone: TextTone::Small, "Green: available. Blue: assigned. Red: late. Tap a territory to open it." }
+            Text { tone: TextTone::Small, {tr("territories-map-legend")} }
         } else {
             Grid { cols: 3, gap: Gap::Sm,
                 for t in list {
@@ -661,16 +658,17 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
                             tags.push(d);
                         }
                         if t.areas() == 0 {
-                            tags.push(Tag::new("No area on the map", Tone::Warning).with_icon(Icon::Map));
+                            tags.push(Tag::new(tr("territories-no-area"), Tone::Warning).with_icon(Icon::Map));
                         }
                         let status = match dir.current_assignment(id) {
-                            Some(a) => format!("{}{}", name(&dir, &prefs, a.person), if dir.is_late(a, &today) { " · late" } else { "" }),
-                            None => "Available".to_string(),
+                            Some(a) if dir.is_late(a, &today) => tr!("territories-person-late", name = name(&dir, &prefs, a.person)),
+                            Some(a) => name(&dir, &prefs, a.person),
+                            None => tr("territories-status-available"),
                         };
                         rsx! {
                             RecordCard {
                                 key: "{id}",
-                                title: format!("Territory {}", t.title),
+                                title: tr!("territories-territory-title", title = t.title.as_str()),
                                 avatar: t.title.clone(),
                                 subtitle: status,
                                 tags,
@@ -689,13 +687,12 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
 // ---------------------------------------------------------------------------------------------
 
 fn people_options(dir: &Directory, prefs: &Preferences) -> Vec<SelectOption> {
-    let mut v = vec![SelectOption::new("", "Choose a publisher")];
+    let mut v = vec![SelectOption::new("", tr("territories-choose-publisher"))];
     v.extend(dir.territory_people().iter().map(|p| {
         let n = dir.my_territories(p.id).len();
         let label = match n {
             0 => p.display_name(prefs),
-            1 => format!("{} · has 1", p.display_name(prefs)),
-            n => format!("{} · has {n}", p.display_name(prefs)),
+            n => tr!("territories-person-has", name = p.display_name(prefs), count = n),
         };
         SelectOption::new(p.id.to_string(), label)
     }));
@@ -717,13 +714,13 @@ fn AssignDialog(territory: u32, onclose: EventHandler<()>) -> Element {
     let last = dir.last_completed(territory);
     let save = move |_| {
         let Ok(p) = person().parse::<u32>() else {
-            error.set(Some("Choose a publisher.".into()));
+            error.set(Some(tr("territories-choose-publisher-error")));
             return;
         };
         let chosen = labels();
         match state.update_directory(|d| d.assign_territory(territory, p, &when()).inspect(|id| d.set_assignment_labels(*id, &chosen))) {
             Ok(_) => {
-                toaster.success("Territory assigned.");
+                toaster.success(tr("territories-assigned-toast"));
                 onclose.call(());
             }
             Err(e) => error.set(Some(e)),
@@ -733,27 +730,27 @@ fn AssignDialog(territory: u32, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: format!("Assign territory {}", t.title),
+            title: tr!("territories-assign-title", title = t.title.as_str()),
             description: match &last {
-                Some(l) => format!("Last completed {}.", date(&prefs, l)),
-                None => "Never completed.".to_string(),
+                Some(l) => tr!("territories-last-completed-sentence", date = date(&prefs, l)),
+                None => tr("territories-never-completed-sentence"),
             },
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
-                ActionButton { action: Action::Save, label: "Assign", onclick: save }
+                ActionButton { action: Action::Save, label: tr("territories-assign"), onclick: save }
             },
             Stack {
                 if !t.do_not_calls.is_empty() {
-                    Alert { tone: Tone::Error, title: format!("{} do-not-call", t.do_not_calls.len()), "Remind the publisher: they are on the territory page and the card." }
+                    Alert { tone: Tone::Error, title: tr!("territories-dnc-count", count = t.do_not_calls.len()), {tr("territories-dnc-remind")} }
                 }
-                Field { label: "Publisher", required: true, error: error(),
+                Field { label: tr("common-publisher"), required: true, error: error(),
                     Select { value: person(), options: people_options(&dir, &prefs), onchange: move |v| { person.set(v); error.set(None); } }
                 }
-                Field { label: "Assigned on",
+                Field { label: tr("territories-assigned-on"),
                     TextInput { kind: InputKind::Date, value: when(), oninput: move |v| when.set(v) }
                 }
                 AssignmentLabelsField { selected: labels(), onchange: move |l| labels.set(l) }
-                TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(Route::TerritoryDetail { id: territory }); }, "Open the territory" }
+                TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(Route::TerritoryDetail { id: territory }); }, {tr("territories-open-territory")} }
             }
         }
     }
@@ -780,7 +777,7 @@ fn ReturnDialog(assignment: u32, onclose: EventHandler<()>) -> Element {
         d.complete_territory(assignment, &when())
     }) {
         Ok(()) => {
-            toaster.success("Territory completed. It is available again.");
+            toaster.success(tr("territories-completed-toast"));
             onclose.call(());
         }
         Err(e) => error.set(Some(e)),
@@ -792,23 +789,23 @@ fn ReturnDialog(assignment: u32, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: format!("Territory {}", t.title),
-            description: format!("{} has it since {} ({}).", name(&dir, &prefs, a.person), date(&prefs, &a.assigned), duration_label(days)),
+            title: tr!("territories-territory-title", title = t.title.as_str()),
+            description: tr!("territories-has-it-since", name = name(&dir, &prefs, a.person), date = date(&prefs, &a.assigned), duration = duration_label(days)),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
-                ActionButton { action: Action::Done, label: "Completed", onclick: save }
+                ActionButton { action: Action::Done, label: tr("territories-completed"), onclick: save }
             },
             Stack {
                 if late {
-                    Alert { tone: Tone::Error, title: "Late", "{late_rule(&dir)}" }
+                    Alert { tone: Tone::Error, title: tr("territories-status-late"), {late_rule(&dir)} }
                 }
-                Field { label: "Completed on", error: error(), help: "When the publisher gave it back worked. Then it is available again.",
+                Field { label: tr("territories-completed-on"), error: error(), help: tr("territories-completed-help"),
                     TextInput { kind: InputKind::Date, value: when(), oninput: move |v| { when.set(v); error.set(None); } }
                 }
                 AssignmentLabelsField { selected: labels(), onchange: move |l| labels.set(l) }
                 Cluster { gap: Gap::Md,
-                    TextLink { icon: Icon::Edit, onclick: move |_| correcting.set(true), "Correct this assignment" }
-                    TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(Route::TerritoryDetail { id: t.id }); }, "Open the territory" }
+                    TextLink { icon: Icon::Edit, onclick: move |_| correcting.set(true), {tr("territories-correct-assignment")} }
+                    TextLink { icon: Icon::ArrowRight, onclick: move |_| { navigator.push(Route::TerritoryDetail { id: t.id }); }, {tr("territories-open-territory")} }
                 }
             }
         }
@@ -830,11 +827,11 @@ fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut labels = use_signal(|| existing.as_ref().map(|a| a.labels.clone()).unwrap_or_default());
     let mut error = use_signal(|| None::<String>);
     let mut confirm = use_signal(|| false);
-    let mut territories = vec![SelectOption::new("", "Choose a territory")];
-    territories.extend(dir.territories_sorted().iter().map(|t| SelectOption::new(t.id.to_string(), format!("Territory {}", t.title))));
+    let mut territories = vec![SelectOption::new("", tr("territories-choose-territory"))];
+    territories.extend(dir.territories_sorted().iter().map(|t| SelectOption::new(t.id.to_string(), tr!("territories-territory-title", title = t.title.as_str()))));
     let save = move |_| {
         let (Ok(t), Ok(p)) = (territory().parse::<u32>(), person().parse::<u32>()) else {
-            error.set(Some("Choose the territory and the publisher.".into()));
+            error.set(Some(tr("territories-choose-both")));
             return;
         };
         let done = completed();
@@ -852,7 +849,7 @@ fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         });
         match r {
             Ok(()) => {
-                toaster.success("Registry saved.");
+                toaster.success(tr("territories-registry-saved"));
                 onclose.call(());
             }
             Err(e) => error.set(Some(e)),
@@ -862,8 +859,8 @@ fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if id.is_some() { "Correct the assignment" } else { "Add a past assignment" },
-            description: "For mistakes, or to copy the paper registry into the app.",
+            title: if id.is_some() { tr("territories-correct-title") } else { tr("territories-add-past-assignment") },
+            description: tr("territories-assignment-dialog-description"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
@@ -876,18 +873,18 @@ fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 if id.is_none() {
-                    Field { label: "Territory", required: true,
+                    Field { label: tr("common-territory"), required: true,
                         Select { value: territory(), options: territories, onchange: move |v| territory.set(v) }
                     }
                 }
-                Field { label: "Publisher", required: true,
+                Field { label: tr("common-publisher"), required: true,
                     Select { value: person(), options: people_options(&dir, &prefs), onchange: move |v| person.set(v) }
                 }
                 Grid { cols: 2,
-                    Field { label: "Assigned on", required: true,
+                    Field { label: tr("territories-assigned-on"), required: true,
                         TextInput { kind: InputKind::Date, value: assigned(), oninput: move |v| assigned.set(v) }
                     }
-                    Field { label: "Completed on", help: "Empty: still assigned.",
+                    Field { label: tr("territories-completed-on"), help: tr("territories-completed-empty-help"),
                         TextInput { kind: InputKind::Date, value: completed(), oninput: move |v| completed.set(v) }
                     }
                 }
@@ -896,8 +893,8 @@ fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         }
         ConfirmDialog {
             open: confirm(),
-            title: "Delete this line of the registry?",
-            message: "Only when it was a mistake. If the territory came back, mark it as completed instead.",
+            title: tr("territories-delete-line-title"),
+            message: tr("territories-delete-line-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
             onconfirm: move |_| {
@@ -905,7 +902,7 @@ fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                     state.update_directory(|d| d.delete_territory_assignment(i));
                 }
                 confirm.set(false);
-                toaster.success("Line deleted.");
+                toaster.success(tr("territories-line-deleted"));
                 onclose.call(());
             },
         }
@@ -944,7 +941,7 @@ fn StatisticsTab() -> Element {
         if kind == TagKind::Category {
             let none = dir.territories.iter().filter(|t| t.category.is_none()).count();
             if none > 0 {
-                v.push(("No category".into(), none, Tone::Neutral));
+                v.push((tr("territories-no-category"), none, Tone::Neutral));
             }
         }
         v.sort_by_key(|x| std::cmp::Reverse(x.1));
@@ -956,33 +953,34 @@ fn StatisticsTab() -> Element {
     let mut waiting: Vec<(String, Option<String>)> = dir.territories_sorted().iter().map(|t| (t.title.clone(), dir.last_completed(t.id))).collect();
     waiting.sort_by(|a, b| a.1.cmp(&b.1));
     let total = s.total.max(1);
-    let period_text = match period().as_str() {
-        "12" => "in the last 12 months",
-        "24" => "in the last 24 months",
-        _ => "since the start",
+    // Chooses the wording of the period in the texts below.
+    let pk = match period().as_str() {
+        "12" => "last12",
+        "24" => "last24",
+        _ => "all",
     };
 
     rsx! {
         Segmented {
             value: period(),
             options: vec![
-                Segment { value: "12".into(), label: "Last 12 months".into(), icon: Some(Icon::Calendar) },
-                Segment { value: "24".into(), label: "Last 24 months".into(), icon: Some(Icon::History) },
-                Segment { value: "all".into(), label: "All".into(), icon: Some(Icon::Chart) },
+                Segment { value: "12".into(), label: tr("territories-stats-last-12"), icon: Some(Icon::Calendar) },
+                Segment { value: "24".into(), label: tr("territories-stats-last-24"), icon: Some(Icon::History) },
+                Segment { value: "all".into(), label: tr("common-all"), icon: Some(Icon::Chart) },
             ],
             onchange: move |v: String| period.set(v),
         }
         Grid { cols: 4, gap: Gap::Sm, compact: true,
-            Card { StatTile { label: "Territories", value: s.total.to_string(), icon: Icon::Map, delta: format!("{} assigned · {} available", s.assigned, s.total - s.assigned) } }
-            Card { StatTile { label: "Late", value: s.late.to_string(), icon: Icon::Warning, delta: format!("over {} days", dir.territory_settings.late_days), trend: if s.late > 0 { Trend::Down } else { Trend::Flat } } }
-            Card { StatTile { label: "Average time assigned", value: s.average_days.map(duration_label).unwrap_or_else(|| "–".into()), icon: Icon::Clock, delta: format!("{} completed {period_text}", s.completed) } }
-            Card { StatTile { label: "Covered", value: format!("{coverage}%"), icon: Icon::Check, delta: format!("{} of {} completed {period_text}", s.covered, s.total) } }
+            Card { StatTile { label: tr("common-territories"), value: s.total.to_string(), icon: Icon::Map, delta: tr!("territories-stats-assigned-available", assigned = s.assigned, available = s.total - s.assigned) } }
+            Card { StatTile { label: tr("territories-status-late"), value: s.late.to_string(), icon: Icon::Warning, delta: tr!("territories-stats-over-days", days = dir.territory_settings.late_days), trend: if s.late > 0 { Trend::Down } else { Trend::Flat } } }
+            Card { StatTile { label: tr("territories-stats-average"), value: s.average_days.map(duration_label).unwrap_or_else(|| "–".into()), icon: Icon::Clock, delta: tr!("territories-stats-completed-in-period", period = pk, count = s.completed) } }
+            Card { StatTile { label: tr("territories-stats-covered"), value: format!("{coverage}%"), icon: Icon::Check, delta: tr!("territories-stats-covered-in-period", period = pk, covered = s.covered, total = s.total) } }
         }
         Grid { cols: 2,
             Stack {
-                Card { title: "Territories per category", icon: Icon::Map,
+                Card { title: tr("territories-stats-per-category"), icon: Icon::Map,
                     if categories.is_empty() {
-                        Text { tone: TextTone::Muted, "No categories yet. Add them in Settings." }
+                        Text { tone: TextTone::Muted, {tr("territories-stats-no-categories")} }
                     } else {
                         Stack { gap: Gap::Sm,
                             for (i, (label, n, tone)) in categories.iter().enumerate() {
@@ -991,9 +989,9 @@ fn StatisticsTab() -> Element {
                         }
                     }
                 }
-                Card { title: "Territories per label", icon: Icon::Tag,
+                Card { title: tr("territories-stats-per-label"), icon: Icon::Tag,
                     if labels.is_empty() {
-                        Text { tone: TextTone::Muted, "No labels yet. Add them in Settings." }
+                        Text { tone: TextTone::Muted, {tr("territories-stats-no-labels")} }
                     } else {
                         Stack { gap: Gap::Sm,
                             for (i, (label, n, tone)) in labels.iter().enumerate() {
@@ -1004,17 +1002,17 @@ fn StatisticsTab() -> Element {
                 }
             }
             Stack {
-                Card { title: "Not worked for the longest time", icon: Icon::History,
+                Card { title: tr("territories-stats-not-worked"), icon: Icon::History,
                     ItemList {
                         items: waiting
                             .iter()
                             .take(6)
                             .map(|(title, last)| ListEntry {
                                 icon: if last.is_none() { Icon::Warning } else { Icon::Map },
-                                title: format!("Territory {title}"),
+                                title: tr!("territories-territory-title", title = title.as_str()),
                                 subtitle: match last {
-                                    Some(l) => format!("Last completed {}", date(&prefs, l)),
-                                    None => "Never completed".into(),
+                                    Some(l) => tr!("territories-last-completed", date = date(&prefs, l)),
+                                    None => tr("territories-never-completed"),
                                 },
                                 meta: last.as_deref().and_then(|l| days_between(l, &today)).map(duration_label).unwrap_or_default(),
                             })
@@ -1025,12 +1023,12 @@ fn StatisticsTab() -> Element {
                     let per_label = dir.assignments_per_label(from.as_deref());
                     let top_label = per_label.iter().map(|x| x.1).max().unwrap_or(1).max(1);
                     rsx! {
-                        Card { title: "Assignments per label", icon: Icon::Tag,
+                        Card { title: tr("territories-stats-per-assignment-label"), icon: Icon::Tag,
                             if per_label.is_empty() {
-                                Text { tone: TextTone::Muted, "No assignment labels. Add them in Settings." }
+                                Text { tone: TextTone::Muted, {tr("territories-stats-no-assignment-labels")} }
                             } else {
                                 Stack { gap: Gap::Sm,
-                                    Text { tone: TextTone::Small, "Territories given out {period_text}, by label." }
+                                    Text { tone: TextTone::Small, {tr!("territories-stats-given-out", period = pk)} }
                                     for (l, n) in per_label.iter() {
                                         if let Some(label) = dir.territory_tag(TagKind::Assignment, *l) {
                                             ProgressRow { key: "{l}", label: label.name.clone(), detail: format!("{n}"), value: *n as f64, max: top_label as f64, tone: label.color.tone() }
@@ -1041,20 +1039,20 @@ fn StatisticsTab() -> Element {
                         }
                     }
                 }
-                Card { title: "Per publisher", icon: Icon::Users,
+                Card { title: tr("territories-stats-per-publisher"), icon: Icon::Users,
                     if per_person.is_empty() {
-                        Text { tone: TextTone::Muted, "Nobody had a territory {period_text}." }
+                        Text { tone: TextTone::Muted, {tr!("territories-stats-nobody", period = pk)} }
                     } else {
                         Stack { gap: Gap::Sm,
-                            Text { tone: TextTone::Small, "Completed {period_text}, and how many they have now." }
+                            Text { tone: TextTone::Small, {tr!("territories-stats-per-publisher-help", period = pk)} }
                             for (p, done, now) in per_person.iter().take(12) {
                                 ProgressRow {
                                     key: "{p}",
                                     label: name(&dir, &prefs, *p),
-                                    detail: format!("{done} completed"),
+                                    detail: tr!("territories-stats-done", count = *done),
                                     value: (*done + *now) as f64,
                                     max: top as f64,
-                                    note: (*now > 0).then(|| if *now == 1 { "has 1 now".to_string() } else { format!("has {now} now") }),
+                                    note: (*now > 0).then(|| tr!("territories-stats-has-now", count = *now)),
                                     tone: Tone::Neutral,
                                 }
                             }
@@ -1085,14 +1083,14 @@ pub fn TerritoryDetail(id: u32) -> Element {
     let mut assigning = use_signal(|| false);
     let mut returning = use_signal(|| None::<u32>);
     let back = if reader {
-        ("Territories".to_string(), EventHandler::new(move |_| { navigator.push(Route::TerritoriesPage {}); }))
+        (tr("common-territories"), EventHandler::new(move |_| { navigator.push(Route::TerritoriesPage {}); }))
     } else {
-        ("Home".to_string(), EventHandler::new(move |_| { navigator.push(Route::Dashboard {}); }))
+        (tr("common-home"), EventHandler::new(move |_| { navigator.push(Route::Dashboard {}); }))
     };
     let Some(t) = dir.territory(id).cloned().filter(|_| reader || mine) else {
         return rsx! {
-            Page { title: "Territory", back,
-                EmptyState { icon: Icon::Lock, title: "This territory is not available", description: "It was deleted, or it is not assigned to you." }
+            Page { title: tr("common-territory"), back,
+                EmptyState { icon: Icon::Lock, title: tr("territories-not-available-title"), description: tr("territories-not-available-description") }
             }
         };
     };
@@ -1106,8 +1104,8 @@ pub fn TerritoryDetail(id: u32) -> Element {
             parts.push(c.name.clone());
         }
         parts.push(match &current {
-            Some(a) => format!("{} since {}", name(&dir, &prefs, a.person), date(&prefs, &a.assigned)),
-            None => "Available".into(),
+            Some(a) => tr!("territories-held-since", name = name(&dir, &prefs, a.person), date = date(&prefs, &a.assigned)),
+            None => tr("territories-status-available"),
         });
         parts.join(" · ")
     };
@@ -1120,25 +1118,25 @@ pub fn TerritoryDetail(id: u32) -> Element {
             let n = pts.len() as f64;
             let lat = pts.iter().map(|p| p.lat).sum::<f64>() / n;
             let lon = pts.iter().map(|p| p.lon).sum::<f64>() / n;
-            crate::platform::directions_url(lat, lon, &format!("Territory {}", t.title))
+            crate::platform::directions_url(lat, lon, &tr!("territories-territory-title", title = t.title.as_str()))
         })
     };
     rsx! {
         Page {
-            title: format!("Territory {}", t.title),
+            title: tr!("territories-territory-title", title = t.title.as_str()),
             subtitle,
             back,
             actions: rsx! {
                 if let Some(href) = directions.clone() {
-                    LinkButton { href, label: "Directions", icon: Icon::Directions }
+                    LinkButton { href, label: tr("territories-directions"), icon: Icon::Directions }
                 }
-                ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, label: "Card (PDF)", onclick: move |_| export_cards(vec![id], format!("territory-{}", crate::people::fold(&title).replace(' ', "-")), toaster) }
+                ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, label: tr("territories-card-pdf"), onclick: move |_| export_cards(vec![id], format!("territory-{}", crate::people::fold(&title).replace(' ', "-")), toaster) }
                 if writer {
                     ActionButton { action: Action::Edit, onclick: move |_| { navigator.push(Route::TerritoryEdit { id }); } }
                 }
             },
             if !t.do_not_calls.is_empty() {
-                Alert { tone: Tone::Error, title: format!("Do not call ({})", t.do_not_calls.len()),
+                Alert { tone: Tone::Error, title: tr!("territories-dnc-title", count = t.do_not_calls.len()),
                     Stack { gap: Gap::Xs,
                         for (i, d) in t.do_not_calls.iter().enumerate() {
                             Text { key: "{i}",
@@ -1158,7 +1156,7 @@ pub fn TerritoryDetail(id: u32) -> Element {
                 }
             }
             if t.shapes.is_empty() {
-                Alert { tone: Tone::Info, title: "No map yet", if writer { "Edit the territory to draw its area." } else { "The territory servant has not drawn it yet." } }
+                Alert { tone: Tone::Info, title: tr("territories-no-map-title"), if writer { {tr("territories-no-map-writer")} } else { {tr("territories-no-map-reader")} } }
             }
             MapView {
                 tiles: dir.territory_settings.tiles(),
@@ -1169,18 +1167,18 @@ pub fn TerritoryDetail(id: u32) -> Element {
                 on_save_view: if writer {
                     Some(EventHandler::new(move |cam: MapCamera| {
                         state.update_directory(|d| d.set_territory_view(id, Some(from_camera(cam))));
-                        toaster.success("This is now the default view of the map.");
+                        toaster.success(tr("territories-view-saved"));
                     }))
                 } else {
                     None
                 },
             }
             Grid { cols: 2,
-                Card { title: "Details", icon: Icon::Note,
+                Card { title: tr("common-details"), icon: Icon::Note,
                     Stack { gap: Gap::Sm,
                         match &t.description {
                             Some(d) => rsx! { Text { "{d}" } },
-                            None => rsx! { Text { tone: TextTone::Muted, "No description." } },
+                            None => rsx! { Text { tone: TextTone::Muted, {tr("territories-no-description")} } },
                         }
                         if let Some(u) = t.url.clone() {
                             ExternalLink { href: u.clone(), "{u}" }
@@ -1189,13 +1187,13 @@ pub fn TerritoryDetail(id: u32) -> Element {
                             let markers: Vec<String> = t.shapes.iter().filter(|s| s.kind == ShapeKind::Marker).filter_map(|s| s.title.clone()).collect();
                             rsx! {
                                 if !markers.is_empty() {
-                                    Text { tone: TextTone::Small, "Markers: {markers.join(\" · \")}" }
+                                    Text { tone: TextTone::Small, {tr!("territories-markers", list = markers.join(" · "))} }
                                 }
                             }
                         }
                     }
                 }
-                Card { title: "Assignment", icon: Icon::Assignment,
+                Card { title: tr("common-assignment"), icon: Icon::Assignment,
                     Stack { gap: Gap::Sm,
                         match &current {
                             Some(a) => {
@@ -1203,30 +1201,30 @@ pub fn TerritoryDetail(id: u32) -> Element {
                                 let aid = a.id;
                                 rsx! {
                                     Cluster { justify: Justify::Between,
-                                        Text { strong { "{name(&dir, &prefs, a.person)}" } " · since {date(&prefs, &a.assigned)}" }
+                                        Text { strong { "{name(&dir, &prefs, a.person)}" } " · " {tr!("territories-since-date", date = date(&prefs, &a.assigned))} }
                                         if late {
-                                            Badge { tone: Tone::Error, icon: Icon::Warning, "Late" }
+                                            Badge { tone: Tone::Error, icon: Icon::Warning, {tr("territories-status-late")} }
                                         }
                                     }
                                     if writer {
                                         Cluster { gap: Gap::Sm,
-                                            ActionButton { action: Action::Done, variant: ButtonVariant::Secondary, label: "Completed…", onclick: move |_| returning.set(Some(aid)) }
+                                            ActionButton { action: Action::Done, variant: ButtonVariant::Secondary, label: tr("territories-completed-ellipsis"), onclick: move |_| returning.set(Some(aid)) }
                                         }
                                     }
                                 }
                             }
                             None => rsx! {
-                                Text { tone: TextTone::Muted, "Available." }
+                                Text { tone: TextTone::Muted, {tr("territories-available-sentence")} }
                                 if writer {
                                     Cluster { gap: Gap::Sm,
-                                        ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: "Assign…", onclick: move |_| assigning.set(true) }
+                                        ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: tr("territories-assign-ellipsis"), onclick: move |_| assigning.set(true) }
                                     }
                                 }
                             },
                         }
                         if reader {
                             if history.is_empty() {
-                                Text { tone: TextTone::Small, "Never completed." }
+                                Text { tone: TextTone::Small, {tr("territories-never-completed-sentence")} }
                             } else {
                                 ItemList {
                                     items: history
@@ -1294,18 +1292,18 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
         Some(id) => Route::TerritoryDetail { id },
         None => Route::TerritoriesPage {},
     };
-    let back = (if id.is_some() { "Territory".to_string() } else { "Territories".to_string() }, EventHandler::new(move |_| { navigator.push(back_to()); }));
+    let back = (if id.is_some() { tr("common-territory") } else { tr("common-territories") }, EventHandler::new(move |_| { navigator.push(back_to()); }));
     if !state.can_write(PAGE) {
         return rsx! {
-            Page { title: "Territory", back,
-                EmptyState { icon: Icon::Lock, title: "Only the territory servant can change territories", description: "Ask an administrator for write access to Territories." }
+            Page { title: tr("common-territory"), back,
+                EmptyState { icon: Icon::Lock, title: tr("territories-only-servant-edit-title"), description: tr("territories-ask-write-access") }
             }
         };
     }
     if id.is_some() && existing.is_none() {
         return rsx! {
-            Page { title: "Territory not found", back,
-                EmptyState { icon: Icon::Search, title: "This territory does not exist", description: "It may have been deleted." }
+            Page { title: tr("territories-not-found-page"), back,
+                EmptyState { icon: Icon::Search, title: tr("territories-not-found-title"), description: tr("territories-not-found-description") }
             }
         };
     }
@@ -1315,7 +1313,7 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
         let d = draft();
         match state.update_directory(|dir| dir.save_territory(id, &d)) {
             Ok(saved) => {
-                toaster.success(if id.is_some() { "Territory saved." } else { "Territory added." });
+                toaster.success(if id.is_some() { tr("territories-saved") } else { tr("territories-added") });
                 navigator.replace(Route::TerritoryDetail { id: saved });
             }
             Err(e) => {
@@ -1324,7 +1322,7 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
             }
         }
     };
-    let mut categories = vec![SelectOption::new("", "No category")];
+    let mut categories = vec![SelectOption::new("", tr("territories-no-category"))];
     categories.extend(dir.territory_categories.iter().map(|c| SelectOption::new(c.id.to_string(), c.name.clone())));
     let others: Vec<MapShape> = dir
         .territories
@@ -1338,11 +1336,11 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
         d.shapes.iter().filter(|s| s.kind == ShapeKind::Marker).count(),
     );
     let geojson_title = d.title.clone();
-    let shape_counts = format!("{} · {} · {}", plural(counts.0, "area", "areas"), plural(counts.1, "line", "lines"), plural(counts.2, "marker", "markers"));
+    let shape_counts = tr!("territories-shape-counts", areas = counts.0, lines = counts.1, markers = counts.2);
     rsx! {
         Page {
-            title: existing.as_ref().map(|t| format!("Edit territory {}", t.title)).unwrap_or_else(|| "New territory".into()),
-            subtitle: "The title, the area on the map, and what publishers must know",
+            title: existing.as_ref().map(|t| tr!("territories-edit-title", title = t.title.as_str())).unwrap_or_else(|| tr("territories-new-title")),
+            subtitle: tr("territories-editor-subtitle"),
             back,
             actions: rsx! {
                 if id.is_some() {
@@ -1351,19 +1349,19 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                 ActionButton { action: Action::Cancel, variant: ButtonVariant::Secondary, onclick: move |_| { navigator.push(back_to()); } }
                 ActionButton { action: Action::Save, onclick: move |_| save() }
             },
-            Card { title: "Territory", icon: Icon::Map,
+            Card { title: tr("common-territory"), icon: Icon::Map,
                 Grid { cols: 2,
-                    Field { label: "Title or number", required: true, error: err("title"), help: "Unique in the congregation, for example 12 or Old town 3.",
-                        TextInput { value: d.title.clone(), placeholder: "For example: 12", oninput: move |v| { draft.write().title = v; errors.write().retain(|e| e.0 != "title"); } }
+                    Field { label: tr("territories-title-field"), required: true, error: err("title"), help: tr("territories-title-help"),
+                        TextInput { value: d.title.clone(), placeholder: tr("territories-title-placeholder"), oninput: move |v| { draft.write().title = v; errors.write().retain(|e| e.0 != "title"); } }
                     }
-                    Field { label: "Category",
+                    Field { label: tr("territories-category"),
                         Select { value: d.category.map(|c| c.to_string()).unwrap_or_default(), options: categories, onchange: move |v: String| draft.write().category = v.parse().ok() }
                     }
                 }
-                Field { label: "Labels",
+                Field { label: tr("common-labels"),
                     Stack { gap: Gap::Sm,
                         if dir.territory_labels.is_empty() {
-                            Text { tone: TextTone::Muted, "No labels yet." }
+                            Text { tone: TextTone::Muted, {tr("territories-no-labels")} }
                         } else {
                             Cluster { gap: Gap::Sm,
                                 for l in dir.territory_labels.iter().cloned() {
@@ -1383,21 +1381,21 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                             }
                         }
                         Cluster { gap: Gap::Sm,
-                            ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: "Categories", onclick: move |_| managing.set(Some(TagKind::Category)) }
-                            ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: "Labels", onclick: move |_| managing.set(Some(TagKind::Label)) }
+                            ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: tr("territories-categories"), onclick: move |_| managing.set(Some(TagKind::Category)) }
+                            ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: tr("common-labels"), onclick: move |_| managing.set(Some(TagKind::Label)) }
                         }
                     }
                 }
-                Field { label: "Description",
-                    TextArea { value: d.description.clone(), rows: 3, placeholder: "For example: best on Saturday mornings; park at the school.", oninput: move |v| draft.write().description = v }
+                Field { label: tr("common-description"),
+                    TextArea { value: d.description.clone(), rows: 3, placeholder: tr("territories-description-placeholder"), oninput: move |v| draft.write().description = v }
                 }
-                Field { label: "Link", error: err("url"), help: "Optional, for example the territory in another app.",
+                Field { label: tr("territories-link"), error: err("url"), help: tr("territories-link-help"),
                     TextInput { kind: InputKind::Url, value: d.url.clone(), placeholder: "https://", oninput: move |v| { draft.write().url = v; errors.write().retain(|e| e.0 != "url"); } }
                 }
             }
-            Card { title: "Map", icon: Icon::Area,
+            Card { title: tr("territories-map"), icon: Icon::Area,
                 Text { tone: TextTone::Small,
-                    "Draw the area with the area tool (several areas are fine), lines for limits like \"only this side of the street\", and markers for useful points. Other territories show in grey."
+                    {tr("territories-draw-help")}
                 }
 {
                 rsx! { MapView {
@@ -1411,21 +1409,21 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                     on_change: move |shapes: Vec<MapShape>| draft.write().shapes = from_map_shapes(&shapes),
                     on_save_view: move |cam: MapCamera| {
                         draft.write().view = Some(from_camera(cam));
-                        toaster.success("Default view set. It is saved with the territory.");
+                        toaster.success(tr("territories-default-view-set"));
                     },
                 } }
                 }
                 Cluster { justify: Justify::Between,
                     Text { tone: TextTone::Small,
                         "{shape_counts} · "
-                        if d.view.is_some() { "Default view: chosen" } else { "Default view: fits the shapes" }
+                        if d.view.is_some() { {tr("territories-default-view-chosen")} } else { {tr("territories-default-view-fit")} }
                     }
                     Cluster { gap: Gap::Sm,
                         if d.view.is_some() {
-                            ActionButton { action: Action::Undo, variant: ButtonVariant::Ghost, label: "Fit the shapes", onclick: move |_| draft.write().view = None }
+                            ActionButton { action: Action::Undo, variant: ButtonVariant::Ghost, label: tr("territories-fit-shapes"), onclick: move |_| draft.write().view = None }
                         }
                         FileButton {
-                            label: "Import GeoJSON or KML",
+                            label: tr("territories-import"),
                             icon: Icon::Upload,
                             accept: ".geojson,.json,.kml",
                             on_file: move |(_, bytes): (String, Vec<u8>)| {
@@ -1434,7 +1432,7 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                                         let n = shapes.len();
                                         draft.write().shapes.extend(shapes);
                                         map_key += 1;
-                                        toaster.success(format!("{n} shapes added from the file."));
+                                        toaster.success(tr!("territories-imported", count = n));
                                     }
                                     Err(e) => toaster.error(e),
                                 }
@@ -1459,23 +1457,23 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                     }
                 }
             }
-            Card { title: "Do not call", icon: Icon::DoNotCall,
-                Text { tone: TextTone::Small, "Addresses publishers must not call on. They show in red on the territory and on the card." }
+            Card { title: tr("territories-do-not-call"), icon: Icon::DoNotCall,
+                Text { tone: TextTone::Small, {tr("territories-dnc-help")} }
                 if let Some(e) = err("do_not_calls") {
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 for (i, x) in d.do_not_calls.iter().enumerate() {
                     Grid { key: "{i}", cols: 3,
-                        Field { label: "Address", required: true,
-                            TextInput { value: x.address.clone(), placeholder: "Street, number, flat", oninput: move |v| if let Some(r) = draft.write().do_not_calls.get_mut(i) { r.address = v } }
+                        Field { label: tr("common-address"), required: true,
+                            TextInput { value: x.address.clone(), placeholder: tr("territories-address-placeholder"), oninput: move |v| if let Some(r) = draft.write().do_not_calls.get_mut(i) { r.address = v } }
                         }
-                        Field { label: "Note",
-                            TextInput { value: x.note.clone().unwrap_or_default(), placeholder: "Optional", oninput: move |v: String| if let Some(r) = draft.write().do_not_calls.get_mut(i) { r.note = Some(v) } }
+                        Field { label: tr("common-note"),
+                            TextInput { value: x.note.clone().unwrap_or_default(), placeholder: tr("common-optional"), oninput: move |v: String| if let Some(r) = draft.write().do_not_calls.get_mut(i) { r.note = Some(v) } }
                         }
-                        Field { label: "Since",
+                        Field { label: tr("territories-dnc-since"),
                             Cluster { gap: Gap::Sm,
                                 TextInput { kind: InputKind::Date, value: x.date.clone().unwrap_or_default(), oninput: move |v: String| if let Some(r) = draft.write().do_not_calls.get_mut(i) { r.date = Some(v) } }
-                                IconButton { icon: Icon::Trash, label: "Remove this address", onclick: move |_| { draft.write().do_not_calls.remove(i); } }
+                                IconButton { icon: Icon::Trash, label: tr("territories-remove-address"), onclick: move |_| { draft.write().do_not_calls.remove(i); } }
                             }
                         }
                     }
@@ -1484,7 +1482,7 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                     ActionButton {
                         action: Action::Add,
                         variant: ButtonVariant::Secondary,
-                        label: "Add an address",
+                        label: tr("territories-add-address"),
                         onclick: move |_| draft.write().do_not_calls.push(DoNotCall { date: Some(today_iso()), ..Default::default() }),
                     }
                 }
@@ -1499,8 +1497,8 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
         }
         ConfirmDialog {
             open: confirm_delete(),
-            title: "Delete this territory?",
-            message: "Its map and its lines in the registry are deleted too.",
+            title: tr("territories-delete-title"),
+            message: tr("territories-delete-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm_delete.set(false),
             onconfirm: move |_| {
@@ -1508,7 +1506,7 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                     state.update_directory(|d| d.delete_territory(i));
                 }
                 confirm_delete.set(false);
-                toaster.success("Territory deleted.");
+                toaster.success(tr("territories-deleted"));
                 navigator.replace(Route::TerritoriesPage {});
             },
         }
@@ -1528,18 +1526,18 @@ fn ManageTagsDialog(kind: TagKind, onclose: EventHandler<()>) -> Element {
     let mut error = use_signal(|| None::<String>);
     let mut confirm = use_signal(|| false);
     let tags = dir.territory_tags(kind).clone();
-    let (what, whats, of) = match kind {
-        TagKind::Category => ("category", "Categories", "of territories"),
-        TagKind::Label => ("label", "Labels", "of territories"),
-        TagKind::Assignment => ("label", "Labels", "of assignments"),
-    };
+    let title = tr(match kind {
+        TagKind::Category => "territories-tags-categories-title",
+        TagKind::Label => "territories-tags-labels-title",
+        TagKind::Assignment => "territories-tags-assignment-title",
+    });
     let entries: Vec<ListEntry> = tags
         .iter()
         .map(|l| {
             let used = match kind {
-                TagKind::Category => format!("{} territories", dir.territories.iter().filter(|t| t.category == Some(l.id)).count()),
-                TagKind::Label => format!("{} territories", dir.territories.iter().filter(|t| t.labels.contains(&l.id)).count()),
-                TagKind::Assignment => format!("{} assignments", dir.territory_assignments.iter().filter(|a| a.labels.contains(&l.id)).count()),
+                TagKind::Category => tr!("territories-territories-count", count = dir.territories.iter().filter(|t| t.category == Some(l.id)).count()),
+                TagKind::Label => tr!("territories-territories-count", count = dir.territories.iter().filter(|t| t.labels.contains(&l.id)).count()),
+                TagKind::Assignment => tr!("territories-assignments-count", count = dir.territory_assignments.iter().filter(|a| a.labels.contains(&l.id)).count()),
             };
             ListEntry { icon: if kind_is_category { Icon::Map } else { Icon::Tag }, title: l.name.clone(), subtitle: format!("{} · {used}", l.color.label()), meta: String::new() }
         })
@@ -1554,7 +1552,7 @@ fn ManageTagsDialog(kind: TagKind, onclose: EventHandler<()>) -> Element {
         let id = editing();
         match state.update_directory(|d| d.save_territory_tag(kind, id, &text(), LabelColor::parse(&color()))) {
             Ok(_) => {
-                toaster.success("Saved.");
+                toaster.success(tr("common-saved"));
                 reset();
             }
             Err(e) => error.set(Some(e)),
@@ -1565,16 +1563,16 @@ fn ManageTagsDialog(kind: TagKind, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "{whats} {of}",
-            description: match kind {
-                TagKind::Category => "A territory has one category, for example Business or Rural.",
-                TagKind::Label => "A territory can have several labels, for example Has an elevator or Difficult access.",
-                TagKind::Assignment => "Put them on an assignment, for example when a territory is given for the Memorial campaign.",
-            },
+            title,
+            description: tr(match kind {
+                TagKind::Category => "territories-tags-category-description",
+                TagKind::Label => "territories-tags-label-description",
+                TagKind::Assignment => "territories-tags-assignment-description",
+            }),
             actions: rsx! { ActionButton { action: Action::Done, onclick: move |_| onclose.call(()) } },
             Stack { gap: Gap::Lg,
                 if entries.is_empty() {
-                    Text { tone: TextTone::Muted, "None yet." }
+                    Text { tone: TextTone::Muted, {tr("territories-none-yet")} }
                 } else {
                     ItemList {
                         items: entries,
@@ -1588,21 +1586,21 @@ fn ManageTagsDialog(kind: TagKind, onclose: EventHandler<()>) -> Element {
                         },
                     }
                 }
-                Card { title: if editing().is_some() { format!("Change the {what}") } else { format!("New {what}") }, icon: Icon::Tag,
+                Card { title: tr(match (editing().is_some(), kind_is_category) { (true, true) => "territories-tag-change-category", (true, false) => "territories-tag-change-label", (false, true) => "territories-tag-new-category", (false, false) => "territories-tag-new-label" }), icon: Icon::Tag,
                     Grid { cols: 2,
-                        Field { label: "Name", required: true, error: error(),
-                            TextInput { value: text(), placeholder: match kind {
-                                TagKind::Category => "For example: Business",
-                                TagKind::Label => "For example: Has an elevator",
-                                TagKind::Assignment => "For example: Memorial campaign",
-                            }, oninput: move |v| { text.set(v); error.set(None); } }
+                        Field { label: tr("common-name"), required: true, error: error(),
+                            TextInput { value: text(), placeholder: tr(match kind {
+                                TagKind::Category => "territories-tag-placeholder-category",
+                                TagKind::Label => "territories-tag-placeholder-label",
+                                TagKind::Assignment => "territories-tag-placeholder-assignment",
+                            }), oninput: move |v| { text.set(v); error.set(None); } }
                         }
-                        Field { label: "Colour",
+                        Field { label: tr("territories-colour"),
                             ColorPicker { value: color(), options: color_options, onchange: move |v| color.set(v) }
                         }
                     }
                     Cluster { gap: Gap::Sm,
-                        ActionButton { action: if editing().is_some() { Action::Save } else { Action::Add }, variant: ButtonVariant::Secondary, label: if editing().is_some() { "Save" } else { "Add" }, onclick: save }
+                        ActionButton { action: if editing().is_some() { Action::Save } else { Action::Add }, variant: ButtonVariant::Secondary, label: if editing().is_some() { tr("territories-save") } else { tr("territories-add-tag") }, onclick: save }
                         if editing().is_some() {
                             ActionButton { action: Action::Cancel, onclick: move |_| reset() }
                             ActionButton { action: Action::Delete, onclick: move |_| confirm.set(true) }
@@ -1613,8 +1611,8 @@ fn ManageTagsDialog(kind: TagKind, onclose: EventHandler<()>) -> Element {
         }
         ConfirmDialog {
             open: confirm(),
-            title: format!("Delete this {what}?"),
-            message: if kind == TagKind::Assignment { "It is taken off every assignment that has it." } else { "It is taken off every territory that has it." },
+            title: if kind_is_category { tr("territories-tag-delete-category") } else { tr("territories-tag-delete-label") },
+            message: if kind == TagKind::Assignment { tr("territories-tag-delete-assignment-message") } else { tr("territories-tag-delete-territory-message") },
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
             onconfirm: move |_| {
@@ -1623,7 +1621,7 @@ fn ManageTagsDialog(kind: TagKind, onclose: EventHandler<()>) -> Element {
                 }
                 confirm.set(false);
                 reset();
-                toaster.success("Deleted.");
+                toaster.success(tr("common-deleted"));
             },
         }
     }
@@ -1643,37 +1641,37 @@ pub fn TerritorySettingsPage() -> Element {
     let settings = dir.territory_settings.clone();
     let mut privacy = use_signal(|| false);
     let mut managing = use_signal(|| None::<TagKind>);
-    let back = ("Territories".to_string(), EventHandler::new(move |_| { navigator.push(Route::TerritoriesPage {}); }));
+    let back = (tr("common-territories"), EventHandler::new(move |_| { navigator.push(Route::TerritoriesPage {}); }));
     if !state.can_write(PAGE) {
         return rsx! {
-            Page { title: "Settings", back,
-                EmptyState { icon: Icon::Lock, title: "Only the territory servant can change the settings", description: "Ask an administrator for write access to Territories." }
+            Page { title: tr("common-settings"), back,
+                EmptyState { icon: Icon::Lock, title: tr("territories-settings-only-servant"), description: tr("territories-ask-write-access") }
             }
         };
     }
     let choices: Vec<Choice> = MapProvider::ALL
         .iter()
-        .map(|p| Choice { value: p.value().into(), title: p.label().into(), description: p.description().into(), icon: if *p == MapProvider::EsriImagery { Icon::Globe } else { Icon::Layers } })
+        .map(|p| Choice { value: p.value().into(), title: p.label(), description: p.description(), icon: if *p == MapProvider::EsriImagery { Icon::Globe } else { Icon::Layers } })
         .collect();
     let preview: Vec<MapShape> = dir.territories.iter().flat_map(|t| t.shapes.iter().filter(|s| s.kind == ShapeKind::Area).map(|s| MapShape { id: String::new(), kind: theo_ui::ShapeKind::Area, points: s.points.iter().map(|p| GeoPoint::new(p.lat, p.lon)).collect(), label: t.title.clone(), tone: MapTone::Primary })).collect();
     let summary = |kind: TagKind| -> String {
         let l = dir.territory_tags(kind);
-        if l.is_empty() { "None yet.".into() } else { l.iter().map(|x| x.name.clone()).collect::<Vec<_>>().join(", ") }
+        if l.is_empty() { tr("territories-none-yet") } else { l.iter().map(|x| x.name.clone()).collect::<Vec<_>>().join(", ") }
     };
     rsx! {
         Page {
-            title: "Settings",
-            subtitle: "Territories: when a territory is late, the map, categories and labels",
+            title: tr("common-settings"),
+            subtitle: tr("territories-settings-subtitle"),
             back,
-            Card { title: "Late territories", icon: Icon::Clock,
+            Card { title: tr("territories-settings-late-card"), icon: Icon::Clock,
                 Field {
-                    label: "Late after (days)",
-                    help: format!(
-                        "A territory assigned for longer than {} days (about {}) shows as late. Usually {} days ({}).",
-                        settings.late_days,
-                        months_text(settings.late_days),
-                        crate::territories::LATE_DAYS,
-                        months_text(crate::territories::LATE_DAYS)
+                    label: tr("territories-settings-late-after"),
+                    help: tr!(
+                        "territories-settings-late-help",
+                        days = settings.late_days,
+                        months = months_text(settings.late_days),
+                        usual = crate::territories::LATE_DAYS,
+                        usual_months = months_text(crate::territories::LATE_DAYS)
                     ),
                     TextInput {
                         kind: InputKind::Count,
@@ -1686,11 +1684,11 @@ pub fn TerritorySettingsPage() -> Element {
                     }
                 }
             }
-            Card { title: "Map", icon: Icon::Map,
+            Card { title: tr("territories-map"), icon: Icon::Map,
                 Switch {
                     checked: settings.maps_on,
-                    label: "Show map images",
-                    description: "Off: the areas are drawn on a plain background.",
+                    label: tr("territories-settings-show-images"),
+                    description: tr("territories-settings-show-images-off"),
                     onchange: move |on: bool| {
                         if on {
                             privacy.set(true);
@@ -1700,10 +1698,10 @@ pub fn TerritorySettingsPage() -> Element {
                     },
                 }
                 if settings.maps_on {
-                    Field { label: "Map provider", help: "Which map works best where you live. You can change it any time.",
+                    Field { label: tr("territories-settings-provider"), help: tr("territories-settings-provider-help"),
                         ChoiceCards { value: settings.provider.value().to_string(), choices, onchange: move |v: String| state.update_directory(|d| d.territory_settings.provider = MapProvider::parse(&v)) }
                     }
-                    Field { label: "Preview and starting point", help: "New territories open here. Move the map and press the target button to use this view.",
+                    Field { label: tr("territories-settings-preview"), help: tr("territories-settings-preview-help"),
                         MapView {
                             key: "{settings.provider.value()}",
                             tiles: settings.tiles(),
@@ -1712,26 +1710,26 @@ pub fn TerritorySettingsPage() -> Element {
                             size: MapSize::Md,
                             on_save_view: move |cam: MapCamera| {
                                 state.update_directory(|d| d.territory_settings.home = Some(from_camera(cam)));
-                                toaster.success("Starting point saved.");
+                                toaster.success(tr("territories-settings-home-saved"));
                             },
                         }
                     }
                 }
-                Text { tone: TextTone::Small, "Privacy: the map provider sees which area is viewed and from which internet address. It never gets the boundaries, names or addresses." }
+                Text { tone: TextTone::Small, {tr("territories-settings-privacy")} }
             }
             Grid { cols: 2,
-                Card { title: "Categories", icon: Icon::Map,
-                    Text { tone: TextTone::Small, "One per territory. {summary(TagKind::Category)}" }
-                    ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: "Manage categories", onclick: move |_| managing.set(Some(TagKind::Category)) }
+                Card { title: tr("territories-categories"), icon: Icon::Map,
+                    Text { tone: TextTone::Small, {tr!("territories-settings-categories-text", list = summary(TagKind::Category))} }
+                    ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: tr("territories-settings-manage-categories"), onclick: move |_| managing.set(Some(TagKind::Category)) }
                 }
-                Card { title: "Labels", icon: Icon::Tag,
-                    Text { tone: TextTone::Small, "Several per territory. {summary(TagKind::Label)}" }
-                    ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: "Manage labels", onclick: move |_| managing.set(Some(TagKind::Label)) }
+                Card { title: tr("common-labels"), icon: Icon::Tag,
+                    Text { tone: TextTone::Small, {tr!("territories-settings-labels-text", list = summary(TagKind::Label))} }
+                    ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: tr("territories-settings-manage-labels"), onclick: move |_| managing.set(Some(TagKind::Label)) }
                 }
             }
-            Card { title: "Assignment labels", icon: Icon::Assignment,
-                Text { tone: TextTone::Small, "Put on an assignment, for example for a campaign. {summary(TagKind::Assignment)}" }
-                ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: "Manage assignment labels", onclick: move |_| managing.set(Some(TagKind::Assignment)) }
+            Card { title: tr("territories-settings-assignment-labels"), icon: Icon::Assignment,
+                Text { tone: TextTone::Small, {tr!("territories-settings-assignment-labels-text", list = summary(TagKind::Assignment))} }
+                ActionButton { action: Action::ManageLabels, variant: ButtonVariant::Ghost, label: tr("territories-settings-manage-assignment-labels"), onclick: move |_| managing.set(Some(TagKind::Assignment)) }
             }
         }
         if let Some(kind) = managing() {
@@ -1739,14 +1737,14 @@ pub fn TerritorySettingsPage() -> Element {
         }
         ConfirmDialog {
             open: privacy(),
-            title: "Turn on map images?",
-            message: "The images come from the map provider you choose. It sees which area is viewed and from which internet address, like any website. It never gets the boundaries, names or addresses: those stay encrypted on your devices.",
+            title: tr("territories-settings-maps-title"),
+            message: tr("territories-settings-maps-message"),
             confirm: Action::Apply,
             oncancel: move |_| privacy.set(false),
             onconfirm: move |_| {
                 state.update_directory(|d| d.territory_settings.maps_on = true);
                 privacy.set(false);
-                toaster.success("Map images are on.");
+                toaster.success(tr("territories-settings-maps-on"));
             },
         }
     }
@@ -1766,7 +1764,7 @@ pub fn MyTerritoriesWidget(
     let navigator = navigator();
     let prefs = state.preferences();
     let Some(me) = state.me() else {
-        return rsx! { Text { tone: TextTone::Muted, "Your territories appear here when your account is linked to your person in Users." } };
+        return rsx! { Text { tone: TextTone::Muted, {tr("territories-widget-not-linked")} } };
     };
     let dir = state.directory();
     let today = today_iso();
@@ -1775,15 +1773,16 @@ pub fn MyTerritoriesWidget(
         .into_iter()
         .map(|(a, t)| {
             let late = dir.is_late(a, &today);
-            let mut sub = format!("Since {}", date(&prefs, &a.assigned));
+            let mut sub = tr!("territories-since", date = date(&prefs, &a.assigned));
             if !t.do_not_calls.is_empty() {
-                sub.push_str(&format!(" · {} do not call", t.do_not_calls.len()));
+                sub.push_str(" · ");
+                sub.push_str(&tr!("territories-dnc-count", count = t.do_not_calls.len()));
             }
-            (t.id, ListEntry { icon: if late { Icon::Warning } else { Icon::Map }, title: format!("Territory {}", t.title), subtitle: sub, meta: if late { "Late".into() } else { String::new() } })
+            (t.id, ListEntry { icon: if late { Icon::Warning } else { Icon::Map }, title: tr!("territories-territory-title", title = t.title.as_str()), subtitle: sub, meta: if late { tr("territories-status-late") } else { String::new() } })
         })
         .collect();
     if mine.is_empty() {
-        return rsx! { Text { tone: TextTone::Muted, "You have no territory now." } };
+        return rsx! { Text { tone: TextTone::Muted, {tr("territories-widget-none")} } };
     }
     let total = mine.len();
     let shown = if total > capacity { capacity.saturating_sub(1).max(1) } else { total };
@@ -1800,7 +1799,7 @@ pub fn MyTerritoriesWidget(
             },
         }
         if total > shown {
-            Text { tone: TextTone::Small, "and {total - shown} more: make the widget taller to see them." }
+            Text { tone: TextTone::Small, {tr!("territories-widget-more", count = total - shown)} }
         }
     }
 }
@@ -1808,10 +1807,6 @@ pub fn MyTerritoriesWidget(
 /// "Territories": how many are assigned and late.
 pub fn territories_widget_values(dir: &Directory) -> (String, String, bool) {
     let s = dir.territory_stats(None);
-    let delta = match s.late {
-        0 => "none late".to_string(),
-        1 => "1 late".to_string(),
-        n => format!("{n} late"),
-    };
+    let delta = tr!("territories-widget-late", count = s.late);
     (format!("{} / {}", s.assigned, s.total), delta, s.late == 0)
 }

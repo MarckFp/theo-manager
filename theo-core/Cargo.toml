@@ -7,6 +7,8 @@ description = "Theo Manager domain: models of every module, rules, eligibility a
 publish = false
 
 [dependencies]
+# Labels and messages in the user's language (months, weekdays, types, rules).
+theo-i18n = { path = "../theo-i18n" }
 # Key domains of the collections (collections.rs).
 theo-crypto = { path = "../theo-crypto" }
 # Encrypted storage (store.rs).

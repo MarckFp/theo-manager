@@ -32,8 +32,9 @@ Collection `person`, key domain `people`.
 | `telephone` | `Option<text>` | | Free text, so any national format works. |
 | `mobile_phone` | `Option<text>` | | Free text. |
 | `baptism_date` | `Option<date>` | | Only for baptised types. After `birthday`. |
-| `publisher_type` | see below | `Student` | Required. |
-| `infirm` | bool | `false` | |
+| `publisher_type` | see below | `BaptisedPublisher` (2026-11-27) | Required. |
+| `type_history` | list of (first month, type) | empty | Earlier types and when each began (D-52). Set with **Type since** when the type changes. |
+| `infirm` | bool | `false` | Only for regular pioneers, special pioneers and missionaries (2026-11-27): their hour goal then counts as met. Turned off for other types. |
 | `pioneer_number` | `Option<text>` | | Only for regular pioneers, special pioneers and missionaries. |
 | `appointment` | `Option<Elder or MinisterialServant>` | none | Only for baptised brothers. |
 | `anointed` | bool | `false` | Only for baptised persons. |
@@ -168,7 +169,7 @@ privileges, or with none). It has two views:
 | View | What it does |
 |---|---|
 | By person | One card per person with their privileges; a card opens a dialog with the privileges they may have, by section, to switch on or off. |
-| By privilege | Choose one privilege (the list has sections); everyone in the filtered list who may have it is shown with a checkbox. Fast to set up a whole congregation. |
+| By privilege | Choose one privilege (the list has sections); everyone in the filtered list who may have it is shown with a checkbox, and *Select all* (2026-11-30) gives it to all of them, or takes it from all. Fast to set up a whole congregation. |
 
 The person page has a *Privileges* card with the same dialog.
 
@@ -369,8 +370,9 @@ Each filter value shows how many persons it would add with the other filters app
 do not pick combinations with no result.
 
 **Cards, not a table.** Each person is a card with the name in the effective name format (R-062),
-the field service group, and tags for the type, the appointment, anointed, infirm, an activity
-status that needs attention (irregular or inactive) and the person's labels. The list is sorted by the name as shown. The
+the field service group, and tags for the type, the appointment, family head (crown icon, since
+2026-11-30), anointed, infirm, an activity status that needs attention (irregular or inactive)
+and the person's labels. The list is sorted by the name as shown. The
 app shows no number or other identifier: the name is enough.
 
 **Export.** The export uses the filtered list, in the same order. It runs on the device. The file

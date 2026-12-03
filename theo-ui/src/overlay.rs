@@ -5,6 +5,7 @@ use crate::action::{Action, ActionButton};
 use crate::button::ButtonVariant;
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// A dialog. `actions` go in the standard place: the bottom, full width on phones.
 #[component]
@@ -46,7 +47,7 @@ pub fn Dialog(
                     button {
                         r#type: "button",
                         class: "btn btn-ghost btn-sm btn-square -mr-2",
-                        "aria-label": "Close",
+                        "aria-label": tr("ui-close"),
                         onclick: move |_| onclose.call(()),
                         IconView { icon: Icon::Close, size: IconSize::Sm }
                     }

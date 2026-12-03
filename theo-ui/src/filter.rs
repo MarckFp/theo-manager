@@ -8,6 +8,7 @@ use crate::icon::{Icon, IconSize, IconView};
 use crate::menu::{Placement, Popover};
 use crate::overlay::Dialog;
 use dioxus::prelude::*;
+use theo_i18n::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Selected values per filter id.
@@ -88,6 +89,7 @@ pub fn FilterBar(
     let n = changed(&selected, &defaults);
     let reset = defaults.clone();
     let reset_sheet = defaults.clone();
+    let show_label = theo_i18n::tr!("ui-filters-show", summary = summary.clone());
 
     rsx! {
         div { class: "flex flex-col gap-3",
@@ -144,10 +146,10 @@ pub fn FilterBar(
             open: sheet(),
             onclose: move |_| sheet.set(false),
             title: Action::Filters.label(),
-            description: "Choose one or more values per filter. Results must match every filter.",
+            description: tr("ui-filters-help"),
             actions: rsx! {
                 ActionButton { action: Action::ClearFilters, disabled: n == 0, onclick: move |_| on_select.call(reset_sheet.clone()) }
-                Button { variant: ButtonVariant::Primary, onclick: move |_| sheet.set(false), "Show {summary}" }
+                Button { variant: ButtonVariant::Primary, onclick: move |_| sheet.set(false), "{show_label}" }
             },
             div { class: "flex flex-col gap-5",
                 for f in facets.iter().cloned() {
@@ -195,6 +197,7 @@ fn FacetMenu(
         many => Some(format!("{}", many.len())),
     };
     let active = summary.is_some();
+    let clear_label = theo_i18n::tr!("ui-filter-clear", filter = facet.label.clone());
     let trigger = rsx! {
         button {
             r#type: "button",
@@ -246,7 +249,7 @@ fn FacetMenu(
             }
             if active {
                 div { class: "mt-1 border-t border-base-300 pt-1",
-                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm, full_width: true, onclick: move |_| on_clear.call(()), "Clear {facet.label}" }
+                    Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm, full_width: true, onclick: move |_| on_clear.call(()), "{clear_label}" }
                 }
             }
         }

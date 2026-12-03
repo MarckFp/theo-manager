@@ -9,6 +9,7 @@ use crate::feedback::Tone;
 use crate::form::{ColorPicker, Field, TextInput};
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
+use theo_i18n::tr;
 use std::f64::consts::PI;
 
 const TILE: f64 = 256.0;
@@ -80,13 +81,13 @@ pub enum MapTone {
 }
 
 impl MapTone {
-    /// The colours a marker can have, with their names.
+    /// The colours a marker can have, with the text ids of their names (see `theo_i18n::tr`).
     pub const MARKER: [(MapTone, &'static str); 5] = [
-        (MapTone::Primary, "Blue"),
-        (MapTone::Success, "Green"),
-        (MapTone::Warning, "Yellow"),
-        (MapTone::Error, "Red"),
-        (MapTone::Neutral, "Grey"),
+        (MapTone::Primary, "ui-colour-blue"),
+        (MapTone::Success, "ui-colour-green"),
+        (MapTone::Warning, "ui-colour-yellow"),
+        (MapTone::Error, "ui-colour-red"),
+        (MapTone::Neutral, "ui-colour-grey"),
     ];
 
     fn value(self) -> &'static str {
@@ -706,30 +707,31 @@ pub fn MapView(
         (true, Some(hp)) => draft_pts.iter().copied().chain(std::iter::once(hp)).collect(),
         _ => draft_pts.clone(),
     };
-    let hint = match tool() {
-        Tool::Area if drafting => "Tap to add corners. Tap the first corner or ✓ to close the area.",
-        Tool::Area => "Tap the map to place the first corner of the area.",
-        Tool::Line if drafting => "Tap to add points. Tap ✓ to finish the line.",
-        Tool::Line => "Tap the map to start the line.",
-        Tool::Marker => "Tap the map where the marker goes.",
-        Tool::Pan if corner().is_some() => "Corner selected: delete it with the minus button. On a computer, right-click a corner to delete it.",
-        Tool::Pan if sel.is_some() => "Drag a corner to move it, or a small dot to add one. Tap a corner to select it; right-click deletes it.",
-        Tool::Pan => "Drag to move the map. Tap a shape to change it.",
-    };
-    let shapes_count = shown.len();
+    let hint = tr(match tool() {
+        Tool::Area if drafting => "ui-map-hint-area-drafting",
+        Tool::Area => "ui-map-hint-area",
+        Tool::Line if drafting => "ui-map-hint-line-drafting",
+        Tool::Line => "ui-map-hint-line",
+        Tool::Marker => "ui-map-hint-marker",
+        Tool::Pan if corner().is_some() => "ui-map-hint-corner",
+        Tool::Pan if sel.is_some() => "ui-map-hint-selected",
+        // Nothing drawn yet: also say where to start.
+        Tool::Pan if shown.is_empty() && !drafting => "ui-map-hint-pan-empty",
+        Tool::Pan => "ui-map-hint-pan",
+    });
     let fit_pts = {
         let own = all_points(&shapes);
         if own.is_empty() { all_points(&background) } else { own }
     };
 
-    let tool_button = move |t: Tool, icon: Icon, label: &'static str| {
+    let tool_button = move |t: Tool, icon: Icon, label: String| {
         let active = tool() == t;
         rsx! {
             button {
                 r#type: "button",
                 class: if active { "btn btn-sm btn-square btn-primary" } else { "btn btn-sm btn-square btn-ghost" },
-                title: label,
-                "aria-label": label,
+                title: "{label}",
+                "aria-label": "{label}",
                 "aria-pressed": if active { "true" } else { "false" },
                 onclick: move |_| {
                     tool.set(t);
@@ -742,9 +744,9 @@ pub fn MapView(
             }
         }
     };
-    let small = |icon: Icon, label: &'static str, handler: EventHandler<()>| {
+    let small = |icon: Icon, label: String, handler: EventHandler<()>| {
         rsx! {
-            button { r#type: "button", class: "btn btn-sm btn-square btn-ghost", title: label, "aria-label": label, onclick: move |_| handler.call(()),
+            button { r#type: "button", class: "btn btn-sm btn-square btn-ghost", title: "{label}", "aria-label": "{label}", onclick: move |_| handler.call(()),
                 IconView { icon, size: IconSize::Sm }
             }
         }
@@ -852,35 +854,35 @@ pub fn MapView(
             }
             // Zoom and view
             div { class: "absolute right-2 top-2 z-20 flex flex-col gap-1 rounded-box border border-base-300 bg-base-100/95 p-1 shadow-sm",
-                {small(if full() { Icon::ExitFullScreen } else { Icon::FullScreen }, if full() { "Leave full screen" } else { "Full screen" }, EventHandler::new(move |_| {
+                {small(if full() { Icon::ExitFullScreen } else { Icon::FullScreen }, if full() { tr("ui-map-leave-full-screen") } else { tr("ui-map-full-screen") }, EventHandler::new(move |_| {
                     full.set(!full());
                     cam.set(Some(view));
                 }))}
-                {small(Icon::ZoomIn, "Zoom in", EventHandler::new(move |_| zoom_at((mw / 2.0, mh / 2.0), z + 1)))}
-                {small(Icon::ZoomOut, "Zoom out", EventHandler::new(move |_| zoom_at((mw / 2.0, mh / 2.0), z.saturating_sub(1))))}
-                {small(Icon::Fit, "Show everything", EventHandler::new(move |_| {
+                {small(Icon::ZoomIn, tr("ui-map-zoom-in"), EventHandler::new(move |_| zoom_at((mw / 2.0, mh / 2.0), z + 1)))}
+                {small(Icon::ZoomOut, tr("ui-map-zoom-out"), EventHandler::new(move |_| zoom_at((mw / 2.0, mh / 2.0), z.saturating_sub(1))))}
+                {small(Icon::Fit, tr("ui-map-show-all"), EventHandler::new(move |_| {
                     if let Some(f) = fit_camera(&fit_pts, mw, mh, max_zoom) { cam.set(Some(f)); }
                 }))}
                 if let Some(h) = on_save_view {
-                    {small(Icon::Locate, "Use this view as the default", EventHandler::new(move |_| h.call(view)))}
+                    {small(Icon::Locate, tr("ui-map-save-view"), EventHandler::new(move |_| h.call(view)))}
                 }
             }
             if editable {
                 div { class: "absolute left-2 top-2 z-20 flex flex-col gap-1 rounded-box border border-base-300 bg-base-100/95 p-1 shadow-sm",
-                    {tool_button(Tool::Pan, Icon::Pointer, "Move the map and select")}
-                    {tool_button(Tool::Area, Icon::Area, "Draw an area")}
-                    {tool_button(Tool::Line, Icon::Line, "Draw a line")}
-                    {tool_button(Tool::Marker, Icon::Marker, "Add a marker")}
+                    {tool_button(Tool::Pan, Icon::Pointer, tr("ui-map-tool-pan"))}
+                    {tool_button(Tool::Area, Icon::Area, tr("ui-map-tool-area"))}
+                    {tool_button(Tool::Line, Icon::Line, tr("ui-map-tool-line"))}
+                    {tool_button(Tool::Marker, Icon::Marker, tr("ui-map-add-marker"))}
                     if drafting {
                         div { class: "my-0.5 border-t border-base-300" }
-                        {small(Icon::Undo, "Take back the last point", EventHandler::new(move |_| { draft.write().pop(); }))}
-                        {small(Icon::Check, "Finish", { let mut finish = finish.clone(); EventHandler::new(move |_| finish()) })}
-                        {small(Icon::Close, "Cancel", EventHandler::new(move |_| { draft.set(Vec::new()); tool.set(Tool::Pan); }))}
+                        {small(Icon::Undo, tr("ui-map-undo-point"), EventHandler::new(move |_| { draft.write().pop(); }))}
+                        {small(Icon::Check, tr("ui-map-finish"), { let mut finish = finish.clone(); EventHandler::new(move |_| finish()) })}
+                        {small(Icon::Close, tr("action-cancel"), EventHandler::new(move |_| { draft.set(Vec::new()); tool.set(Tool::Pan); }))}
                     }
                     if let Some(i) = sel {
                         div { class: "my-0.5 border-t border-base-300" }
                         if shown.get(i).is_some_and(|s| s.kind == ShapeKind::Marker) {
-                            {small(Icon::Edit, "Edit the marker", {
+                            {small(Icon::Edit, tr("ui-map-edit-marker"), {
                                 let base = base.clone();
                                 EventHandler::new(move |_| {
                                     if let Some(s) = base.get(i) {
@@ -892,14 +894,14 @@ pub fn MapView(
                             })}
                         }
                         if let Some(k) = corner() {
-                            {small(Icon::RemovePoint, "Delete the selected corner", {
+                            {small(Icon::RemovePoint, tr("ui-map-delete-corner"), {
                                 let mut remove_corner = remove_corner.clone();
                                 EventHandler::new(move |_| {
                                     remove_corner(i, k);
                                 })
                             })}
                         }
-                        {small(Icon::Trash, "Delete the selected shape", {
+                        {small(Icon::Trash, tr("ui-map-delete-shape"), {
                             let base = base.clone();
                             EventHandler::new(move |_| {
                                 let mut list = base.clone();
@@ -915,9 +917,6 @@ pub fn MapView(
                 }
                 div { class: "pointer-events-none absolute bottom-6 left-2 z-20 max-w-[75%] rounded-field bg-base-100/90 px-2 py-1 text-xs text-base-content/80 shadow-sm",
                     "{hint}"
-                    if shapes_count == 0 && !drafting && tool() == Tool::Pan {
-                        " Start with the area tool."
-                    }
                 }
             }
             match &tiles {
@@ -925,7 +924,7 @@ pub fn MapView(
                     div { class: "pointer-events-none absolute bottom-0 right-0 z-20 rounded-tl bg-base-100/85 px-1.5 py-0.5 text-[10px] text-base-content/70", "{t.attribution}" }
                 },
                 None => rsx! {
-                    div { class: "pointer-events-none absolute bottom-0 right-0 z-20 rounded-tl bg-base-100/85 px-1.5 py-0.5 text-[10px] text-base-content/70", "Map images are off" }
+                    div { class: "pointer-events-none absolute bottom-0 right-0 z-20 rounded-tl bg-base-100/85 px-1.5 py-0.5 text-[10px] text-base-content/70", {tr("ui-map-images-off")} }
                 },
             }
         }
@@ -933,8 +932,8 @@ pub fn MapView(
             Dialog {
                 open: true,
                 onclose: move |_| naming.set(None),
-                title: if index.is_some() { "Marker" } else { "Add a marker" },
-                description: "A short title, shown next to the point. For example: Gate code 1234, or Dog.",
+                title: if index.is_some() { tr("ui-map-marker") } else { tr("ui-map-add-marker") },
+                description: tr("ui-map-marker-help"),
                 actions: rsx! {
                     if let Some(i) = index {
                         ActionButton {
@@ -981,13 +980,13 @@ pub fn MapView(
                         },
                     }
                 },
-                Field { label: "Title",
-                    TextInput { value: name(), placeholder: "For example: Entrance at the back", oninput: move |v| name.set(v) }
+                Field { label: tr("common-title"),
+                    TextInput { value: name(), placeholder: tr("ui-map-marker-placeholder"), oninput: move |v| name.set(v) }
                 }
-                Field { label: "Colour",
+                Field { label: tr("ui-map-colour"),
                     ColorPicker {
                         value: marker_tone().value().to_string(),
-                        options: MapTone::MARKER.iter().map(|(t, l)| (t.value().to_string(), l.to_string(), t.picker_tone())).collect::<Vec<_>>(),
+                        options: MapTone::MARKER.iter().map(|(t, l)| (t.value().to_string(), tr(l), t.picker_tone())).collect::<Vec<_>>(),
                         onchange: move |v: String| {
                             if let Some((t, _)) = MapTone::MARKER.iter().find(|(t, _)| t.value() == v) {
                                 marker_tone.set(*t);

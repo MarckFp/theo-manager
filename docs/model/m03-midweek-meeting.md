@@ -99,7 +99,7 @@ gets its start time, and the week and each section show when they start and end:
 | Opening comments (chairman) | 1 |
 | Each part | its minutes |
 | Counsel after the Bible reading and each student part (chairman) | 1 |
-| Middle song (opens *Living as Christians*) | 4 |
+| Middle song (opens *Living as Christians*; with the change of speakers, 2026-11-30) | 7 |
 | Concluding comments | 3 |
 | Closing song, then the closing prayer | 4 + 1 |
 

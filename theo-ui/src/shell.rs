@@ -13,6 +13,7 @@ use crate::card::{Avatar, BrandMark};
 use crate::icon::{Icon, IconSize, IconView};
 use crate::menu::{Placement, Popover, SwitcherItem, WorkspaceSwitcher};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 use std::collections::HashSet;
 
 /// One navigation destination. A section has `children` (its pages).
@@ -103,7 +104,7 @@ pub fn AppShell(
                         on_navigate.call(id.clone());
                     },
                     IconView { icon: Icon::Settings, size: IconSize::Sm }
-                    "My settings"
+                    {tr("ui-my-settings")}
                 }
                 if let Some(h) = on_sign_out {
                     button {
@@ -115,7 +116,7 @@ pub fn AppShell(
                             h.call(());
                         },
                         IconView { icon: Icon::SignOut, size: IconSize::Sm }
-                        "Sign out"
+                        {tr("action-sign-out")}
                     }
                 }
             }
@@ -143,13 +144,13 @@ pub fn AppShell(
                     items: workspaces.clone(),
                     active: active_workspace.clone(),
                     onselect: move |id| on_switch_workspace.call(id),
-                    create_label: "Create congregation",
+                    create_label: tr("ui-create-congregation"),
                     oncreate: move |_| on_create_workspace.call(()),
                             on_settings: on_workspace_settings,
                     placement: Placement::Side,
                 }
                 // Scroll only on desktop: on the tablet rail, a scroll container would clip the flyouts.
-                nav { class: "-mx-1 flex min-h-0 flex-1 flex-col gap-1 px-1 lg:overflow-y-auto", "aria-label": "Main",
+                nav { class: "-mx-1 flex min-h-0 flex-1 flex-col gap-1 px-1 lg:overflow-y-auto", "aria-label": tr("ui-nav-main"),
                     for n in nav.iter().cloned() {
                         {
                             let is_active = n.id == active;
@@ -298,7 +299,7 @@ pub fn AppShell(
                             items: workspaces.clone(),
                             active: active_workspace.clone(),
                             onselect: move |id| on_switch_workspace.call(id),
-                            create_label: "Create congregation",
+                            create_label: tr("ui-create-congregation"),
                             oncreate: move |_| on_create_workspace.call(()),
                             on_settings: on_workspace_settings,
                         }
@@ -341,7 +342,7 @@ pub fn AppShell(
             nav {
                 class: "fixed inset-x-3 bottom-3 z-40 md:hidden",
                 style: "margin-bottom: env(safe-area-inset-bottom);",
-                "aria-label": "Main",
+                "aria-label": tr("ui-nav-main"),
                 div { class: "relative grid overflow-hidden rounded-2xl border border-base-300 bg-base-100/90 p-1 shadow-xl shadow-base-content/10 backdrop-blur",
                     style: "grid-template-columns: repeat({dock_n}, minmax(0, 1fr));",
                     // Sliding highlight. No overshoot: a spring would fly past the dock edge on

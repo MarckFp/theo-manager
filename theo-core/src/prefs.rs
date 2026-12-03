@@ -44,7 +44,8 @@ pub enum NameOrder {
 pub trait Choice: Copy + PartialEq + 'static {
     fn all() -> &'static [Self];
     fn value(self) -> &'static str;
-    fn label(self) -> &'static str;
+    /// The label in the language in use.
+    fn label(self) -> String;
     fn parse(v: &str) -> Option<Self> {
         Self::all().iter().copied().find(|c| c.value() == v)
     }
@@ -61,12 +62,12 @@ impl Choice for DateFormat {
             DateFormat::Dmy => "dmy",
         }
     }
-    fn label(self) -> &'static str {
-        match self {
-            DateFormat::Ymd => "YYYY-MM-DD",
-            DateFormat::Mdy => "MM-DD-YYYY",
-            DateFormat::Dmy => "DD-MM-YYYY",
-        }
+    fn label(self) -> String {
+        theo_i18n::tr(match self {
+            DateFormat::Ymd => "dates-format-ymd",
+            DateFormat::Mdy => "dates-format-mdy",
+            DateFormat::Dmy => "dates-format-dmy",
+        })
     }
 }
 
@@ -80,11 +81,11 @@ impl Choice for TimeFormat {
             TimeFormat::H12 => "12h",
         }
     }
-    fn label(self) -> &'static str {
-        match self {
-            TimeFormat::H24 => "24-hour (19:00)",
-            TimeFormat::H12 => "12-hour (7:00 PM)",
-        }
+    fn label(self) -> String {
+        theo_i18n::tr(match self {
+            TimeFormat::H24 => "dates-time-24h",
+            TimeFormat::H12 => "dates-time-12h",
+        })
     }
 }
 
@@ -98,11 +99,11 @@ impl Choice for WeekStart {
             WeekStart::Sunday => "sunday",
         }
     }
-    fn label(self) -> &'static str {
-        match self {
-            WeekStart::Monday => "Monday",
-            WeekStart::Sunday => "Sunday",
-        }
+    fn label(self) -> String {
+        theo_i18n::weekday_name(match self {
+            WeekStart::Monday => 0,
+            WeekStart::Sunday => 6,
+        })
     }
 }
 
@@ -116,28 +117,16 @@ impl Choice for NameOrder {
             NameOrder::LastFirst => "last-first",
         }
     }
-    fn label(self) -> &'static str {
-        match self {
-            NameOrder::FirstLast => "First name Last name",
-            NameOrder::LastFirst => "Last name, First name",
-        }
+    fn label(self) -> String {
+        theo_i18n::tr(match self {
+            NameOrder::FirstLast => "common-name-order-first-last",
+            NameOrder::LastFirst => "common-name-order-last-first",
+        })
     }
 }
 
-/// UI languages the app offers. Translations are not written yet: every language uses the
-/// English texts for now (`locales/`), but switching already works end to end.
-/// Languages whose texts are translated. Until a language is here, the app shows English texts,
-/// so `<html lang>` says "en" for screen readers (R-437).
-pub const TRANSLATED: &[&str] = &["en"];
-
-pub const LANGUAGES: &[(&str, &str)] = &[
-    ("en", "English"),
-    ("es", "Español"),
-    ("fr", "Français"),
-    ("de", "Deutsch"),
-    ("it", "Italiano"),
-    ("pt", "Português"),
-];
+/// The UI languages (code, name in that language), all translated (theo-i18n, D-53).
+pub const LANGUAGES: &[(&str, &str)] = &theo_i18n::LANGUAGES;
 
 pub fn language_label(code: &str) -> &'static str {
     LANGUAGES.iter().find(|(c, _)| *c == code).map(|(_, l)| *l).unwrap_or("English")
@@ -151,11 +140,10 @@ pub fn set_device_locale(locale: &str) {
     let _ = DEVICE_LOCALE.set(locale.to_lowercase());
 }
 
-/// The device language, if the app supports it; otherwise English.
+/// The device language, if the app offers it; otherwise English.
 pub fn detected_language() -> String {
     let locale = DEVICE_LOCALE.get().map(String::as_str).unwrap_or("");
-    let primary = locale.split(['-', '_']).next().unwrap_or("");
-    if LANGUAGES.iter().any(|(c, _)| *c == primary) { primary.to_string() } else { "en".to_string() }
+    theo_i18n::supported(locale).unwrap_or("en").to_string()
 }
 
 /// A complete set of preferences (congregation defaults, or the effective values).
@@ -240,11 +228,10 @@ impl Preferences {
     }
 }
 
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-/// The English name of a month (1 = January).
-pub fn month_name(m: u32) -> &'static str {
-    MONTHS[(m.clamp(1, 12) - 1) as usize]
+/// The name of a month (1 = January) in the language in use.
+pub fn month_name(m: u32) -> String {
+    theo_i18n::month_name(m)
 }
 
 /// Today's date in UTC (the time zone of the congregation is applied later, with theo-core).

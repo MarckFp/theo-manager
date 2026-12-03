@@ -3,8 +3,15 @@ use crate::{Redirect, Route};
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
-const STEPS: [&str; 5] = ["Congregation", "Meetings", "Storage", "Security", "Review"];
+/// The number of steps of the wizard (see [`steps`]).
+const STEPS: usize = 5;
+
+/// The names of the steps, in the language in use.
+fn steps() -> Vec<String> {
+    vec![tr("common-congregation"), tr("common-meetings"), tr("account-step-storage"), tr("account-step-security"), tr("account-step-review")]
+}
 
 fn options(list: &[(&str, &str)]) -> Vec<SelectOption> {
     list.iter().map(|(v, l)| SelectOption::new(*v, *l)).collect()
@@ -41,12 +48,17 @@ pub(super) fn time_zones() -> Vec<SelectOption> {
     ])
 }
 
+/// Days stored in English (`"Thursday"`), shown in the language in use.
+fn days(list: &[&str]) -> Vec<SelectOption> {
+    list.iter().map(|d| SelectOption::new(*d, theo_i18n::weekday_from_english(d))).collect()
+}
+
 pub(super) fn weekdays() -> Vec<SelectOption> {
-    options(&[("Monday", "Monday"), ("Tuesday", "Tuesday"), ("Wednesday", "Wednesday"), ("Thursday", "Thursday"), ("Friday", "Friday")])
+    days(&["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"])
 }
 
 pub(super) fn weekend_days() -> Vec<SelectOption> {
-    options(&[("Saturday", "Saturday"), ("Sunday", "Sunday")])
+    days(&["Saturday", "Sunday"])
 }
 
 /// Create a congregation: the minimum data, then Local or Cloud, then the congregation password.
@@ -93,13 +105,13 @@ pub fn NewCongregation() -> Element {
     let has_any = !state.my_congregations().is_empty();
     let score = crate::password::strength(&custom(), &[name().trim()]);
     let t = tried();
-    let name_err = (t && step() == 0 && name().trim().is_empty()).then(|| "Enter the congregation name.".to_string());
-    let first_err = (t && step() == 0 && my_first().trim().is_empty()).then(|| "Enter your first name.".to_string());
-    let last_err = (t && step() == 0 && my_last().trim().is_empty()).then(|| "Enter your last name.".to_string());
-    let gender_err = (t && step() == 0 && my_gender().is_empty()).then(|| "Choose one.".to_string());
-    let custom_err = (t && step() == 3 && own() && !crate::password::meets_rules(&custom())).then(|| "The password does not meet all the rules below.".to_string());
-    let custom2_err = (t && step() == 3 && own() && custom2() != custom()).then(|| "The passwords do not match.".to_string());
-    let saved_err = (t && step() == 3 && !saved()).then(|| "Confirm that you saved the password.".to_string());
+    let name_err = (t && step() == 0 && name().trim().is_empty()).then(|| tr("account-enter-congregation-name"));
+    let first_err = (t && step() == 0 && my_first().trim().is_empty()).then(|| tr("account-enter-first-name"));
+    let last_err = (t && step() == 0 && my_last().trim().is_empty()).then(|| tr("account-enter-last-name"));
+    let gender_err = (t && step() == 0 && my_gender().is_empty()).then(|| tr("account-choose-one"));
+    let custom_err = (t && step() == 3 && own() && !crate::password::meets_rules(&custom())).then(|| tr("account-password-rules-unmet"));
+    let custom2_err = (t && step() == 3 && own() && custom2() != custom()).then(|| tr("account-passwords-differ"));
+    let saved_err = (t && step() == 3 && !saved()).then(|| tr("account-confirm-saved"));
 
     let step_valid = move |s: usize| -> bool {
         match s {
@@ -113,19 +125,19 @@ pub fn NewCongregation() -> Element {
     let storage = if mode() == "cloud" { StorageMode::Cloud { server: cloud_server.clone().unwrap_or_default() } } else { StorageMode::Local };
     let create_server = cloud_server.clone().unwrap_or_default();
     let final_password = if own() { custom() } else { generated() };
-    let is_last = step() + 1 == STEPS.len();
+    let is_last = step() + 1 == STEPS;
 
     rsx! {
         WizardLayout {
-            title: "Create a congregation",
-            subtitle: "Only the basics now. You can add everything else later.",
-            steps: STEPS.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            title: tr("account-wizard-title"),
+            subtitle: tr("account-wizard-subtitle"),
+            steps: steps(),
             current: step(),
             top: rsx! {
                 if has_any {
-                    TextLink { icon: Icon::Close, onclick: move |_| { nav.go_back(); }, "Cancel" }
+                    TextLink { icon: Icon::Close, onclick: move |_| { nav.go_back(); }, {tr("account-cancel")} }
                 } else {
-                    TextLink { icon: Icon::SignOut, onclick: move |_| { state.sign_out(); nav.replace(Route::Landing {}); }, "Sign out" }
+                    TextLink { icon: Icon::SignOut, onclick: move |_| { state.sign_out(); nav.replace(Route::Landing {}); }, {tr("account-sign-out")} }
                 }
             },
             Form {
@@ -135,7 +147,7 @@ pub fn NewCongregation() -> Element {
                         return;
                     }
                     tried.set(false);
-                    if step() + 1 < STEPS.len() {
+                    if step() + 1 < STEPS {
                         step.set(step() + 1);
                         return;
                     }
@@ -162,10 +174,10 @@ pub fn NewCongregation() -> Element {
                         creating.set(false);
                         match result {
                             Ok(_) => {
-                                toaster.success(format!("{} is ready.", name().trim()));
+                                toaster.success(tr!("account-congregation-ready", name = name().trim()));
                                 nav.replace(Route::Dashboard {});
                             }
-                            Err(e) => toaster.error(format!("The congregation could not be created: {e}")),
+                            Err(e) => toaster.error(tr!("account-congregation-not-created", error = e)),
                         }
                     });
                 },
@@ -177,90 +189,90 @@ pub fn NewCongregation() -> Element {
                 },
                 match step() {
                     0 => rsx! {
-                        Heading { level: HeadingLevel::H3, "About the congregation" }
-                        Field { label: "Congregation name", required: true, error: name_err.clone(),
-                            TextInput { value: name(), oninput: move |v| name.set(v), placeholder: "Riverside", invalid: name_err.is_some(), autofocus: true }
+                        Heading { level: HeadingLevel::H3, {tr("account-about-congregation")} }
+                        Field { label: tr("account-congregation-name"), required: true, error: name_err.clone(),
+                            TextInput { value: name(), oninput: move |v| name.set(v), placeholder: tr("account-congregation-name-example"), invalid: name_err.is_some(), autofocus: true }
                         }
-                        Field { label: "Congregation number", help: "Optional. The number your congregation uses, if any.",
+                        Field { label: tr("account-congregation-number"), help: tr("account-congregation-number-help"),
                             TextInput { value: number(), oninput: move |v| number.set(v), kind: InputKind::Number }
                         }
                         Grid { cols: 2,
-                            Field { label: "Meeting language", required: true, help: "Used to import meeting content.",
+                            Field { label: tr("account-meeting-language"), required: true, help: tr("account-meeting-language-help"),
                                 Select { value: language(), options: languages(), onchange: move |v| language.set(v) }
                             }
-                            Field { label: "Time zone", required: true,
+                            Field { label: tr("account-time-zone"), required: true,
                                 Select { value: tz(), options: time_zones(), onchange: move |v| tz.set(v) }
                             }
                         }
-                        Heading { level: HeadingLevel::H3, "About you" }
-                        Text { tone: TextTone::Muted, "You are added to the congregation's users as its administrator. You can complete your details later." }
+                        Heading { level: HeadingLevel::H3, {tr("account-about-you")} }
+                        Text { tone: TextTone::Muted, {tr("account-about-you-help")} }
                         Grid { cols: 2,
-                            Field { label: "Your first name", required: true, error: first_err.clone(),
+                            Field { label: tr("account-your-first-name"), required: true, error: first_err.clone(),
                                 TextInput { value: my_first(), oninput: move |v| my_first.set(v), invalid: first_err.is_some() }
                             }
-                            Field { label: "Your last name", required: true, error: last_err.clone(),
+                            Field { label: tr("account-your-last-name"), required: true, error: last_err.clone(),
                                 TextInput { value: my_last(), oninput: move |v| my_last.set(v), invalid: last_err.is_some() }
                             }
                         }
-                        Field { label: "Gender", required: true, error: gender_err.clone(),
+                        Field { label: tr("common-gender"), required: true, error: gender_err.clone(),
                             Select {
                                 value: my_gender(),
                                 invalid: gender_err.is_some(),
-                                options: vec![SelectOption::new("", "Choose…"), SelectOption::new("male", "Male"), SelectOption::new("female", "Female")],
+                                options: vec![SelectOption::new("", tr("account-choose")), SelectOption::new("male", tr("common-gender-male")), SelectOption::new("female", tr("common-gender-female"))],
                                 onchange: move |v| my_gender.set(v),
                             }
                         }
                     },
                     1 => rsx! {
-                        Heading { level: HeadingLevel::H3, "Meeting times" }
-                        Text { tone: TextTone::Muted, "Schedules are created for these days. Special weeks can be changed later." }
+                        Heading { level: HeadingLevel::H3, {tr("account-meeting-times")} }
+                        Text { tone: TextTone::Muted, {tr("account-meeting-times-help")} }
                         Grid { cols: 2,
-                            Field { label: "Midweek meeting", required: true,
+                            Field { label: tr("common-midweek-meeting"), required: true,
                                 Select { value: mid_day(), options: weekdays(), onchange: move |v| mid_day.set(v) }
                             }
-                            Field { label: "Time", required: true,
+                            Field { label: tr("common-time"), required: true,
                                 TextInput { value: mid_time(), oninput: move |v| mid_time.set(v), kind: InputKind::Time, icon: Icon::Clock }
                             }
-                            Field { label: "Weekend meeting", required: true,
+                            Field { label: tr("common-weekend-meeting"), required: true,
                                 Select { value: wk_day(), options: weekend_days(), onchange: move |v| wk_day.set(v) }
                             }
-                            Field { label: "Time", required: true,
+                            Field { label: tr("common-time"), required: true,
                                 TextInput { value: wk_time(), oninput: move |v| wk_time.set(v), kind: InputKind::Time, icon: Icon::Clock }
                             }
                         }
                     },
                     2 => rsx! {
-                        Heading { level: HeadingLevel::H3, "Where should the data live?" }
+                        Heading { level: HeadingLevel::H3, {tr("account-where-data")} }
                         ChoiceCards {
                             value: mode(),
                             onchange: move |v| mode.set(v),
                             choices: vec![
-                                Choice { value: "local".into(), title: "Local".into(), icon: Icon::Local,
-                                    description: "Only on this device. Works offline. Best if you organise everything yourself.".into() },
-                                Choice { value: "cloud".into(), title: "Cloud".into(), icon: Icon::Cloud,
-                                    description: "On your congregation's server, encrypted. Invite others and use any device.".into() },
+                                Choice { value: "local".into(), title: tr("account-local"), icon: Icon::Local,
+                                    description: tr("account-local-choice-help") },
+                                Choice { value: "cloud".into(), title: tr("account-cloud"), icon: Icon::Cloud,
+                                    description: tr("account-cloud-choice-help") },
                             ],
                         }
                         if mode() == "cloud" {
                             if let Some(url) = cloud_server.clone() {
-                                Alert { tone: Tone::Info, title: "On {url}",
-                                    "The server of your account. It stores only encrypted data, and only the members of the congregation can reach it."
+                                Alert { tone: Tone::Info, title: tr!("account-on-server", server = url.as_str()),
+                                    {tr("account-on-server-help")}
                                 }
                             } else {
-                                Alert { tone: Tone::Warning, title: "A Cloud account is needed",
-                                    "Cloud congregations live on the server of your account. Sign up or log in with a Cloud account to create one."
+                                Alert { tone: Tone::Warning, title: tr("account-cloud-account-needed"),
+                                    {tr("account-cloud-account-needed-help")}
                                 }
                             }
                         }
                     },
                     3 => rsx! {
-                        Heading { level: HeadingLevel::H3, "Congregation password" }
-                        Alert { tone: Tone::Warning, title: "Nobody can recover this password",
-                            "It encrypts all congregation data. If it is lost, the data cannot be opened by anyone, including us. Write it down and keep it safe."
+                        Heading { level: HeadingLevel::H3, {tr("account-congregation-password")} }
+                        Alert { tone: Tone::Warning, title: tr("account-no-recovery"),
+                            {tr("account-no-recovery-help")}
                         }
                         if !own() {
                             Stack { gap: Gap::Sm,
-                                Text { tone: TextTone::Strong, "Your generated password" }
+                                Text { tone: TextTone::Strong, {tr("account-generated-password")} }
                                 Code { "{generated}" }
                                 Cluster {
                                     super::CopyButton { text: generated() }
@@ -271,30 +283,30 @@ pub fn NewCongregation() -> Element {
                         Switch {
                             checked: own(),
                             onchange: move |v| own.set(v),
-                            label: "Choose my own password",
-                            description: "A generated passphrase is stronger and easier to remember.",
+                            label: tr("account-own-password"),
+                            description: tr("account-own-password-help"),
                         }
                         if own() {
-                            Field { label: "Password", required: true, error: custom_err.clone(),
+                            Field { label: tr("account-password"), required: true, error: custom_err.clone(),
                                 PasswordInput { value: custom(), oninput: move |v| custom.set(v), autocomplete: "new-password", strength: Some(score), invalid: custom_err.is_some() }
                                 RuleChecklist { rules: crate::password::rules(&custom()) }
                             }
-                            Field { label: "Repeat password", required: true, error: custom2_err.clone(),
+                            Field { label: tr("account-repeat-password"), required: true, error: custom2_err.clone(),
                                 PasswordInput { value: custom2(), oninput: move |v| custom2.set(v), autocomplete: "new-password", invalid: custom2_err.is_some() }
                             }
                         }
-                        Field { label: "Confirmation", error: saved_err.clone(),
-                            Checkbox { checked: saved(), onchange: move |v| saved.set(v), label: "I have written down the congregation password. I understand that nobody can recover it." }
+                        Field { label: tr("account-confirmation"), error: saved_err.clone(),
+                            Checkbox { checked: saved(), onchange: move |v| saved.set(v), label: tr("account-saved-password-check") }
                         }
                     },
                     _ => rsx! {
-                        Heading { level: HeadingLevel::H3, "Check and create" }
+                        Heading { level: HeadingLevel::H3, {tr("account-check-and-create")} }
                         ItemList {
                             items: vec![
-                                ListEntry { icon: Icon::Congregation, title: name().trim().to_string(), subtitle: if number().is_empty() { "No number".into() } else { format!("Number {}", number()) }, meta: language().to_uppercase() },
-                                ListEntry { icon: Icon::Meetings, title: format!("Midweek: {} {}", mid_day(), mid_time()), subtitle: format!("Weekend: {} {}", wk_day(), wk_time()), meta: tz() },
-                                ListEntry { icon: storage.icon(), title: storage.label(), subtitle: match &storage { StorageMode::Cloud { server } => server.clone(), StorageMode::Local => "Nothing leaves this device".into() }, meta: String::new() },
-                                ListEntry { icon: Icon::Key, title: "Congregation password".into(), subtitle: if own() { "Your own password".into() } else { "Generated passphrase".into() }, meta: format!("{} characters", final_password.chars().count()) },
+                                ListEntry { icon: Icon::Congregation, title: name().trim().to_string(), subtitle: if number().is_empty() { tr("account-no-number") } else { tr!("account-number", number = number()) }, meta: language().to_uppercase() },
+                                ListEntry { icon: Icon::Meetings, title: tr!("account-review-midweek", day = theo_i18n::weekday_from_english(&mid_day()), time = mid_time()), subtitle: tr!("account-review-weekend", day = theo_i18n::weekday_from_english(&wk_day()), time = wk_time()), meta: tz() },
+                                ListEntry { icon: storage.icon(), title: storage.label(), subtitle: match &storage { StorageMode::Cloud { server } => server.clone(), StorageMode::Local => tr("account-nothing-leaves-device") }, meta: String::new() },
+                                ListEntry { icon: Icon::Key, title: tr("account-congregation-password"), subtitle: if own() { tr("account-own-password-short") } else { tr("account-generated-passphrase") }, meta: tr!("account-characters", count = final_password.chars().count()) },
                             ],
                         }
                     },

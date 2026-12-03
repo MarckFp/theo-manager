@@ -1,0 +1,352 @@
+# meetings: textos en español. Los ids empiezan por "meetings-".
+
+## Secciones y tipos de partes (términos oficiales, ver el glosario)
+
+meetings-section-treasures = Tesoros de la Biblia
+meetings-section-ministry = Seamos mejores maestros
+meetings-section-living = Nuestra vida cristiana
+
+meetings-kind-treasures-talk = Discurso de Tesoros
+meetings-kind-spiritual-gems = Busquemos perlas escondidas
+meetings-kind-bible-reading = Lectura de la Biblia
+meetings-kind-starting-conversation = Empiece conversaciones
+meetings-kind-following-up = Haga revisitas
+meetings-kind-making-disciples = Haga discípulos
+meetings-kind-explaining-beliefs = Explique sus creencias
+meetings-kind-student-talk = Discurso (estudiante)
+meetings-kind-discussion = Análisis sobre la predicación
+meetings-kind-living = Parte de Nuestra vida cristiana
+meetings-kind-bible-study = Estudio bíblico de la congregación
+meetings-kind-other = Otra parte
+
+## Funciones
+
+meetings-part = Parte
+meetings-role-assistant = Ayudante
+meetings-role-reader = Lector
+meetings-role-aux-counselor = Consejero de la sala auxiliar
+meetings-opening-prayer = Oración inicial
+meetings-closing-prayer = Oración final
+meetings-role-part-assistant = { $part } · ayudante
+meetings-role-part-reader = { $part } · lector
+meetings-role-part-aux = { $part } · sala auxiliar
+meetings-role-part-aux-assistant = { $part } · ayudante · sala auxiliar
+meetings-slot-aux-counselor = Consejero sala aux.
+meetings-slot-conductor = Conductor
+meetings-slot-student = Estudiante
+meetings-slot-speaker = Orador
+meetings-slot-aux = Sala aux.
+meetings-slot-aux-assistant = Ayudante sala aux.
+meetings-aux-classroom = Sala auxiliar
+
+## Reunión de entre semana: errores
+
+meetings-error-minutes = Escribe los minutos, por ejemplo 5.
+meetings-error-minutes-range = Una parte dura de 1 a 120 minutos.
+meetings-error-no-plan = Esta semana todavía no tiene programa.
+meetings-error-part-title = Ponle un título a la parte.
+meetings-error-section-gone = Esta sección ya no existe.
+meetings-error-section-title = Ponle un título a la sección.
+
+## Reunión de entre semana: página
+
+meetings-midweek-subtitle = { $congregation } · Nuestra Vida y Ministerio Cristianos
+meetings-no-access = No tienes acceso a la reunión de entre semana
+meetings-no-access-help = Tus propias asignaciones están en Mis asignaciones, en la página de inicio.
+meetings-statistics = Estadísticas
+meetings-status-sent = Enviado
+meetings-status-not-sent = No enviado
+meetings-status-changed = Cambiado · no enviado
+meetings-plan-updated = { $count ->
+    [one] Programa actualizado desde la guía de actividades (1 semana).
+   *[other] Programa actualizado desde la guía de actividades ({ $count } semanas).
+}
+meetings-fill-partial = { $filled ->
+    [one] 1 lugar asignado.
+   *[other] { $filled } lugares asignados.
+} { $left } siguen vacíos: nadie cumple los requisitos.
+meetings-fill-nothing = Todos los lugares ya tienen a alguien.
+meetings-fill-done = { $filled ->
+    [one] 1 lugar asignado.
+   *[other] { $filled } lugares asignados.
+}
+meetings-cleared = Asignaciones borradas.
+meetings-getting-plan = Obteniendo el programa…
+meetings-refresh-plan = Actualizar programa
+meetings-get-plan = Obtener el programa
+meetings-autofill = Rellenar
+meetings-fill-month = Rellenar el mes
+meetings-fill-week = Rellenar esta semana
+meetings-fill-help = El mejor candidato para cada lugar vacío
+meetings-clear-month = Vaciar el mes
+meetings-clear-week = Vaciar esta semana
+meetings-clear-help = Deja todos los lugares vacíos
+meetings-send = Enviar
+meetings-send-count = Enviar ({ $count })
+meetings-getting-plan-title = Obteniendo el programa de la reunión…
+meetings-getting-plan-help = La guía de actividades se descarga de jw.org y se lee en este dispositivo.
+meetings-send-month-title = ¿Enviar { $month }?
+meetings-send-week-title = ¿Enviar esta semana?
+meetings-send-message = Todos los que pueden ver la reunión de entre semana ven las asignaciones tal como están ahora, y solo reciben un aviso las personas cuyas partes son nuevas, cambiaron o se quitaron.
+meetings-weeks-sent = { $count ->
+    [one] 1 semana enviada.
+   *[other] { $count } semanas enviadas.
+}
+meetings-settings-title = Ajustes de la reunión de entre semana
+meetings-aux-classroom-help = Un segundo salón para la lectura de la Biblia y las partes de los estudiantes, con su propio consejero. Las semanas nuevas la usan; cada semana se puede desactivar.
+
+## Guía de actividades
+
+meetings-workbook-week-missing = Esta semana todavía no está en las guías de actividades.
+meetings-file-needed-title = Obtén la guía de actividades en dos pasos
+meetings-file-needed-help = { $reason } Descarga el archivo oficial de jw.org y luego elígelo aquí. Solo se lee en este dispositivo.
+meetings-file-download = 1. Descargar de jw.org
+meetings-file-choose = 2. Elegir el archivo
+meetings-workbook-read = { $count ->
+    [one] Guía de actividades leída: 1 semana.
+   *[other] Guía de actividades leída: { $count } semanas.
+}
+meetings-workbook-not-on-device = La guía de actividades no está en este dispositivo
+meetings-workbook-error-invalid = El archivo no es un EPUB válido.
+meetings-workbook-error-too-big = El archivo es demasiado grande para una guía de actividades.
+meetings-workbook-error-compression = El EPUB usa una compresión que la aplicación no puede leer.
+meetings-workbook-error-no-contents = El EPUB no tiene índice.
+meetings-workbook-error-no-weeks = No se encontraron semanas de reunión. ¿Es una Guía de actividades para la reunión Vida y Ministerio?
+meetings-workbook-error-unreachable = No se pudo conectar con jw.org: { $error }
+meetings-workbook-error-not-available = Esta guía de actividades todavía no está disponible en este idioma.
+meetings-workbook-error-browser = Los navegadores no pueden descargar la guía de actividades por sí solos.
+meetings-workbook-error-download = No se pudo descargar la guía de actividades: { $error }
+
+## Semana
+
+meetings-away-that-day = Ausente ese día
+meetings-no-plan = Todavía no hay programa para esta semana
+meetings-no-plan-help-planner = La guía de actividades se obtiene sola cuando está disponible. También puedes preparar la semana a mano.
+meetings-no-plan-help = Aparece aquí cuando los encargados lo hayan preparado.
+meetings-plan-by-hand = Preparar esta semana a mano
+meetings-not-sent-yet = Todavía no enviado
+meetings-not-sent-yet-short = Todavía no enviado.
+meetings-not-sent-yet-help = Las asignaciones de esta semana aparecen aquí cuando se envían.
+meetings-time-minutes = { $time } · { $minutes } min
+meetings-time-minutes-counsel = { $time } · { $minutes } min + { $counsel } de consejo
+meetings-span-minutes = { $from } – { $to } · { $minutes } min
+meetings-places-filled = { $filled } de { $places } lugares
+meetings-event-no-meeting = Normalmente no hay reunión de entre semana esta semana. Activa "No hay reunión esta semana".
+meetings-event-in-week = Este evento es en la semana de la reunión.
+meetings-reading-not-set = Lectura de la Biblia sin indicar
+meetings-songs-list = { " · " }Canciones { $songs }
+meetings-reading-and-songs = Lectura y canciones
+meetings-reading-and-songs-title = Lectura de la Biblia y canciones
+meetings-no-meeting = No hay reunión
+meetings-no-meeting-week = No hay reunión esta semana
+meetings-no-meeting-week-help = Por ejemplo, una semana de asamblea.
+meetings-aux-this-week = Sala auxiliar esta semana
+meetings-aux-this-week-help = La lectura de la Biblia y las partes de los estudiantes se presentan en los dos salones.
+meetings-nothing-to-assign = No hay nada que asignar.
+meetings-opening = Inicio
+meetings-closing = Conclusión
+meetings-chairman-help = Preside toda la reunión.
+meetings-opening-comments = Palabras de introducción
+meetings-concluding-comments = Palabras de conclusión
+meetings-by-the-chairman = A cargo del presidente.
+meetings-section-up = Subir la sección
+meetings-section-down = Bajar la sección
+meetings-no-parts = No hay partes.
+meetings-add-part = Añadir parte
+meetings-edit-part = Editar parte
+meetings-delete-section = Eliminar sección
+meetings-add-section = Añadir sección
+meetings-add-section-help = Por ejemplo, para la visita del superintendente de circuito.
+meetings-section-added = Sección añadida.
+meetings-delete-section-title = ¿Eliminar esta sección?
+meetings-delete-section-message = Sus partes y sus asignaciones se eliminan de esta semana.
+meetings-opening-song = Canción inicial
+meetings-middle-song = Canción intermedia
+meetings-closing-song = Canción final
+
+## Elegir a una persona
+
+meetings-ago-this-week = esta semana
+meetings-ago-weeks = { $count ->
+    [one] hace 1 semana
+   *[other] hace { $count } semanas
+}
+meetings-ago-months = { $count ->
+    [one] hace 1 mes
+   *[other] hace { $count } meses
+}
+meetings-last-this-part = Esta parte { $when }
+meetings-never-this-part = Nunca tuvo esta parte
+meetings-last-any-part = alguna parte { $when }
+meetings-never-any-part = nunca ninguna parte
+meetings-away = Ausente
+meetings-also = También: { $role }
+meetings-group-available = Disponibles
+meetings-group-busy = Ya tienen una parte esta semana
+meetings-choose-help = { $day } · Primero quienes llevan más tiempo sin esta parte.
+meetings-choose-nobody = Nadie tiene el privilegio para esta parte. Asígnalo en Usuarios › Privilegios.
+
+## Diálogo de la parte
+
+meetings-part-saved = Parte guardada.
+meetings-part-deleted = Parte eliminada.
+meetings-part-help = Los cambios se mantienen cuando se actualiza la guía de actividades.
+meetings-part-kind = Tipo
+meetings-part-kind-help = Decide quién puede tenerla.
+
+## Mes y estadísticas
+
+meetings-no-plan-yet = Todavía no hay programa.
+meetings-open-week = Abrir la semana
+meetings-last-months = Últimos { $count } meses
+meetings-stat-planned-weeks = semanas programadas
+meetings-stat-places-filled = Lugares asignados
+meetings-stat-had-part = Tuvieron una parte
+meetings-stat-with-privilege = con un privilegio
+meetings-stat-parts-per-person = Partes por persona
+meetings-stat-on-average = de promedio
+meetings-stat-per-person = Asignaciones por persona
+meetings-stat-nobody = Nadie tiene todavía un privilegio de la reunión de entre semana.
+meetings-parts-count = { $count ->
+    [one] 1 parte
+   *[other] { $count } partes
+}
+meetings-stat-longest = Más tiempo sin una parte
+meetings-last-part = Última parte { $when }
+meetings-never-part = Nunca tuvo una parte
+meetings-stat-by-kind = Partes por tipo
+
+## Exportar
+
+meetings-export-song-opening-prayer = Canción { $number } · oración inicial
+meetings-export-song-closing-prayer = Canción { $number } · oración final
+meetings-export-part = { $number }. { $title } ({ $minutes } min)
+meetings-export-assigned = Asignado
+meetings-export-second = Ayudante o lector
+meetings-export-as-sent = { $range } · como se envió
+meetings-export-count = { $count ->
+    [one] 1 reunión.
+   *[other] { $count } reuniones.
+}
+meetings-export-empty = No hay reuniones que exportar en estos meses.
+meetings-export-title = Exportar la reunión de entre semana
+meetings-export-help = Todas las reuniones de los meses elegidos, una línea por parte, con la hora y quién la tiene.
+meetings-export-how-many = Cuántos meses
+
+## La reunión de esta semana (inicio)
+
+meetings-day-no-meeting = { $day } · no hay reunión
+meetings-line-part-aux = { $number }. { $title } · sala aux.
+
+## Reunión del fin de semana
+
+meetings-weekend-hospitality = Hospitalidad
+meetings-weekend-wt-conductor = Conductor del Estudio de La Atalaya
+meetings-weekend-wt-reader = Lector de La Atalaya
+meetings-weekend-talk-number = Discurso público { $number }
+meetings-weekend-talk-and-prayer = Discurso público y oración final
+meetings-weekend-talk-number-and-prayer = Discurso público { $number } y oración final
+meetings-weekend-chairman-and-prayer = Presidente y oración inicial
+meetings-outgoing-talk = Discurso fuera
+meetings-circuit-overseer = Superintendente de circuito
+meetings-talk-number = Discurso { $number }
+meetings-talk-not-chosen = Discurso sin elegir
+meetings-talk-no-speaker = { $talk } · todavía sin orador
+meetings-error-not-a-speaker = Este hermano no presenta discursos públicos.
+meetings-error-choose-visiting-speaker = Elige un orador visitante de la lista.
+meetings-error-not-talk-number = { $number } no es un número de discurso.
+meetings-error-add-week-first = Primero añade la semana.
+meetings-error-co-gives-talk = El superintendente de circuito presenta el discurso esta semana.
+
+## Discursos públicos
+
+meetings-error-not-talk-numbers = Estos no son números de discurso: { $list }.
+meetings-error-congregation-name = Escribe el nombre de la congregación.
+meetings-error-congregation-exists = Ya hay una congregación con este nombre.
+meetings-error-not-email = "{ $email }" no es un correo electrónico.
+meetings-error-congregation-has-speakers = Primero mueve o elimina a los oradores de esta congregación.
+meetings-error-congregation-has-talks = Esta congregación tiene discursos fuera. Elimínalos primero.
+meetings-error-speaker-name = Escribe el nombre y el apellido del orador.
+meetings-error-speaker-congregation = Elige la congregación del orador.
+meetings-error-speaker-privilege = Solo los hermanos con el privilegio de discurso público presentan discursos públicos.
+meetings-unknown-person = Persona desconocida
+meetings-unknown-speaker = Orador desconocido
+meetings-warning-talk-not-in-use = El discurso { $number } está marcado como fuera de uso.
+meetings-warning-talk-not-in-list = El discurso { $number } no está en la lista del orador.
+meetings-warning-talk-repeated = El discurso { $number } también se presenta en la semana del { $week }.
+meetings-error-talk-date = Escribe la fecha del discurso.
+meetings-error-choose-speaker = Elige al orador.
+meetings-error-not-outgoing-speaker = Este hermano no presenta discursos públicos en otras congregaciones.
+meetings-error-choose-congregation = Elige la congregación.
+meetings-error-time = Escribe la hora como HH:MM.
+meetings-warning-speaker-away = El orador tiene una ausencia ese día.
+meetings-warning-speaker-weekend-part = El orador tiene una parte en la reunión del fin de semana aquí esa semana.
+meetings-warning-outgoing-per-month = El orador tiene { $count } discursos fuera este mes.
+meetings-outgoing-title = Discurso público en { $congregation }
+meetings-outgoing-title-time = Discurso público en { $congregation } a las { $time }
+meetings-outgoing-title-talk = Discurso público en { $congregation }, discurso { $number }
+meetings-outgoing-title-time-talk = Discurso público en { $congregation } a las { $time }, discurso { $number }
+
+## Asistencia a las reuniones
+
+meetings-attendance-title = Asistencia a las reuniones
+meetings-attendance-subtitle = { $congregation } · Cuántos asisten a cada reunión, mes a mes
+meetings-attendance-csv-help = El registro anual, para hojas de cálculo
+meetings-attendance-months = Meses
+meetings-attendance-service-year = Año de servicio { $year }
+meetings-attendance-delta = { $diff } frente a { $against }
+meetings-attendance-col-midweek-meetings = Reuniones entre semana
+meetings-attendance-col-midweek-total = Total entre semana
+meetings-attendance-col-midweek-average = Promedio entre semana
+meetings-attendance-col-weekend-meetings = Reuniones fin de semana
+meetings-attendance-col-weekend-total = Total fin de semana
+meetings-attendance-col-weekend-average = Promedio fin de semana
+meetings-attendance-nothing-entered = Todavía no se anotó nada
+meetings-attendance-month-average = Promedio: entre semana { $midweek } · fin de semana { $weekend }
+meetings-attendance-not-entered = Sin anotar
+meetings-meetings-count = { $count ->
+    [one] 1 reunión
+   *[other] { $count } reuniones
+}
+meetings-attendance-empty-year = No hay asistencia en este año de servicio
+meetings-attendance-empty-year-help = Anota la asistencia de un mes en la pestaña Meses.
+meetings-attendance-peak-week = { $meeting } · { $month }, semana { $week }
+meetings-attendance-both-averages = Entre semana { $midweek } · fin de semana { $weekend }
+meetings-attendance-midweek-average = Reunión de entre semana (promedio)
+meetings-attendance-weekend-average = Reunión del fin de semana (promedio)
+meetings-attendance-highest = Asistencia más alta
+meetings-attendance-vs-publishers = Promedio del fin de semana frente a publicadores
+meetings-publishers-count = { $count ->
+    [one] 1 publicador
+   *[other] { $count } publicadores
+}
+meetings-attendance-per-month = Asistencia promedio por mes
+meetings-attendance-ranked = Meses por asistencia promedio
+meetings-attendance-ranked-help = Las dos reuniones juntas, de mayor a menor.
+meetings-attendance-highlights = Lo más destacado
+meetings-attendance-best-month = Mejor mes: { $month }
+meetings-attendance-lowest-month = Mes más bajo: { $month }
+meetings-attendance-average-detail = Promedio { $average } · { $detail }
+meetings-attendance-more-weekend = { $count ->
+    [one] 1 persona más en la reunión del fin de semana
+   *[other] { $count } personas más en la reunión del fin de semana
+}
+meetings-attendance-fewer-weekend = { $count ->
+    [one] 1 persona menos en la reunión del fin de semana
+   *[other] { $count } personas menos en la reunión del fin de semana
+}
+meetings-attendance-gap-percent = { $percent } comparado con la reunión de entre semana, de promedio
+meetings-attendance-recorded = { $count ->
+    [one] 1 reunión anotada
+   *[other] { $count } reuniones anotadas
+}
+meetings-attendance-recorded-detail = { $midweek } entre semana, { $weekend } fin de semana · { $people } personas en total
+meetings-attendance-yearly-record = Registro anual
+meetings-attendance-caption = Asistencia a las reuniones, año de servicio { $year }
+meetings-attendance-month-not-found = Mes no encontrado
+meetings-attendance-no-record = No hay registro para este mes
+meetings-attendance-no-record-help = Elige un mes de la lista.
+meetings-attendance-week-n = Semana { $number }
+meetings-attendance-card = Asistencia
+meetings-attendance-help = Cuenta a todos los presentes en cada reunión, en persona y por videoconferencia juntos. Deja una semana vacía cuando no hubo reunión (por ejemplo, durante una asamblea).
+meetings-attendance-autosave = Los cambios se guardan automáticamente.

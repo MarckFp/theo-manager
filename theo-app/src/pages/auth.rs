@@ -3,11 +3,12 @@ use crate::{next_after_sign_in, Redirect, Route};
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 fn location_segments() -> Vec<Segment> {
     vec![
-        Segment { value: "device".into(), label: "This device".into(), icon: Some(Icon::Local) },
-        Segment { value: "cloud".into(), label: "Cloud".into(), icon: Some(Icon::Cloud) },
+        Segment { value: "device".into(), label: tr("account-location-device"), icon: Some(Icon::Local) },
+        Segment { value: "cloud".into(), label: tr("account-cloud"), icon: Some(Icon::Cloud) },
     ]
 }
 
@@ -33,28 +34,28 @@ pub fn Login() -> Element {
         return rsx! { Redirect { to: next_after_sign_in(&state) } };
     }
 
-    let user_err = (submitted() && username().trim().is_empty()).then(|| "Enter your username.".to_string());
-    let pass_err = (submitted() && password().is_empty()).then(|| "Enter your password.".to_string());
+    let user_err = (submitted() && username().trim().is_empty()).then(|| tr("account-enter-username"));
+    let pass_err = (submitted() && password().is_empty()).then(|| tr("account-enter-password"));
 
     rsx! {
         AuthLayout {
-            title: "Welcome back",
-            subtitle: "Log in to open your congregations.",
+            title: tr("account-login-title"),
+            subtitle: tr("account-login-subtitle"),
             // "Home" only exists in the browser; installed apps have no landing page (R-063).
             top: if crate::platform::IS_WEB {
-                Some(rsx! { TextLink { icon: Icon::Home, onclick: move |_| { nav.push(Route::Landing {}); }, "Home" } })
+                Some(rsx! { TextLink { icon: Icon::Home, onclick: move |_| { nav.push(Route::Landing {}); }, {tr("common-home")} } })
             } else {
                 None
             },
             footer: rsx! {
                 Stack { gap: Gap::Sm, align: Align::Center,
                     Cluster { justify: Justify::Center, gap: Gap::Xs,
-                        "No account yet?"
-                        TextLink { onclick: move |_| { nav.push(Route::Signup {}); }, "Sign up" }
+                        {tr("account-no-account-yet")}
+                        TextLink { onclick: move |_| { nav.push(Route::Signup {}); }, {tr("account-sign-up")} }
                     }
                     Cluster { justify: Justify::Center, gap: Gap::Xs,
-                        "Got an invite link?"
-                        TextLink { onclick: move |_| { nav.push(Route::Join {}); }, "Join a congregation" }
+                        {tr("account-got-invite")}
+                        TextLink { onclick: move |_| { nav.push(Route::Join {}); }, {tr("account-join-congregation")} }
                     }
                     ActionButton {
                         action: Action::TryDemo,
@@ -96,10 +97,10 @@ pub fn Login() -> Element {
                 if cloud {
                     Segmented { value: location(), options: location_segments(), onchange: move |v| location.set(v) }
                 }
-                Field { label: "Username", required: true, error: user_err.clone(),
+                Field { label: tr("account-username"), required: true, error: user_err.clone(),
                     TextInput { value: username(), oninput: move |v| username.set(v), autocomplete: "username", icon: Icon::User, invalid: user_err.is_some(), autofocus: true }
                 }
-                Field { label: "Password", required: true, error: pass_err.clone(),
+                Field { label: tr("account-password"), required: true, error: pass_err.clone(),
                     PasswordInput { value: password(), oninput: move |v| password.set(v), autocomplete: "current-password", invalid: pass_err.is_some() }
                 }
             }
@@ -128,25 +129,25 @@ pub fn Signup() -> Element {
 
     let score = crate::password::strength(&password(), &[username().trim(), name().trim()]);
     let s = submitted();
-    let name_err = (s && name().trim().is_empty()).then(|| "Enter your name.".to_string());
-    let user_err = (s && username().trim().len() < 3).then(|| "Use at least 3 characters.".to_string());
-    let pass_err = (s && score < 3).then(|| "Use a stronger password (at least “Strong”).".to_string());
-    let confirm_err = (s && confirm() != password()).then(|| "The passwords do not match.".to_string());
+    let name_err = (s && name().trim().is_empty()).then(|| tr("account-enter-name"));
+    let user_err = (s && username().trim().len() < 3).then(|| tr("account-username-too-short"));
+    let pass_err = (s && score < 3).then(|| tr("account-password-too-weak"));
+    let confirm_err = (s && confirm() != password()).then(|| tr("account-passwords-differ"));
 
     rsx! {
         AuthLayout {
-            title: "Create your account",
-            subtitle: "Then you create your congregation, or join one.",
+            title: tr("account-signup-title"),
+            subtitle: tr("account-signup-subtitle"),
             // "Home" only exists in the browser; installed apps have no landing page (R-063).
             top: if crate::platform::IS_WEB {
-                Some(rsx! { TextLink { icon: Icon::Home, onclick: move |_| { nav.push(Route::Landing {}); }, "Home" } })
+                Some(rsx! { TextLink { icon: Icon::Home, onclick: move |_| { nav.push(Route::Landing {}); }, {tr("common-home")} } })
             } else {
                 None
             },
             footer: rsx! {
                 Cluster { justify: Justify::Center, gap: Gap::Xs,
-                    "Already have an account?"
-                    TextLink { onclick: move |_| { nav.push(Route::Login {}); }, "Log in" }
+                    {tr("account-have-account")}
+                    TextLink { onclick: move |_| { nav.push(Route::Login {}); }, {tr("account-log-in")} }
                 }
             },
             Form {
@@ -180,21 +181,21 @@ pub fn Signup() -> Element {
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 if cloud {
-                    Field { label: "Where should your account live?",
-                        help: if location() == "cloud" { "On the Theo Manager Cloud: use it on any device, and share congregations with others. Everything is encrypted on your device first." } else { "Only on this device, for congregations that stay on this device." },
+                    Field { label: tr("account-where-account"),
+                        help: if location() == "cloud" { tr("account-where-account-cloud-help") } else { tr("account-where-account-device-help") },
                         Segmented { value: location(), options: location_segments(), onchange: move |v| location.set(v) }
                     }
                 }
-                Field { label: "Your name", required: true, error: name_err.clone(),
+                Field { label: tr("account-your-name"), required: true, error: name_err.clone(),
                     TextInput { value: name(), oninput: move |v| name.set(v), autocomplete: "name", invalid: name_err.is_some(), autofocus: true }
                 }
-                Field { label: "Username", required: true, error: user_err.clone(), help: "Not your real name: the server can see usernames.",
+                Field { label: tr("account-username"), required: true, error: user_err.clone(), help: tr("account-username-help"),
                     TextInput { value: username(), oninput: move |v| username.set(v), autocomplete: "username", icon: Icon::User, invalid: user_err.is_some() }
                 }
-                Field { label: "Password", required: true, error: pass_err.clone(), help: "For your account only. The congregation gets its own password.",
+                Field { label: tr("account-password"), required: true, error: pass_err.clone(), help: tr("account-password-help"),
                     PasswordInput { value: password(), oninput: move |v| password.set(v), autocomplete: "new-password", strength: Some(score), invalid: pass_err.is_some() }
                 }
-                Field { label: "Repeat password", required: true, error: confirm_err.clone(),
+                Field { label: tr("account-repeat-password"), required: true, error: confirm_err.clone(),
                     PasswordInput { value: confirm(), oninput: move |v| confirm.set(v), autocomplete: "new-password", invalid: confirm_err.is_some() }
                 }
             }

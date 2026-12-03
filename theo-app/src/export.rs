@@ -369,7 +369,8 @@ pub fn pdf(t: &Table) -> Vec<u8> {
     }
     let n = pages.len();
     for (i, c) in pages.iter_mut().enumerate() {
-        text_op(c, "F1", 8.0, M, M - 14.0, &format!("{} · page {} of {}", t.title, i + 1, n), true);
+        let footer = theo_i18n::tr!("settings-pdf-footer", title = t.title.as_str(), page = i + 1, pages = n);
+        text_op(c, "F1", 8.0, M, M - 14.0, &footer, true);
     }
 
     // Objects: 1 catalog, 2 pages, 3 Helvetica, 4 Helvetica-Bold, then (page, content) pairs.
@@ -466,7 +467,7 @@ mod tests {
             subtitle: "Sample with invented data".into(),
             columns: vec!["Name".into(), "Type".into(), "Mobile phone".into()],
             widths: vec![2.0, 2.0, 1.5],
-            rows: d.people.iter().map(|p| vec![format!("{} {}", p.first_name, p.last_name), p.publisher_type.label().into(), p.mobile_phone.clone().unwrap_or_default()]).collect(),
+            rows: d.people.iter().map(|p| vec![format!("{} {}", p.first_name, p.last_name), p.publisher_type.label(), p.mobile_phone.clone().unwrap_or_default()]).collect(),
         };
         for f in [Format::Csv, Format::Docx, Format::Pdf] {
             std::fs::write(dir.join(format!("sample.{}", f.extension())), render(&t, f)).ok();

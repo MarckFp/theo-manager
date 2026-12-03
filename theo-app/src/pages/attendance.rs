@@ -9,6 +9,7 @@ use crate::reports::{month_label, service_year, service_year_label, short_month,
 use crate::state::use_app_state;
 use crate::Route;
 use dioxus::prelude::*;
+use theo_i18n::tr;
 use theo_ui::*;
 
 fn this_month() -> Ym {
@@ -48,7 +49,7 @@ fn delta(now: Option<f64>, before: Option<f64>, against: &str) -> (Option<String
                 -1 => Trend::Down,
                 _ => Trend::Flat,
             };
-            (Some(format!("{}{d} vs {against}", if d > 0 { "+" } else { "" })), trend)
+            (Some(theo_i18n::tr!("meetings-attendance-delta", diff = format!("{}{d}", if d > 0 { "+" } else { "" }), against = against)), trend)
         }
         _ => (None, Trend::Flat),
     }
@@ -75,7 +76,7 @@ fn year_rows(dir: &Directory, start: i32) -> (Vec<Vec<String>>, Vec<String>) {
             row
         })
         .collect();
-    let mut footer = vec!["Service year".to_string()];
+    let mut footer = vec![tr("common-service-year")];
     footer.extend(cells(dir.year_totals(start, Meeting::Midweek)));
     footer.extend(cells(dir.year_totals(start, Meeting::Weekend)));
     (rows, footer)
@@ -103,11 +104,19 @@ pub fn AttendancePage() -> Element {
             let Some(format) = Format::parse(&id) else { return };
             let (mut rows, footer) = year_rows(&dir, year);
             rows.push(footer);
-            let columns = ["Month", "Midweek meetings", "Midweek total", "Midweek average", "Weekend meetings", "Weekend total", "Weekend average"];
+            let columns = [
+                "common-month",
+                "meetings-attendance-col-midweek-meetings",
+                "meetings-attendance-col-midweek-total",
+                "meetings-attendance-col-midweek-average",
+                "meetings-attendance-col-weekend-meetings",
+                "meetings-attendance-col-weekend-total",
+                "meetings-attendance-col-weekend-average",
+            ];
             let table = Table {
-                title: format!("{congregation} · Meeting attendance"),
-                subtitle: format!("Service year {}", service_year_label(year)),
-                columns: columns.iter().map(|c| c.to_string()).collect(),
+                title: format!("{congregation} · {}", tr("meetings-attendance-title")),
+                subtitle: theo_i18n::tr!("meetings-attendance-service-year", year = service_year_label(year)),
+                columns: columns.iter().map(|c| tr(c)).collect(),
                 widths: vec![2.0, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2],
                 rows,
             };
@@ -115,19 +124,20 @@ pub fn AttendancePage() -> Element {
         }
     };
 
+    let subtitle = theo_i18n::tr!("meetings-attendance-subtitle", congregation = congregation);
     rsx! {
         Page {
-            title: "Meeting attendance",
-            subtitle: "{congregation} · How many attend each meeting, month by month",
+            title: tr("meetings-attendance-title"),
+            subtitle,
             actions: rsx! {
-                super::users::ExportMenu { csv_description: "The yearly record, for spreadsheets", onselect: on_export }
+                super::users::ExportMenu { csv_description: tr("meetings-attendance-csv-help"), onselect: on_export }
             },
             StickyBar {
                 Segmented {
                     value: tab.clone(),
                     options: vec![
-                        Segment { value: "months".into(), label: "Months".into(), icon: Some(Icon::Calendar) },
-                        Segment { value: "statistics".into(), label: "Statistics".into(), icon: Some(Icon::Chart) },
+                        Segment { value: "months".into(), label: tr("meetings-attendance-months"), icon: Some(Icon::Calendar) },
+                        Segment { value: "statistics".into(), label: tr("meetings-statistics"), icon: Some(Icon::Chart) },
                     ],
                     onchange: move |v: String| state.attendance_tab.set(v),
                 }
@@ -136,7 +146,7 @@ pub fn AttendancePage() -> Element {
                     min: first,
                     max: current,
                     current,
-                    label: format!("Service year {}", service_year_label(year)),
+                    label: theo_i18n::tr!("meetings-attendance-service-year", year = service_year_label(year)),
                     full_width: true,
                     onchange: move |y| state.attendance_year.set(Some(y)),
                 }
@@ -167,16 +177,16 @@ fn MonthsTab(year: i32) -> Element {
                     let (mid, wk) = (a.stats(Meeting::Midweek), a.stats(Meeting::Weekend));
                     let held = mid.meetings + wk.meetings;
                     let subtitle = if held == 0 {
-                        "Nothing entered yet".to_string()
+                        tr("meetings-attendance-nothing-entered")
                     } else {
-                        format!("Average: midweek {} · weekend {}", show_average(mid.average()), show_average(wk.average()))
+                        theo_i18n::tr!("meetings-attendance-month-average", midweek = show_average(mid.average()), weekend = show_average(wk.average()))
                     };
                     let tags = if held == 0 && ym < now {
-                        vec![Tag::new("Not entered", Tone::Warning).with_icon(Icon::Warning)]
+                        vec![Tag::new(tr("meetings-attendance-not-entered"), Tone::Warning).with_icon(Icon::Warning)]
                     } else if held == 0 {
-                        vec![Tag::new("This month", Tone::Info).with_icon(Icon::Calendar)]
+                        vec![Tag::new(tr("common-this-month"), Tone::Info).with_icon(Icon::Calendar)]
                     } else {
-                        vec![Tag::new(if held == 1 { "1 meeting".to_string() } else { format!("{held} meetings") }, Tone::Neutral).with_icon(Icon::Users)]
+                        vec![Tag::new(theo_i18n::tr!("meetings-meetings-count", count = held), Tone::Neutral).with_icon(Icon::Users)]
                     };
                     rsx! {
                         RecordCard {
@@ -203,7 +213,7 @@ fn StatisticsTab(year: i32) -> Element {
     let wk = dir.year_totals(year, Meeting::Weekend);
     if mid.meetings + wk.meetings == 0 {
         return rsx! {
-            EmptyState { icon: Icon::Chart, title: "No attendance in this service year", description: "Enter the attendance of a month in the Months tab." }
+            EmptyState { icon: Icon::Chart, title: tr("meetings-attendance-empty-year"), description: tr("meetings-attendance-empty-year-help") }
         };
     }
     let before = service_year_label(year - 1);
@@ -214,7 +224,7 @@ fn StatisticsTab(year: i32) -> Element {
         let day = meeting_days(p.month, &meeting_weekday(&state, p.meeting)).get(p.week).copied();
         match day {
             Some(d) => format!("{} · {}", p.meeting.short(), prefs.format_date((p.month.0, p.month.1, d))),
-            None => format!("{} · {}, week {}", p.meeting.short(), month_label(p.month), p.week + 1),
+            None => theo_i18n::tr!("meetings-attendance-peak-week", meeting = p.meeting.short(), month = month_label(p.month), week = p.week + 1),
         }
     });
     let publishers = dir.reporters().len();
@@ -225,8 +235,8 @@ fn StatisticsTab(year: i32) -> Element {
     let labels: Vec<String> = months.iter().map(|a| short_month(a.month)).collect();
     let avg = |a: &MonthAttendance, m: Meeting| a.stats(m).average().map(f64::round);
     let series = vec![
-        ChartSeries::new("Midweek", months.iter().map(|a| avg(a, Meeting::Midweek)).collect()),
-        ChartSeries::new("Weekend", months.iter().map(|a| avg(a, Meeting::Weekend)).collect()),
+        ChartSeries::new(Meeting::Midweek.short(), months.iter().map(|a| avg(a, Meeting::Midweek)).collect()),
+        ChartSeries::new(Meeting::Weekend.short(), months.iter().map(|a| avg(a, Meeting::Weekend)).collect()),
     ];
     // Months ranked by the average of all their meetings.
     let mut ranked: Vec<(Ym, f64, String)> = months
@@ -234,7 +244,7 @@ fn StatisticsTab(year: i32) -> Element {
         .filter_map(|a| {
             let both = a.stats(Meeting::Midweek) + a.stats(Meeting::Weekend);
             both.average().map(|v| {
-                (a.month, v, format!("Midweek {} · weekend {}", show_average(a.stats(Meeting::Midweek).average()), show_average(a.stats(Meeting::Weekend).average())))
+                (a.month, v, theo_i18n::tr!("meetings-attendance-both-averages", midweek = show_average(a.stats(Meeting::Midweek).average()), weekend = show_average(a.stats(Meeting::Weekend).average())))
             })
         })
         .collect();
@@ -248,65 +258,75 @@ fn StatisticsTab(year: i32) -> Element {
 
     rsx! {
         Grid { cols: 4, gap: Gap::Sm, compact: true,
-            Card { StatTile { label: "Midweek meeting (average)", value: show_average(mid.average()), icon: Icon::BookOpen, delta: mid_d, trend: mid_t } }
-            Card { StatTile { label: "Weekend meeting (average)", value: show_average(wk.average()), icon: Icon::Talk, delta: wk_d, trend: wk_t } }
-            Card { StatTile { label: "Highest attendance", value: peak.map(|p| p.count.to_string()).unwrap_or_else(|| "–".into()), icon: Icon::Sparkles, delta: peak_when } }
+            Card { StatTile { label: tr("meetings-attendance-midweek-average"), value: show_average(mid.average()), icon: Icon::BookOpen, delta: mid_d, trend: mid_t } }
+            Card { StatTile { label: tr("meetings-attendance-weekend-average"), value: show_average(wk.average()), icon: Icon::Talk, delta: wk_d, trend: wk_t } }
+            Card { StatTile { label: tr("meetings-attendance-highest"), value: peak.map(|p| p.count.to_string()).unwrap_or_else(|| "–".into()), icon: Icon::Sparkles, delta: peak_when } }
             Card {
                 StatTile {
-                    label: "Weekend average vs publishers",
+                    label: tr("meetings-attendance-vs-publishers"),
                     value: share.map(|s| format!("{s:.0}%")).unwrap_or_else(|| "–".into()),
                     icon: Icon::Users,
-                    delta: format!("{publishers} publishers"),
+                    delta: theo_i18n::tr!("meetings-publishers-count", count = publishers),
                 }
             }
         }
         Grid { cols: 2,
-            Card { title: "Average attendance per month", icon: Icon::Chart,
+            Card { title: tr("meetings-attendance-per-month"), icon: Icon::Chart,
                 LineChart { labels, series }
             }
-            Card { title: "Months by average attendance", icon: Icon::Calendar,
+            Card { title: tr("meetings-attendance-ranked"), icon: Icon::Calendar,
                 Stack { gap: Gap::Sm,
-                    Text { tone: TextTone::Small, "Both meetings together, highest first." }
+                    Text { tone: TextTone::Small, {tr("meetings-attendance-ranked-help")} }
                     for (ym, v, detail) in ranked.iter() {
                         ProgressRow { key: "{ym.0}-{ym.1}", label: month_label(*ym), detail: format!("{}", v.round() as u32), value: *v, max: top, note: detail.clone() }
                     }
                 }
             }
         }
-        Card { title: "Highlights", icon: Icon::Sparkles,
+        Card { title: tr("meetings-attendance-highlights"), icon: Icon::Sparkles,
             ItemList {
                 items: {
                     let mut items = Vec::new();
                     if let (Some(best), Some(low)) = (ranked.first(), ranked.last()) {
-                        items.push(ListEntry { icon: Icon::ArrowRight, title: format!("Best month: {}", month_label(best.0)), subtitle: format!("Average {} · {}", best.1.round() as u32, best.2), meta: String::new() });
+                        items.push(ListEntry {
+                            icon: Icon::ArrowRight,
+                            title: theo_i18n::tr!("meetings-attendance-best-month", month = month_label(best.0)),
+                            subtitle: theo_i18n::tr!("meetings-attendance-average-detail", average = best.1.round() as u32, detail = best.2.clone()),
+                            meta: String::new(),
+                        });
                         if ranked.len() > 1 {
-                            items.push(ListEntry { icon: Icon::ArrowRight, title: format!("Lowest month: {}", month_label(low.0)), subtitle: format!("Average {} · {}", low.1.round() as u32, low.2), meta: String::new() });
+                            items.push(ListEntry {
+                                icon: Icon::ArrowRight,
+                                title: theo_i18n::tr!("meetings-attendance-lowest-month", month = month_label(low.0)),
+                                subtitle: theo_i18n::tr!("meetings-attendance-average-detail", average = low.1.round() as u32, detail = low.2.clone()),
+                                meta: String::new(),
+                            });
                         }
                     }
                     if let Some((d, pct)) = gap {
-                        let more = if d >= 0.0 { "more" } else { "fewer" };
+                        let id = if d >= 0.0 { "meetings-attendance-more-weekend" } else { "meetings-attendance-fewer-weekend" };
                         items.push(ListEntry {
                             icon: Icon::Users,
-                            title: format!("{} {more} people at the weekend meeting", d.abs().round() as u32),
-                            subtitle: format!("{:+.0}% compared with the midweek meeting, on average", pct),
+                            title: theo_i18n::tr!(id, count = d.abs().round() as u32),
+                            subtitle: theo_i18n::tr!("meetings-attendance-gap-percent", percent = format!("{:+.0}%", pct)),
                             meta: String::new(),
                         });
                     }
                     items.push(ListEntry {
                         icon: Icon::Calendar,
-                        title: format!("{} meetings recorded", mid.meetings + wk.meetings),
-                        subtitle: format!("{} midweek, {} weekend · {} people in total", mid.meetings, wk.meetings, mid.total + wk.total),
+                        title: theo_i18n::tr!("meetings-attendance-recorded", count = mid.meetings + wk.meetings),
+                        subtitle: theo_i18n::tr!("meetings-attendance-recorded-detail", midweek = mid.meetings, weekend = wk.meetings, people = mid.total + wk.total),
                         meta: String::new(),
                     });
                     items
                 },
             }
         }
-        Card { title: "Yearly record", icon: Icon::Report,
+        Card { title: tr("meetings-attendance-yearly-record"), icon: Icon::Report,
             DataTable {
-                caption: format!("Meeting attendance, service year {}", service_year_label(year)),
-                groups: vec![(String::new(), 1), ("Midweek meeting".into(), 3), ("Weekend meeting".into(), 3)],
-                columns: ["Month", "Meetings", "Total", "Average", "Meetings", "Total", "Average"].iter().map(|c| c.to_string()).collect(),
+                caption: theo_i18n::tr!("meetings-attendance-caption", year = service_year_label(year)),
+                groups: vec![(String::new(), 1), (Meeting::Midweek.label(), 3), (Meeting::Weekend.label(), 3)],
+                columns: ["common-month", "common-meetings", "common-total", "common-average", "common-meetings", "common-total", "common-average"].iter().map(|c| tr(c)).collect(),
                 rows,
                 footer,
             }
@@ -326,11 +346,11 @@ pub fn AttendanceMonth(month: String) -> Element {
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     let dir = state.directory();
     let now = this_month();
-    let back = ("Meeting attendance".to_string(), EventHandler::new(move |_| { navigator.push(Route::AttendancePage {}); }));
+    let back = (tr("meetings-attendance-title"), EventHandler::new(move |_| { navigator.push(Route::AttendancePage {}); }));
     let Some(ym) = parse_month(&month).filter(|m| *m <= now) else {
         return rsx! {
-            Page { title: "Month not found", back,
-                EmptyState { icon: Icon::Calendar, title: "There is no record for this month", description: "Choose a month from the list." }
+            Page { title: tr("meetings-attendance-month-not-found"), back,
+                EmptyState { icon: Icon::Calendar, title: tr("meetings-attendance-no-record"), description: tr("meetings-attendance-no-record-help") }
             }
         };
     };
@@ -341,16 +361,16 @@ pub fn AttendanceMonth(month: String) -> Element {
     let a = dir.attendance(ym);
     let prev = dir.attendance(crate::reports::shift(ym, -1));
     let last_year = dir.attendance((ym.0 - 1, ym.1));
-    let columns: Vec<GridColumn> = (1..=WEEKS).map(|w| GridColumn { label: format!("Week {w}"), hint: None }).collect();
+    let columns: Vec<GridColumn> = (1..=WEEKS).map(|w| GridColumn { label: theo_i18n::tr!("meetings-attendance-week-n", number = w), hint: None }).collect();
     let rows: Vec<GridRow> = Meeting::ALL
         .iter()
         .map(|m| {
             let t = a.stats(*m);
             let weekday = meeting_weekday(&state, *m);
-            let short: String = weekday.chars().take(3).collect();
+            let short = theo_i18n::weekday_short(crate::midweek::weekday_offset(&weekday) as usize);
             let days = meeting_days(ym, &weekday);
             GridRow {
-                label: m.label().into(),
+                label: m.label(),
                 icon: match m {
                     Meeting::Midweek => Icon::BookOpen,
                     Meeting::Weekend => Icon::Talk,
@@ -365,7 +385,7 @@ pub fn AttendanceMonth(month: String) -> Element {
     let compare = |m: Meeting| {
         let now = a.stats(m).average();
         let (d1, t1) = delta(now, prev.stats(m).average(), &prev_label);
-        let (d2, t2) = delta(now, last_year.stats(m).average(), &format!("{} {}", &theo_ui::month_name(ym.1)[..3], ym.0 - 1));
+        let (d2, t2) = delta(now, last_year.stats(m).average(), &theo_i18n::tr!("dates-month-year", month = theo_i18n::month_short(ym.1), year = (ym.0 - 1).to_string()));
         // One colour for both changes: up or down only when they agree.
         let trend = match (d1.is_some(), d2.is_some()) {
             (true, true) if t1 != t2 => Trend::Flat,
@@ -378,21 +398,22 @@ pub fn AttendanceMonth(month: String) -> Element {
     let (mid_v, mid_d, mid_t) = compare(Meeting::Midweek);
     let (wk_v, wk_d, wk_t) = compare(Meeting::Weekend);
 
+    let subtitle = format!("{congregation} · {}", tr("meetings-attendance-title"));
     rsx! {
         Page {
             title: month_label(ym),
-            subtitle: "{congregation} · Meeting attendance",
+            subtitle,
             back,
             StickyBar {
                 MonthPicker { value: ym, min, max: now, today: now, full_width: true, onchange: move |v: Ym| { navigator.replace(Route::AttendanceMonth { month: month_param(v) }); } }
             }
-            Card { title: "Attendance", icon: Icon::Users,
+            Card { title: tr("meetings-attendance-card"), icon: Icon::Users,
                 Text { tone: TextTone::Muted,
-                    "Count everyone at each meeting, in person and by video conference together. Leave a week empty when there was no meeting (for example during an assembly)."
+                    {tr("meetings-attendance-help")}
                 }
                 NumberGrid {
                     columns,
-                    summary_columns: vec!["Meetings".into(), "Total".into(), "Average".into()],
+                    summary_columns: vec![tr("common-meetings"), tr("common-total"), tr("common-average")],
                     rows,
                     max: MAX_ATTENDANCE,
                     onchange: move |(r, w, v): (usize, usize, Option<u32>)| {
@@ -401,11 +422,12 @@ pub fn AttendanceMonth(month: String) -> Element {
                         }
                     },
                 }
-                Text { tone: TextTone::Small, "Changes are saved automatically." }
+                Text { tone: TextTone::Small, {tr("meetings-attendance-autosave")} }
             }
             Grid { cols: 2, gap: Gap::Sm, compact: true,
-                Card { StatTile { label: "Midweek meeting (average)", value: mid_v, icon: Icon::BookOpen, delta: mid_d, trend: mid_t } }
-                Card { StatTile { label: "Weekend meeting (average)", value: wk_v, icon: Icon::Talk, delta: wk_d, trend: wk_t } }
+                Card { StatTile { label: tr("meetings-attendance-midweek-average"), value: mid_v, icon: Icon::BookOpen, delta: mid_d, trend: mid_t } }
+                Card { StatTile { label: tr("meetings-attendance-weekend-average"), value: wk_v,
+ icon: Icon::Talk, delta: wk_d, trend: wk_t } }
             }
         }
     }

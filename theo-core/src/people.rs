@@ -4,6 +4,7 @@
 //! The rules follow `docs/model/m01-people.md` and `docs/model/m09-field-service-groups.md`.
 
 use crate::prefs::{self, Preferences};
+use theo_i18n::tr;
 
 // ---------------------------------------------------------------------------------------------
 // Value types
@@ -22,11 +23,11 @@ impl Gender {
             Gender::Female => "female",
         }
     }
-    pub fn label(self) -> &'static str {
-        match self {
-            Gender::Male => "Male",
-            Gender::Female => "Female",
-        }
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            Gender::Male => "common-gender-male",
+            Gender::Female => "common-gender-female",
+        })
     }
     pub fn parse(s: &str) -> Option<Self> {
         match s {
@@ -75,17 +76,17 @@ impl PublisherType {
         }
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            PublisherType::Student => "Bible student",
-            PublisherType::Visitor => "Visitor",
-            PublisherType::UnbaptisedPublisher => "Unbaptised publisher",
-            PublisherType::BaptisedPublisher => "Baptised publisher",
-            PublisherType::ContinuousAuxiliaryPioneer => "Continuous auxiliary pioneer",
-            PublisherType::RegularPioneer => "Regular pioneer",
-            PublisherType::SpecialPioneer => "Special pioneer",
-            PublisherType::Missionary => "Missionary",
-        }
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            PublisherType::Student => "common-type-student",
+            PublisherType::Visitor => "common-type-visitor",
+            PublisherType::UnbaptisedPublisher => "common-type-unbaptised",
+            PublisherType::BaptisedPublisher => "common-type-baptised",
+            PublisherType::ContinuousAuxiliaryPioneer => "common-type-aux-pioneer",
+            PublisherType::RegularPioneer => "common-type-regular-pioneer",
+            PublisherType::SpecialPioneer => "common-type-special-pioneer",
+            PublisherType::Missionary => "common-type-missionary",
+        })
     }
 
     pub fn parse(s: &str) -> Option<Self> {
@@ -123,11 +124,11 @@ impl Appointment {
             Appointment::MinisterialServant => "ms",
         }
     }
-    pub fn label(self) -> &'static str {
-        match self {
-            Appointment::Elder => "Elder",
-            Appointment::MinisterialServant => "Ministerial servant",
-        }
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            Appointment::Elder => "common-appointment-elder",
+            Appointment::MinisterialServant => "common-appointment-ms",
+        })
     }
     pub fn parse(s: &str) -> Option<Self> {
         match s {
@@ -155,12 +156,12 @@ impl Activity {
             Activity::Inactive => "inactive",
         }
     }
-    pub fn label(self) -> &'static str {
-        match self {
-            Activity::Active => "Active",
-            Activity::Irregular => "Irregular",
-            Activity::Inactive => "Inactive",
-        }
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            Activity::Active => "common-activity-active",
+            Activity::Irregular => "common-activity-irregular",
+            Activity::Inactive => "common-activity-inactive",
+        })
     }
 }
 
@@ -218,17 +219,17 @@ impl RelationKind {
             RelationKind::Other => "other",
         }
     }
-    pub fn label(self) -> &'static str {
-        match self {
-            RelationKind::Father => "Father",
-            RelationKind::Mother => "Mother",
-            RelationKind::Spouse => "Spouse",
-            RelationKind::Son => "Son",
-            RelationKind::Daughter => "Daughter",
-            RelationKind::Brother => "Brother",
-            RelationKind::Sister => "Sister",
-            RelationKind::Other => "Other relative",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            RelationKind::Father => "users-relation-father",
+            RelationKind::Mother => "users-relation-mother",
+            RelationKind::Spouse => "users-relation-spouse",
+            RelationKind::Son => "users-relation-son",
+            RelationKind::Daughter => "users-relation-daughter",
+            RelationKind::Brother => "users-relation-brother",
+            RelationKind::Sister => "users-relation-sister",
+            RelationKind::Other => "users-relation-other",
+        })
     }
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|k| k.value() == s)
@@ -395,14 +396,14 @@ impl LabelColor {
             LabelColor::Red => "red",
         }
     }
-    pub fn label(self) -> &'static str {
-        match self {
-            LabelColor::Gray => "Gray",
-            LabelColor::Blue => "Blue",
-            LabelColor::Green => "Green",
-            LabelColor::Yellow => "Yellow",
-            LabelColor::Red => "Red",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            LabelColor::Gray => "users-color-gray",
+            LabelColor::Blue => "users-color-blue",
+            LabelColor::Green => "users-color-green",
+            LabelColor::Yellow => "users-color-yellow",
+            LabelColor::Red => "users-color-red",
+        })
     }
     pub fn parse(s: &str) -> Self {
         Self::ALL.into_iter().find(|c| c.value() == s).unwrap_or_default()
@@ -562,7 +563,7 @@ impl Directory {
     }
 
     fn name(&self, n: u32, prefs: &Preferences) -> String {
-        self.person(n).map(|p| p.display_name(prefs)).unwrap_or_else(|| "Unknown person".into())
+        self.person(n).map(|p| p.display_name(prefs)).unwrap_or_else(|| tr("users-unknown-person"))
     }
 
     fn next_id(&self) -> u32 {
@@ -655,7 +656,7 @@ impl Directory {
 
     /// What `other` is for `person` ("Father", "Spouse"…), if they have a direct relationship.
     pub fn relation_label(&self, person: u32, other: u32) -> Option<String> {
-        self.relatives(person).into_iter().find(|r| r.id == other).and_then(|r| r.kind).map(|k| k.label().to_string())
+        self.relatives(person).into_iter().find(|r| r.id == other).and_then(|r| r.kind).map(RelationKind::label)
     }
 
     fn spouse_of(&self, n: u32) -> Option<u32> {
@@ -680,19 +681,19 @@ impl Directory {
     /// "`relative` is the `kind` of `n`". Creates or extends a family (m01-people.md, "Joining").
     pub fn add_relationship(&mut self, n: u32, relative: u32, kind: RelationKind, prefs: &Preferences) -> Result<(), String> {
         if n == relative {
-            return Err("Choose another person.".into());
+            return Err(tr("users-relation-error-same-person"));
         }
-        let (Some(_), Some(r)) = (self.person(n), self.person(relative)) else { return Err("Unknown person.".into()) };
+        let (Some(_), Some(r)) = (self.person(n), self.person(relative)) else { return Err(tr("users-error-unknown-person")) };
         if let Some(g) = kind.required_gender()
             && r.gender != g
         {
-            return Err(format!("{} cannot be the {} (check the gender).", r.display_name(prefs), kind.label().to_lowercase()));
+            return Err(theo_i18n::tr!("users-relation-error-gender", name = r.display_name(prefs), kind = kind.value()));
         }
         if self.family_of(n).is_some_and(|f| f.relationships.iter().any(|x| (x.from == n && x.to == relative) || (x.from == relative && x.to == n))) {
-            return Err("These two persons already have a relationship.".into());
+            return Err(tr("users-relation-error-exists"));
         }
         if kind == RelationKind::Spouse && (self.spouse_of(n).is_some() || self.spouse_of(relative).is_some()) {
-            return Err("A person can have only one spouse.".into());
+            return Err(tr("users-relation-error-one-spouse"));
         }
         let fa = self.family_of(n).map(|f| f.id);
         let fb = self.family_of(relative).map(|f| f.id);
@@ -700,10 +701,10 @@ impl Directory {
         match (fa, fb) {
             (Some(a), Some(b)) if a != b => {
                 let head = self.families.iter().find(|f| f.id == b).map(|f| f.head).unwrap_or(relative);
-                return Err(format!(
-                    "{} is already in the family of {}. Remove them from that family first.",
-                    self.name(relative, prefs),
-                    self.name(head, prefs)
+                return Err(theo_i18n::tr!(
+                    "users-relation-error-other-family",
+                    name = self.name(relative, prefs),
+                    head = self.name(head, prefs)
                 ));
             }
             (Some(id), _) | (None, Some(id)) => {
@@ -829,18 +830,18 @@ impl Directory {
 
     fn leaving_family_consequences(&self, n: u32, prefs: &Preferences, out: &mut Vec<String>) {
         if let Some(h) = self.proposed_new_head(n) {
-            out.push(format!("{} becomes the head of the family.", self.name(h, prefs)));
+            out.push(theo_i18n::tr!("users-consequence-new-head", name = self.name(h, prefs)));
         } else if self.family_of(n).is_some_and(|f| f.members.len() <= 2) {
-            out.push("Their family has only one other member, so the family is removed.".into());
+            out.push(tr("users-consequence-family-removed"));
         }
     }
 
     fn group_consequences(&self, n: u32, prefs: &Preferences, out: &mut Vec<String>) {
         for (g, role) in self.groups_of(n) {
             match role {
-                GroupRole::Overseer => out.push(format!("{} has no group overseer anymore.", g.name)),
-                GroupRole::Assistant => out.push(format!("{} has no group assistant anymore.", g.name)),
-                GroupRole::Member => out.push(format!("{} leaves the group {}.", self.name(n, prefs), g.name)),
+                GroupRole::Overseer => out.push(theo_i18n::tr!("users-consequence-no-overseer", group = &g.name)),
+                GroupRole::Assistant => out.push(theo_i18n::tr!("users-consequence-no-assistant", group = &g.name)),
+                GroupRole::Member => out.push(theo_i18n::tr!("users-consequence-leaves-group", name = self.name(n, prefs), group = &g.name)),
             }
         }
     }
@@ -851,8 +852,8 @@ impl Directory {
         self.leaving_family_consequences(n, prefs, &mut out);
         for (g, role) in self.groups_of(n) {
             match role {
-                GroupRole::Overseer => out.push(format!("{} has no group overseer anymore.", g.name)),
-                GroupRole::Assistant => out.push(format!("{} has no group assistant anymore.", g.name)),
+                GroupRole::Overseer => out.push(theo_i18n::tr!("users-consequence-no-overseer", group = &g.name)),
+                GroupRole::Assistant => out.push(theo_i18n::tr!("users-consequence-no-assistant", group = &g.name)),
                 GroupRole::Member => {}
             }
         }
@@ -883,7 +884,7 @@ impl Directory {
             self.group_consequences(*m, prefs, &mut out);
         }
         if who.iter().any(|m| self.person(*m).is_some_and(|p| p.account != AccountLink::None)) {
-            out.push("Their app access to this congregation ends, and open invitations are cancelled.".into());
+            out.push(tr("users-consequence-access-ends"));
         }
         out
     }
@@ -1031,19 +1032,19 @@ impl Directory {
         let mut e = Vec::new();
         let name = d.name.trim();
         if name.is_empty() {
-            e.push(("name", "Enter a name for the group.".to_string()));
+            e.push(("name", tr("users-group-error-name-missing")));
         } else if self.groups.iter().any(|g| Some(g.id) != id && fold(&g.name) == fold(name)) {
-            e.push(("name", "Another group already has this name.".into()));
+            e.push(("name", tr("users-group-error-name-taken")));
         }
         if d.overseer_id().is_some() && d.overseer_id() == d.assistant_id() {
-            e.push(("assistant", "The assistant must be another person than the overseer.".into()));
+            e.push(("assistant", tr("users-group-error-same-leader")));
         }
         let ok = |n: Option<u32>| n.is_none_or(|n| self.person(n).is_some_and(Person::may_lead));
         if !ok(d.overseer_id()) {
-            e.push(("overseer", "Only a baptised brother can be the overseer.".into()));
+            e.push(("overseer", tr("users-group-error-overseer-not-brother")));
         }
         if !ok(d.assistant_id()) {
-            e.push(("assistant", "Only a baptised brother can be the assistant.".into()));
+            e.push(("assistant", tr("users-group-error-assistant-not-brother")));
         }
         e
     }
@@ -1054,13 +1055,10 @@ impl Directory {
         let other_groups = |n: u32| -> Vec<(String, GroupRole)> {
             self.groups_of(n).into_iter().filter(|(g, _)| Some(g.id) != id).map(|(g, r)| (g.name.clone(), r)).collect()
         };
-        for (who, none) in [(d.overseer_id(), "This group has no overseer yet."), (d.assistant_id(), "This group has no assistant yet.")] {
+        for (who, none) in [(d.overseer_id(), "users-group-warning-no-overseer"), (d.assistant_id(), "users-group-warning-no-assistant")] {
             match who.and_then(|n| self.person(n)) {
-                None => out.push(none.to_string()),
-                Some(p) if p.appointment.is_none() => out.push(format!(
-                    "{} is not an elder or a ministerial servant. They are recommended first.",
-                    p.display_name(prefs)
-                )),
+                None => out.push(tr(none)),
+                Some(p) if p.appointment.is_none() => out.push(theo_i18n::tr!("users-group-warning-not-appointed", name = p.display_name(prefs))),
                 _ => {}
             }
         }
@@ -1068,8 +1066,8 @@ impl Directory {
             for (g, role) in other_groups(n) {
                 let who = self.name(n, prefs);
                 out.push(match role {
-                    GroupRole::Member => format!("{who} is a member of {g}, and stays a member there."),
-                    _ => format!("{who} also leads {g}."),
+                    GroupRole::Member => theo_i18n::tr!("users-group-warning-stays-member", name = &who, group = &g),
+                    _ => theo_i18n::tr!("users-group-warning-also-leads", name = &who, group = &g),
                 });
             }
         }
@@ -1123,9 +1121,12 @@ impl Directory {
 
     /// Who can be overseer or assistant, in the recommended order: elders, ministerial servants,
     /// then other baptised brothers. Each list is sorted by name.
-    pub fn leader_candidates(&self, prefs: &Preferences) -> Vec<(&'static str, Vec<&Person>)> {
-        let mut sections: Vec<(&'static str, Vec<&Person>)> =
-            vec![("Elders", Vec::new()), ("Ministerial servants", Vec::new()), ("Other baptised brothers", Vec::new())];
+    pub fn leader_candidates(&self, prefs: &Preferences) -> Vec<(LeaderSection, Vec<&Person>)> {
+        let mut sections: Vec<(LeaderSection, Vec<&Person>)> = vec![
+            (LeaderSection::Elders, Vec::new()),
+            (LeaderSection::MinisterialServants, Vec::new()),
+            (LeaderSection::Others, Vec::new()),
+        ];
         for p in self.people.iter().filter(|p| p.may_lead()) {
             let i = match p.appointment {
                 Some(Appointment::Elder) => 0,
@@ -1149,6 +1150,31 @@ impl Directory {
 
     pub fn delete_group(&mut self, id: u32) {
         self.groups.retain(|g| g.id != id);
+    }
+}
+
+/// A section of the overseer and assistant pickers. Shown with `String::from(section)` (translated).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaderSection {
+    Elders,
+    MinisterialServants,
+    /// Other baptised brothers.
+    Others,
+}
+
+impl From<LeaderSection> for String {
+    fn from(s: LeaderSection) -> String {
+        tr(match s {
+            LeaderSection::Elders => "common-elders",
+            LeaderSection::MinisterialServants => "common-ministerial-servants",
+            LeaderSection::Others => "users-leaders-other-brothers",
+        })
+    }
+}
+
+impl std::fmt::Display for LeaderSection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&String::from(*self))
     }
 }
 
@@ -1243,7 +1269,7 @@ impl Directory {
     /// Adds (`index` = None) or replaces an emergency contact. First and last name are required.
     pub fn save_emergency_contact(&mut self, person: u32, index: Option<usize>, c: EmergencyContact) -> Result<(), String> {
         if c.first_name.trim().is_empty() || c.last_name.trim().is_empty() {
-            return Err("Enter the first and last name.".into());
+            return Err(tr("users-contact-error-name"));
         }
         let trim = |o: Option<String>| o.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let c = EmergencyContact {
@@ -1257,7 +1283,7 @@ impl Directory {
             city: trim(c.city),
             notes: trim(c.notes),
         };
-        let p = self.people.iter_mut().find(|p| p.id == person).ok_or("Unknown person.")?;
+        let p = self.people.iter_mut().find(|p| p.id == person).ok_or_else(|| tr("users-error-unknown-person"))?;
         match index.and_then(|i| p.emergency_contacts.get_mut(i)) {
             Some(slot) => *slot = c,
             None => p.emergency_contacts.push(c),
@@ -1281,10 +1307,10 @@ impl Directory {
     pub fn save_label(&mut self, id: Option<u32>, name: &str, color: LabelColor) -> Result<u32, String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("Enter a name for the label.".into());
+            return Err(tr("users-label-error-name-missing"));
         }
         if self.labels.iter().any(|l| Some(l.id) != id && fold(&l.name) == fold(name)) {
-            return Err("There is already a label with this name.".into());
+            return Err(tr("users-label-error-name-taken"));
         }
         match id.and_then(|i| self.labels.iter_mut().find(|l| l.id == i)) {
             Some(l) => {
@@ -1465,39 +1491,45 @@ impl PersonDraft {
         if !self.type_since.trim().is_empty() {
             let (y, m, _) = crate::prefs::today();
             match parse_month(&self.type_since) {
-                None => e.push(("type_since", "Choose the month the type started.".into())),
-                Some(since) if since > (y, m) => e.push(("type_since", "The type cannot start in a future month.".into())),
+                None => e.push(("type_since", tr("users-error-type-since-missing"))),
+                Some(since) if since > (y, m) => e.push(("type_since", tr("users-error-type-since-future"))),
                 Some(_) => {}
             }
         }
         if self.first_name.trim().is_empty() {
-            e.push(("first_name", "Enter the first name.".into()));
+            e.push(("first_name", tr("users-error-first-name")));
         }
         if self.last_name.trim().is_empty() {
-            e.push(("last_name", "Enter the last name.".into()));
+            e.push(("last_name", tr("users-error-last-name")));
         }
         if Gender::parse(&self.gender).is_none() {
-            e.push(("gender", "Choose the gender.".into()));
+            e.push(("gender", tr("users-error-gender")));
         }
         let email = self.email.trim();
         if !email.is_empty() && !(email.contains('@') && email.rsplit('@').next().is_some_and(|d| d.contains('.'))) {
-            e.push(("email", "Enter an e-mail address like name@example.org.".into()));
+            e.push(("email", tr("users-error-email")));
         }
-        for (field, value, label) in [("birthday", &self.birthday, "birthday"), ("baptism_date", &self.baptism_date, "baptism date"), ("consent_date", &self.consent_date, "consent date")] {
+        // (field, value, message when it is not a date, message when it is in the future)
+        let dates = [
+            ("birthday", &self.birthday, "users-error-birthday-invalid", "users-error-birthday-future"),
+            ("baptism_date", &self.baptism_date, "users-error-baptism-date-invalid", "users-error-baptism-date-future"),
+            ("consent_date", &self.consent_date, "users-error-consent-date-invalid", "users-error-consent-date-future"),
+        ];
+        for (field, value, invalid, future) in dates {
             if value.is_empty() {
                 continue;
             }
             if !valid_date(value) {
-                e.push((field, format!("Enter the {label} as a date.")));
+                e.push((field, tr(invalid)));
             } else if *value > today {
-                e.push((field, format!("The {label} cannot be in the future.")));
+                e.push((field, tr(future)));
             }
         }
         if self.ty().is_baptised() && !self.birthday.is_empty() && !self.baptism_date.is_empty() && self.baptism_date <= self.birthday {
-            e.push(("baptism_date", "The baptism date must be after the birthday.".into()));
+            e.push(("baptism_date", tr("users-error-baptism-before-birthday")));
         }
         if self.notes.chars().count() > NOTES_MAX {
-            e.push(("notes", format!("Notes can have at most {NOTES_MAX} characters.")));
+            e.push(("notes", theo_i18n::tr!("users-error-notes-too-long", max = NOTES_MAX)));
         }
         e
     }
@@ -1507,26 +1539,26 @@ impl PersonDraft {
         let ty = self.ty();
         let mut out = Vec::new();
         if !ty.has_pioneer_number() && !self.pioneer_number.trim().is_empty() {
-            out.push("The pioneer number will be removed.".to_string());
+            out.push(tr("users-cleanup-pioneer-number"));
         }
         if !ty.is_baptised() && !self.baptism_date.is_empty() {
-            out.push("The baptism date will be removed.".into());
+            out.push(tr("users-cleanup-baptism-date"));
         }
         if !self.appointment.is_empty() && !self.may_be_appointed() {
-            out.push("The appointment will be removed (only for baptised brothers).".into());
+            out.push(tr("users-cleanup-appointment"));
         }
         if self.infirm && !ty.has_pioneer_number() {
-            out.push("\"Infirm\" will be turned off (only for regular and special pioneers and missionaries).".into());
+            out.push(tr("users-cleanup-infirm"));
         }
         if self.anointed && !ty.is_baptised() {
-            out.push("\"Anointed\" will be turned off (only for baptised persons).".into());
+            out.push(tr("users-cleanup-anointed"));
         }
         if !ty.is_publisher() && !self.group.is_empty() {
-            out.push("They will leave their field service group (only for publishers).".into());
+            out.push(tr("users-cleanup-group"));
         }
         if !(ty.is_baptised() && self.gender == Gender::Male.value()) {
             for l in leads {
-                out.push(format!("They will stop being {l} (only for baptised brothers)."));
+                out.push(theo_i18n::tr!("users-cleanup-stop-leading", role = l));
             }
         }
         out
@@ -1773,7 +1805,7 @@ mod tests {
         draft.assistant = "21".into();
         assert!(d.save_group(Some(1), &draft).is_err());
         // Order: elders, then ministerial servants, then other baptised brothers.
-        let heads: Vec<&str> = d.leader_candidates(&prefs).iter().map(|(h, _)| *h).collect();
+        let heads: Vec<String> = d.leader_candidates(&prefs).iter().map(|(h, _)| String::from(*h)).collect();
         assert_eq!(heads, vec!["Elders", "Ministerial servants", "Other baptised brothers"]);
     }
 

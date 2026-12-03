@@ -2,6 +2,7 @@
 
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// One bar of a [`BarChart`].
 #[derive(Clone, Debug, PartialEq)]
@@ -34,13 +35,14 @@ pub fn BarChart(
     let slot = 100.0 / n as f64;
     let bar_w = slot * 0.72;
     rsx! {
-        div { class: "flex h-full min-h-16 flex-col gap-1.5", role: "img", "aria-label": "Bar chart",
+        div { class: "flex h-full min-h-16 flex-col gap-1.5", role: "img", "aria-label": tr("ui-chart-bar"),
             svg { view_box: "0 0 100 100", preserve_aspect_ratio: "none", class: "min-h-0 max-h-64 w-full flex-1 overflow-visible",
                 for (i, d) in data.iter().enumerate() {
                     {
                         let h = (d.value / max * 100.0).max(2.0);
                         let x = i as f64 * slot + (slot - bar_w) / 2.0;
                         let last = highlight_last && i + 1 == data.len();
+                        let read = theo_i18n::tr!("ui-chart-value", label = d.label.clone(), value = format!("{}{unit}", d.value));
                         rsx! {
                             rect {
                                 key: "{i}",
@@ -51,7 +53,7 @@ pub fn BarChart(
                                 rx: "1.5",
                                 class: if last { "theo-bar fill-primary animate-bar" } else { "theo-bar fill-primary/25 hover:fill-primary/45 animate-bar" },
                                 style: "animation-delay: {i * 40}ms;",
-                                "aria-label": "{d.label}: {d.value}{unit}",
+                                "aria-label": "{read}",
                             }
                         }
                     }
@@ -150,7 +152,7 @@ pub fn MonthStrip(months: Vec<MonthMark>) -> Element {
                             Some(false) => "grid size-8 place-items-center rounded-full bg-error/10 text-error",
                             None => "grid size-8 place-items-center rounded-full border border-dashed border-base-300 text-base-content/30",
                         },
-                        title: match m.done { Some(true) => "Report submitted", Some(false) => "Report missing", None => "Not counted" },
+                        title: match m.done { Some(true) => tr("ui-month-done"), Some(false) => tr("ui-month-missing"), None => tr("ui-month-not-counted") },
                         IconView {
                             icon: match m.done { Some(true) => Icon::Check, Some(false) => Icon::Close, None => Icon::Clock },
                             size: IconSize::Xs,
@@ -211,7 +213,7 @@ pub fn ProgressRow(
                 "aria-valuenow": "{value}", "aria-valuemax": "{max}", "aria-label": "{label}",
                 div { class: "h-full rounded-full {bar} transition-[width] duration-700 ease-[var(--ease-out-soft)]", style: "width: {pct:.1}%;" }
                 if let Some(m) = marker_pct {
-                    div { class: "absolute inset-y-0 w-0.5 bg-base-content/60", style: "left: calc({m:.1}% - 1px);", title: "Expected by now" }
+                    div { class: "absolute inset-y-0 w-0.5 bg-base-content/60", style: "left: calc({m:.1}% - 1px);", title: tr("ui-progress-expected") }
                 }
             }
         }
@@ -356,10 +358,11 @@ pub fn LineChart(labels: Vec<String>, series: Vec<ChartSeries>, #[props(default)
                                 let place = if i == 0 { "left-0" } else if i + 1 == n { "right-0" } else { "left-1/2 -translate-x-1/2" };
                                 let read: Vec<String> = series
                                     .iter()
-                                    .map(|s| format!("{} {}", s.name, s.values.get(i).copied().flatten().map(|v| format!("{}{unit}", chart_number(v))).unwrap_or_else(|| "no value".into())))
+                                    .map(|s| format!("{} {}", s.name, s.values.get(i).copied().flatten().map(|v| format!("{}{unit}", chart_number(v))).unwrap_or_else(|| tr("ui-chart-no-value"))))
                                     .collect();
+                                let read = theo_i18n::tr!("ui-chart-value", label = label.clone(), value = read.join(", "));
                                 rsx! {
-                                    div { key: "{i}", tabindex: "0", class: "group relative outline-none", "aria-label": "{label}: {read.join(\", \")}",
+                                    div { key: "{i}", tabindex: "0", class: "group relative outline-none", "aria-label": "{read}",
                                         div { class: "absolute inset-y-0 left-1/2 w-px bg-base-content/25 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" }
                                         div { class: "pointer-events-none absolute -top-2 z-10 -translate-y-full whitespace-nowrap rounded-field border border-base-300 bg-base-100 px-2.5 py-1.5 text-xs opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 {place}",
                                             div { class: "mb-1 text-base-content/60", "{label}" }

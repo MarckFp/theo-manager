@@ -14,38 +14,51 @@ use crate::Route;
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
-fn kind_label(k: Kind) -> &'static str {
-    match k {
-        Kind::Publisher => "Publisher",
-        Kind::AuxiliaryMonth => "Auxiliary pioneer this month",
-        Kind::ContinuousAuxiliary => "Continuous auxiliary pioneer",
-        Kind::Pioneer => "Pioneer",
+/// "3 studies", "1 study".
+fn studies_count(n: u32) -> String {
+    tr!("reports-studies-count", count = n)
+}
+
+/// "52 h (40 + 12 credit) · 3 studies" or "Took part · 1 study".
+fn summary(r: &Report) -> String {
+    let studies = studies_count(r.studies);
+    match r.hours {
+        Some(h) => match r.credit {
+            Some(c) => tr!("reports-summary-hours-credit", total = r.total(), hours = h, credit = c, studies = studies),
+            None => tr!("reports-summary-hours", hours = h, studies = studies),
+        },
+        None if r.took_part => tr!("reports-summary-took-part", studies = studies),
+        None => tr!("reports-summary-did-not-take-part", studies = studies),
     }
 }
 
-/// "52 h (+8 credit) · 3 studies" or "Took part · 1 study".
-fn summary(r: &Report) -> String {
-    let studies = if r.studies == 1 { "1 study".to_string() } else { format!("{} studies", r.studies) };
-    match r.hours {
-        Some(h) => match r.credit {
-            Some(c) => format!("{} h ({h} + {c} credit) · {studies}", r.total()),
-            None => format!("{h} h · {studies}"),
-        },
-        None => format!("{} · {studies}", if r.took_part { "Took part" } else { "Did not take part" }),
-    }
+/// "12 / 50 h".
+fn hours_of(hours: u32, goal: u32) -> String {
+    tr!("reports-hours-slash-goal", hours = hours, goal = goal)
+}
+
+/// "12 h".
+fn hours_text(hours: impl Into<theo_i18n::Arg>) -> String {
+    theo_i18n::tr_with("common-h-short", &[("count", hours.into())])
+}
+
+/// "Service year 2025/2026".
+fn service_year_text(start: i32) -> String {
+    tr!("reports-service-year-label", year = service_year_label(start))
 }
 
 fn goal_note(g: &GoalProgress) -> (String, Tone) {
     if g.exempt {
-        return ("Infirm: no hour goal, counted as met".to_string(), Tone::Success);
+        return (tr("reports-goal-infirm"), Tone::Success);
     }
     match g.kind {
-        Kind::Pioneer if g.on_track() => (format!("On track · {} h expected by now", g.expected), Tone::Success),
-        Kind::Pioneer => (format!("{} h behind · {} h expected by now", g.expected - g.hours, g.expected), Tone::Warning),
+        Kind::Pioneer if g.on_track() => (tr!("reports-goal-on-track-expected", expected = g.expected), Tone::Success),
+        Kind::Pioneer => (tr!("reports-goal-behind-expected", behind = g.expected - g.hours, expected = g.expected), Tone::Warning),
         _ => {
             let tone = if g.months_met == g.months { Tone::Success } else { Tone::Warning };
-            (format!("Goal met in {} of {} {}", g.months_met, g.months, if g.months == 1 { "month" } else { "months" }), tone)
+            (tr!("reports-goal-months-met", met = g.months_met, months = g.months), tone)
         }
     }
 }
@@ -64,16 +77,16 @@ pub fn ReportsPage() -> Element {
     let ym = (state.report_month)().unwrap_or_else(reporting_month);
     rsx! {
         Page {
-            title: "Field service reports",
-            subtitle: "{congregation} · Reports, statistics and goals",
+            title: tr("common-field-service-reports"),
+            subtitle: tr!("reports-subtitle", congregation = congregation.clone()),
             // The tabs (and the month on the Month tab) stay in view while you scroll.
             StickyBar {
                 Segmented {
                     value: tab.clone(),
                     options: vec![
-                        Segment { value: "month".into(), label: "Month".into(), icon: Some(Icon::Calendar) },
-                        Segment { value: "statistics".into(), label: "Statistics".into(), icon: Some(Icon::Chart) },
-                        Segment { value: "goals".into(), label: "Goals".into(), icon: Some(Icon::Privilege) },
+                        Segment { value: "month".into(), label: tr("common-month"), icon: Some(Icon::Calendar) },
+                        Segment { value: "statistics".into(), label: tr("reports-tab-statistics"), icon: Some(Icon::Chart) },
+                        Segment { value: "goals".into(), label: tr("reports-tab-goals"), icon: Some(Icon::Privilege) },
                     ],
                     onchange: move |v: String| state.report_tab.set(v),
                 }
@@ -86,7 +99,7 @@ pub fn ReportsPage() -> Element {
                         min: service_year(min),
                         max: service_year(max).max(service_year(reporting_month())),
                         current: service_year(reporting_month()),
-                        label: format!("Service year {}", service_year_label(report_year(&state))),
+                        label: service_year_text(report_year(&state)),
                         full_width: true,
                         onchange: move |y| state.report_year.set(Some(y)),
                     }
@@ -126,14 +139,9 @@ fn MonthTab() -> Element {
     let extra = [people::ExtraFacet {
         def: (
             F_REPORT_STATUS,
-            "Report status",
+            tr("reports-filter-status"),
             Icon::Report,
-            vec![
-                ("received".into(), "Received".into()),
-                ("not-yet".into(), "Not in yet".into()),
-                ("missing".into(), "Missing".into()),
-                ("late".into(), "Late".into()),
-            ],
+            [ReportStatus::Received, ReportStatus::NotYet, ReportStatus::Missing, ReportStatus::Late].into_iter().map(|s| (s.value().to_string(), s.label())).collect(),
         ),
         values: Box::new(move |p: &Person| vec![status_dir.report_status(p.id, ym).value().to_string()]),
     }];
@@ -147,17 +155,17 @@ fn MonthTab() -> Element {
             match dir.report(p.id, ym) {
                 None => {
                     match dir.report_status(p.id, ym) {
-                        ReportStatus::Late => tags.push(Tag::new("Late", Tone::Error).with_icon(Icon::Error)),
-                        ReportStatus::Missing => tags.push(Tag::new("Missing", Tone::Warning).with_icon(Icon::Warning)),
-                        _ => tags.push(Tag::new("Not in yet", Tone::Neutral).with_icon(Icon::Clock)),
+                        ReportStatus::Late => tags.push(Tag::new(ReportStatus::Late.label(), Tone::Error).with_icon(Icon::Error)),
+                        ReportStatus::Missing => tags.push(Tag::new(ReportStatus::Missing.label(), Tone::Warning).with_icon(Icon::Warning)),
+                        _ => tags.push(Tag::new(ReportStatus::NotYet.label(), Tone::Neutral).with_icon(Icon::Clock)),
                     }
                     if kind == Kind::AuxiliaryMonth {
-                        tags.push(Tag::new("Auxiliary pioneer", Tone::Info));
+                        tags.push(Tag::new(tr("common-auxiliary-pioneer"), Tone::Info));
                     }
                 }
                 Some(r) => {
                     if kind != Kind::Publisher {
-                        tags.push(Tag::new(if kind == Kind::Pioneer { p.publisher_type.label() } else { "Auxiliary pioneer" }, Tone::Info));
+                        tags.push(Tag::new(if kind == Kind::Pioneer { p.publisher_type.label() } else { theo_i18n::tr("common-auxiliary-pioneer") }, Tone::Info));
                     }
                     match r.hours {
                         Some(_) => {
@@ -168,19 +176,19 @@ fn MonthTab() -> Element {
                                 None => Tone::Neutral,
                             };
                             let label = match goal {
-                                Some(g) => format!("{} of {g} h", r.total()),
-                                None => format!("{} h", r.total()),
+                                Some(g) => tr!("reports-hours-of-goal", hours = r.total(), goal = g),
+                                None => hours_text(r.total()),
                             };
                             tags.push(Tag::new(label, tone).with_icon(Icon::Clock));
                         }
-                        None if r.took_part => tags.push(Tag::new("Took part", Tone::Success).with_icon(Icon::Check)),
-                        None => tags.push(Tag::new("Did not take part", Tone::Neutral)),
+                        None if r.took_part => tags.push(Tag::new(tr("reports-took-part"), Tone::Success).with_icon(Icon::Check)),
+                        None => tags.push(Tag::new(tr("reports-did-not-take-part"), Tone::Neutral)),
                     }
                     if r.studies > 0 {
-                        tags.push(Tag::new(if r.studies == 1 { "1 study".to_string() } else { format!("{} studies", r.studies) }, Tone::Neutral).with_icon(Icon::BookOpen));
+                        tags.push(Tag::new(studies_count(r.studies), Tone::Neutral).with_icon(Icon::BookOpen));
                     }
                     if r.notes.is_some() {
-                        tags.push(Tag::new("Note", Tone::Neutral).with_icon(Icon::Note));
+                        tags.push(Tag::new(tr("common-note"), Tone::Neutral).with_icon(Icon::Note));
                     }
                 }
             }
@@ -188,7 +196,7 @@ fn MonthTab() -> Element {
             (p.id, p.display_name(&prefs), group, tags)
         })
         .collect();
-    let summary_text = format!("{} of {} publishers", cards.len(), reporters.len());
+    let summary_text = tr!("reports-publishers-shown", shown = cards.len(), total = reporters.len());
 
     let on_export = {
         let (dir, prefs, congregation) = (dir.clone(), prefs.clone(), congregation.clone());
@@ -204,11 +212,11 @@ fn MonthTab() -> Element {
                     vec![
                         p.display_name(&prefs),
                         dir.home_group(p.id).map(|g| g.name.clone()).unwrap_or_default(),
-                        kind_label(dir.kind_for(p, ym)).to_string(),
+                        dir.kind_for(p, ym).label(),
                         match r {
-                            None => if dir.report_status(p.id, ym) == ReportStatus::Late { "Late".into() } else { "Missing".into() },
-                            Some(r) if r.participated() => "Yes".into(),
-                            Some(_) => "No".into(),
+                            None => if dir.report_status(p.id, ym) == ReportStatus::Late { ReportStatus::Late.label() } else { ReportStatus::Missing.label() },
+                            Some(r) if r.participated() => tr("common-yes"),
+                            Some(_) => tr("common-no"),
                         },
                         opt(r.and_then(|r| r.hours)),
                         opt(r.and_then(|r| r.credit)),
@@ -217,17 +225,18 @@ fn MonthTab() -> Element {
                     ]
                 })
                 .collect();
-            let mut columns = vec!["Name", "Group", "Kind", "Took part", "Hours", "Credit", "Bible studies"];
+            let mut columns: Vec<String> =
+                ["common-name", "common-group", "reports-column-kind", "reports-took-part", "common-hours", "reports-credit", "common-bible-studies"].into_iter().map(tr).collect();
             let mut widths = vec![2.2, 1.0, 2.0, 1.0, 0.8, 0.8, 1.0];
             if format == Format::Csv {
-                columns.push("Notes");
+                columns.push(tr("common-notes"));
                 widths.push(2.0);
             }
             let rows = if format == Format::Csv { rows } else { rows.into_iter().map(|mut r| { r.pop(); r }).collect() };
             let table = Table {
-                title: format!("{congregation} · Field service reports · {}", month_label(ym)),
-                subtitle: format!("{} publishers", rows.len()),
-                columns: columns.iter().map(|c| c.to_string()).collect(),
+                title: tr!("reports-export-title", congregation = congregation.clone(), month = month_label(ym)),
+                subtitle: tr!("reports-publishers-count", count = rows.len()),
+                columns,
                 widths,
                 rows,
             };
@@ -235,40 +244,39 @@ fn MonthTab() -> Element {
         }
     };
 
+    let intro = if ym == reporting_month() {
+        tr!("reports-month-intro-current", month = month_label(ym), warn = WARN_DAY, late = LATE_DAY)
+    } else {
+        tr!("reports-month-intro-past", month = month_label(ym))
+    };
     rsx! {
         Cluster { justify: Justify::Between,
-            Text { tone: TextTone::Muted,
-                if ym == reporting_month() {
-                    "Publishers report {month_label(ym)} now. Reports are due by the {WARN_DAY}th; after the {LATE_DAY}th they are late."
-                } else {
-                    "Reports for {month_label(ym)}."
-                }
-            }
-            ExportMenu { csv_description: "Every field, for spreadsheets", onselect: on_export }
+            Text { tone: TextTone::Muted, "{intro}" }
+            ExportMenu { csv_description: tr("reports-export-csv-description"), onselect: on_export }
         }
         Grid { cols: 4, gap: Gap::Sm, compact: true,
             Card { StatTile {
-                label: "Received",
+                label: ReportStatus::Received.label(),
                 value: "{s.received} / {s.expected}",
                 icon: Icon::Report,
-                delta: if s.expected > s.received { format!("{} missing", s.expected - s.received) } else { "All in".to_string() },
+                delta: if s.expected > s.received { tr!("reports-missing-count", count = s.expected - s.received) } else { tr("reports-all-in") },
                 trend: if s.expected > s.received { Trend::Down } else { Trend::Up },
             } }
-            Card { StatTile { label: "Took part", value: "{s.took_part}", icon: Icon::Footprints } }
-            Card { StatTile { label: "Hours (pioneers)", value: "{s.hours}", icon: Icon::Clock } }
-            Card { StatTile { label: "Bible studies", value: "{s.studies}", icon: Icon::BookOpen } }
+            Card { StatTile { label: tr("reports-took-part"), value: "{s.took_part}", icon: Icon::Footprints } }
+            Card { StatTile { label: tr("reports-stat-hours-pioneers"), value: "{s.hours}", icon: Icon::Clock } }
+            Card { StatTile { label: tr("common-bible-studies"), value: "{s.studies}", icon: Icon::BookOpen } }
         }
         FilterBar {
             query,
             on_query: move |v| state.report_query.set(v),
-            search_placeholder: "Search by name",
+            search_placeholder: tr("common-search-by-name"),
             facets,
             selected: sel,
             on_select: move |v| state.report_filters.set(v),
             summary: summary_text,
         }
         if cards.is_empty() {
-            EmptyState { icon: Icon::Search, title: "No publishers match", description: "Try another search, or remove some filters." }
+            EmptyState { icon: Icon::Search, title: tr("reports-no-publishers-match"), description: tr("common-nothing-matches-help") }
         } else {
             Grid { cols: 3, gap: Gap::Sm,
                 for (id, name, subtitle, tags) in cards {
@@ -318,35 +326,35 @@ fn StatisticsTab() -> Element {
 
     rsx! {
         if months.is_empty() {
-            EmptyState { icon: Icon::Calendar, title: "No reports yet in this service year" }
+            EmptyState { icon: Icon::Calendar, title: tr("reports-no-reports-in-year") }
         } else {
             Grid { cols: 4, gap: Gap::Sm, compact: true,
-                Card { StatTile { label: "Took part (average per month)", value: format!("{avg_took:.1}"), icon: Icon::Footprints } }
-                Card { StatTile { label: "Reports received (average)", value: format!("{avg_received:.0}%"), icon: Icon::Report } }
-                Card { StatTile { label: "Hours of pioneers (total)", value: "{hours}", icon: Icon::Clock, delta: format!("{} months", months.len()) } }
-                Card { StatTile { label: "Bible studies (average per month)", value: format!("{avg_studies:.1}"), icon: Icon::BookOpen } }
+                Card { StatTile { label: tr("reports-stat-took-part-average"), value: format!("{avg_took:.1}"), icon: Icon::Footprints } }
+                Card { StatTile { label: tr("reports-stat-received-average"), value: format!("{avg_received:.0}%"), icon: Icon::Report } }
+                Card { StatTile { label: tr("reports-stat-pioneer-hours-total"), value: "{hours}", icon: Icon::Clock, delta: tr!("common-months-count", count = months.len()) } }
+                Card { StatTile { label: tr("reports-stat-studies-average"), value: format!("{avg_studies:.1}"), icon: Icon::BookOpen } }
             }
             Grid { cols: 2,
-                Card { title: "Publishers who took part, per month", icon: Icon::Chart,
+                Card { title: tr("reports-chart-took-part"), icon: Icon::Chart,
                     BarChart { data: chart, highlight_last: true }
                 }
-                Card { title: "Averages per publisher", icon: Icon::Users,
+                Card { title: tr("reports-averages-per-publisher"), icon: Icon::Users,
                     ItemList {
                         items: vec![
-                            ListEntry { icon: Icon::Clock, title: "Hours per pioneer per month".into(), subtitle: format!("{pioneers} regular or special pioneers and missionaries"), meta: format!("{avg_pioneer_month:.1} h") },
-                            ListEntry { icon: Icon::BookOpen, title: "Bible studies per publisher per month".into(), subtitle: format!("{} publishers", dir.reporters().len()), meta: format!("{studies_per_publisher:.2}") },
-                            ListEntry { icon: Icon::Footprints, title: "Share who took part".into(), subtitle: "Average of the months".into(), meta: format!("{:.0}%", avg_took / reporter_count * 100.0) },
+                            ListEntry { icon: Icon::Clock, title: tr("reports-hours-per-pioneer"), subtitle: tr!("reports-pioneers-count", count = pioneers), meta: hours_text(format!("{avg_pioneer_month:.1}")) },
+                            ListEntry { icon: Icon::BookOpen, title: tr("reports-studies-per-publisher"), subtitle: tr!("reports-publishers-count", count = dir.reporters().len()), meta: format!("{studies_per_publisher:.2}") },
+                            ListEntry { icon: Icon::Footprints, title: tr("reports-share-took-part"), subtitle: tr("reports-average-of-months"), meta: format!("{:.0}%", avg_took / reporter_count * 100.0) },
                         ],
                     }
                 }
             }
-            Card { title: "Field service groups", icon: Icon::Group,
+            Card { title: tr("common-field-service-groups"), icon: Icon::Group,
                 ItemList {
                     items: groups.iter().map(|g| ListEntry {
                         icon: Icon::Group,
                         title: g.name.clone(),
-                        subtitle: format!("{:.1} of {} take part per month · {:.1} Bible studies per month · {} h of pioneers", g.avg_took_part, g.members, g.avg_studies, g.hours),
-                        meta: format!("{:.0}% received", g.received_pct),
+                        subtitle: tr!("reports-group-stats", tookpart = format!("{:.1}", g.avg_took_part), members = g.members, studies = format!("{:.1}", g.avg_studies), hours = g.hours),
+                        meta: tr!("reports-received-percent", percent = format!("{:.0}", g.received_pct)),
                     }).collect(),
                 }
             }
@@ -375,19 +383,19 @@ fn GoalsTab() -> Element {
     };
     // Pioneers (yearly), then the auxiliary pioneers of the chosen month. Empty ones are not shown.
     let pioneers: Vec<(String, Vec<GoalProgress>)> = [
-        ("Regular pioneers", PublisherType::RegularPioneer),
-        ("Special pioneers", PublisherType::SpecialPioneer),
-        ("Missionaries", PublisherType::Missionary),
+        ("reports-regular-pioneers", PublisherType::RegularPioneer),
+        ("reports-special-pioneers", PublisherType::SpecialPioneer),
+        ("reports-missionaries", PublisherType::Missionary),
     ]
     .into_iter()
-    .map(|(title, t)| (title.to_string(), of_type(&goals.iter().filter(|g| g.kind == Kind::Pioneer).cloned().collect::<Vec<_>>(), t)))
+    .map(|(title, t)| (tr(title), of_type(&goals.iter().filter(|g| g.kind == Kind::Pioneer).cloned().collect::<Vec<_>>(), t)))
     .filter(|(_, l)| !l.is_empty())
     .collect();
     let auxiliaries: Vec<(String, Vec<GoalProgress>)> = month
         .map(|m| {
             vec![
-                (format!("Continuous auxiliary pioneers · {}", month_label(m)), aux.iter().filter(|g| g.kind == Kind::ContinuousAuxiliary).cloned().collect::<Vec<_>>()),
-                (format!("Auxiliary pioneers · {}", month_label(m)), aux.iter().filter(|g| g.kind == Kind::AuxiliaryMonth).cloned().collect()),
+                (tr!("reports-continuous-aux-in-month", month = month_label(m)), aux.iter().filter(|g| g.kind == Kind::ContinuousAuxiliary).cloned().collect::<Vec<_>>()),
+                (tr!("reports-aux-in-month", month = month_label(m)), aux.iter().filter(|g| g.kind == Kind::AuxiliaryMonth).cloned().collect()),
             ]
         })
         .unwrap_or_default()
@@ -405,7 +413,7 @@ fn GoalsTab() -> Element {
                             ProgressRow {
                                 key: "{g.person}",
                                 label: name,
-                                detail: if g.exempt { format!("{} h", g.hours) } else { format!("{} / {} h", g.hours, g.goal) },
+                                detail: if g.exempt { hours_text(g.hours) } else { hours_of(g.hours, g.goal) },
                                 // Infirm pioneers have no hour goal: shown as met.
                                 value: if g.exempt { 1.0 } else { f64::from(g.hours) },
                                 max: if g.exempt { 1.0 } else { f64::from(g.goal) },
@@ -421,10 +429,10 @@ fn GoalsTab() -> Element {
     };
     rsx! {
         Cluster { justify: Justify::End,
-            ActionButton { action: Action::Settings, label: "Goal settings", onclick: move |_| settings.set(true) }
+            ActionButton { action: Action::Settings, label: tr("reports-goal-settings"), onclick: move |_| settings.set(true) }
         }
         if pioneers.is_empty() && auxiliaries.is_empty() && month.is_none() {
-            EmptyState { icon: Icon::Privilege, title: "Nobody has a goal in this service year" }
+            EmptyState { icon: Icon::Privilege, title: tr("reports-no-goals") }
         }
         for (title, list) in pioneers {
             Card { key: "{title}", title: "{title}", icon: Icon::Privilege, actions: rsx! { Badge { tone: Tone::Neutral, "{list.len()}" } },
@@ -432,7 +440,7 @@ fn GoalsTab() -> Element {
             }
         }
         if !month_options.is_empty() {
-            Field { label: "Auxiliary pioneers in", help: "Auxiliary pioneers have a goal for each month: 30 hours, or 15 in the months set in Goal settings.",
+            Field { label: tr("reports-aux-pioneers-in"), help: tr!("reports-aux-pioneers-in-help", full = AUX_GOAL, short = AUX_GOAL_SHORT),
                 Select {
                     value: month_value,
                     options: month_options,
@@ -440,7 +448,7 @@ fn GoalsTab() -> Element {
                 }
             }
             if auxiliaries.is_empty() {
-                Text { tone: TextTone::Muted, "No auxiliary pioneers in this month." }
+                Text { tone: TextTone::Muted, {tr("reports-no-aux-in-month")} }
             }
         }
         for (title, list) in auxiliaries {
@@ -465,8 +473,8 @@ fn GoalSettingsDialog(year: i32, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Goal settings · {service_year_label(year)}",
-            description: "Every month has a {AUX_GOAL}-hour goal for auxiliary pioneers. Choose {AUX_GOAL_SHORT} hours for months like the Memorial campaign, the regional convention campaign or the circuit overseer's visit.",
+            title: tr!("reports-goal-settings-title", year = service_year_label(year)),
+            description: tr!("reports-goal-settings-description", full = AUX_GOAL, short = AUX_GOAL_SHORT),
             actions: rsx! { ActionButton { action: Action::Done, onclick: move |_| onclose.call(()) } },
             Stack { gap: Gap::Lg,
                 Grid { cols: 2, gap: Gap::Sm,
@@ -478,8 +486,8 @@ fn GoalSettingsDialog(year: i32, onclose: EventHandler<()>) -> Element {
                                     Segmented {
                                         value: if short { "short" } else { "full" },
                                         options: vec![
-                                            Segment { value: "full".into(), label: format!("{AUX_GOAL} h"), icon: None },
-                                            Segment { value: "short".into(), label: format!("{AUX_GOAL_SHORT} h"), icon: None },
+                                            Segment { value: "full".into(), label: hours_text(AUX_GOAL), icon: None },
+                                            Segment { value: "short".into(), label: hours_text(AUX_GOAL_SHORT), icon: None },
                                         ],
                                         onchange: move |v: String| state.update_directory(|d| d.set_aux_goal(m, v == "short")),
                                     }
@@ -490,9 +498,9 @@ fn GoalSettingsDialog(year: i32, onclose: EventHandler<()>) -> Element {
                 }
                 ItemList {
                     items: vec![
-                        ListEntry { icon: Icon::Privilege, title: "Regular and special pioneers, missionaries".into(), subtitle: "Per service year".into(), meta: format!("{YEARLY_GOAL} h") },
-                        ListEntry { icon: Icon::Clock, title: "Auxiliary pioneers".into(), subtitle: "Per month, as set above".into(), meta: format!("{AUX_GOAL} or {AUX_GOAL_SHORT} h") },
-                        ListEntry { icon: Icon::Clock, title: "Credit hours".into(), subtitle: "Pioneers only; they count towards the goal".into(), meta: format!("max {CREDIT_MAX} h / month") },
+                        ListEntry { icon: Icon::Privilege, title: tr("reports-goal-pioneers-title"), subtitle: tr("reports-per-service-year"), meta: hours_text(YEARLY_GOAL) },
+                        ListEntry { icon: Icon::Clock, title: tr("reports-auxiliary-pioneers"), subtitle: tr("reports-per-month-as-set"), meta: tr!("reports-full-or-short-hours", full = AUX_GOAL, short = AUX_GOAL_SHORT) },
+                        ListEntry { icon: Icon::Clock, title: tr("reports-credit-hours"), subtitle: tr("reports-credit-hours-note"), meta: tr!("reports-credit-max-per-month", max = CREDIT_MAX) },
                     ],
                 }
             }
@@ -534,8 +542,8 @@ pub(super) fn ReportDialog(person: u32, month: Ym, onclose: EventHandler<()>) ->
     let n = |s: &str| s.trim().parse::<u32>().unwrap_or(0);
     let total = n(&d.hours) + if kind.has_credit() { n(&d.credit) } else { 0 };
     let description = match (kind, goal) {
-        (Kind::Pioneer, _) => format!("{} · goal {YEARLY_GOAL} h per service year", p.publisher_type.label()),
-        (_, Some(g)) => format!("{} · goal {g} h this month", kind_label(kind)),
+        (Kind::Pioneer, _) => tr!("reports-form-description-pioneer", publisher = p.publisher_type.label(), goal = YEARLY_GOAL),
+        (_, Some(g)) => tr!("reports-form-description-goal", kind = kind.label(), goal = g),
         _ => p.publisher_type.label().to_string(),
     };
     let title = format!("{} · {}", p.display_name(&prefs), month_label(month));
@@ -544,7 +552,7 @@ pub(super) fn ReportDialog(person: u32, month: Ym, onclose: EventHandler<()>) ->
         let d = draft();
         match state.update_directory(|dir| dir.save_report(person, month, &d)) {
             Ok(()) => {
-                toaster.success("Report saved.");
+                toaster.success(tr("reports-report-saved"));
                 onclose.call(());
             }
             Err(e) => errors.set(e),
@@ -565,47 +573,47 @@ pub(super) fn ReportDialog(person: u32, month: Ym, onclose: EventHandler<()>) ->
                 if can_aux {
                     Switch {
                         checked: d.auxiliary,
-                        label: "Auxiliary pioneer this month",
-                        description: format!("Goal {} h in {}.", dir.aux_goal(month), month_label(month)),
+                        label: tr("reports-kind-auxiliary-month"),
+                        description: tr!("reports-aux-goal-in-month", goal = dir.aux_goal(month), month = month_label(month)),
                         onchange: move |v| draft.write().auxiliary = v,
                     }
                 }
                 if kind.reports_hours() {
                     Grid { cols: 2,
-                        Field { label: "Hours", required: true, error: err("hours"),
+                        Field { label: tr("common-hours"), required: true, error: err("hours"),
                             TextInput { kind: InputKind::Number, value: d.hours.clone(), invalid: err("hours").is_some(), oninput: move |v| draft.write().hours = v }
                         }
                         if kind.has_credit() {
-                            Field { label: "Credit hours", error: err("credit"), help: format!("At most {CREDIT_MAX}. They count towards the goal."),
+                            Field { label: tr("reports-credit-hours"), error: err("credit"), help: tr!("reports-credit-help", max = CREDIT_MAX),
                                 TextInput { kind: InputKind::Number, value: d.credit.clone(), invalid: err("credit").is_some(), oninput: move |v| draft.write().credit = v }
                             }
                         }
                     }
                     if let Some(g) = goal {
                         if total >= g {
-                            Badge { tone: Tone::Success, icon: Icon::Check, "Total {total} h · goal of {g} h reached" }
+                            Badge { tone: Tone::Success, icon: Icon::Check, {tr!("reports-total-goal-reached", total = total, goal = g)} }
                         } else {
-                            Badge { tone: Tone::Warning, "Total {total} h · {g - total} h to the goal of {g} h" }
+                            Badge { tone: Tone::Warning, {tr!("reports-total-to-goal", total = total, left = g - total, goal = g)} }
                         }
                     } else {
-                        Text { tone: TextTone::Small, "Total: {total} h" }
+                        Text { tone: TextTone::Small, {tr!("reports-total", total = total)} }
                     }
                 } else {
-                    Field { label: "Took part in the ministry", required: true, error: err("took_part"),
+                    Field { label: tr("reports-took-part-in-ministry"), required: true, error: err("took_part"),
                         Segmented {
                             value: d.took_part.clone(),
                             options: vec![
-                                Segment { value: "yes".into(), label: "Yes".into(), icon: Some(Icon::Check) },
-                                Segment { value: "no".into(), label: "No".into(), icon: Some(Icon::Close) },
+                                Segment { value: "yes".into(), label: tr("common-yes"), icon: Some(Icon::Check) },
+                                Segment { value: "no".into(), label: tr("common-no"), icon: Some(Icon::Close) },
                             ],
                             onchange: move |v: String| draft.write().took_part = v,
                         }
                     }
                 }
-                Field { label: "Bible studies", required: true, error: err("studies"),
+                Field { label: tr("common-bible-studies"), required: true, error: err("studies"),
                     TextInput { kind: InputKind::Count, value: d.studies.clone(), invalid: err("studies").is_some(), oninput: move |v| draft.write().studies = v }
                 }
-                Field { label: "Notes", error: err("notes"), help: "Anything to know about this month.",
+                Field { label: tr("common-notes"), error: err("notes"), help: tr("reports-notes-help"),
                     TextArea { value: d.notes.clone(), rows: 3, invalid: err("notes").is_some(), oninput: move |v| draft.write().notes = v }
                 }
             }
@@ -633,10 +641,10 @@ pub(super) fn PersonReportsCard(person: u32) -> Element {
         .map(|(m, done)| MonthMark { label: short_month(m), done })
         .collect();
     let (tone, label) = match dir.activity(&p) {
-        Some(Activity::Active) => (Tone::Success, "Active"),
-        Some(Activity::Irregular) => (Tone::Warning, "Irregular"),
-        Some(Activity::Inactive) => (Tone::Error, "Inactive"),
-        None => (Tone::Neutral, "No reports yet"),
+        Some(Activity::Active) => (Tone::Success, tr("common-activity-active")),
+        Some(Activity::Irregular) => (Tone::Warning, tr("common-activity-irregular")),
+        Some(Activity::Inactive) => (Tone::Error, tr("common-activity-inactive")),
+        None => (Tone::Neutral, tr("reports-no-reports-yet")),
     };
     let goal = dir.goal_progress(person, service_year(now));
     // Every month from the first report (or the last 6 months) to the reporting month, newest
@@ -649,7 +657,7 @@ pub(super) fn PersonReportsCard(person: u32) -> Element {
         m = reports::shift(m, -1);
     }
     let total_months = all_months.len();
-    let toggle_text = if show_all() { "Show the last 6 months".to_string() } else { format!("Show all {total_months} months") };
+    let toggle_text = if show_all() { tr("reports-show-last-six") } else { tr!("reports-show-all-months", count = total_months) };
     let shown_months: Vec<Ym> = if show_all() { all_months } else { all_months.into_iter().take(6).collect() };
     let entries: Vec<ListEntry> = shown_months
         .iter()
@@ -658,32 +666,32 @@ pub(super) fn PersonReportsCard(person: u32) -> Element {
                 icon: if r.auxiliary { Icon::Privilege } else if r.participated() { Icon::Check } else { Icon::Close },
                 title: month_label(*m),
                 subtitle: summary(r),
-                meta: if r.auxiliary { "Aux. pioneer".into() } else { String::new() },
+                meta: if r.auxiliary { tr("reports-aux-pioneer-short") } else { String::new() },
             },
             None => {
-                let (icon, text) = match dir.report_status(person, *m) {
-                    ReportStatus::Late => (Icon::Error, "Late"),
-                    ReportStatus::Missing => (Icon::Warning, "Missing"),
-                    _ => (Icon::Clock, "Not in yet"),
+                let (icon, status) = match dir.report_status(person, *m) {
+                    ReportStatus::Late => (Icon::Error, ReportStatus::Late),
+                    ReportStatus::Missing => (Icon::Warning, ReportStatus::Missing),
+                    _ => (Icon::Clock, ReportStatus::NotYet),
                 };
-                ListEntry { icon, title: month_label(*m), subtitle: format!("{text} · tap to enter"), meta: String::new() }
+                ListEntry { icon, title: month_label(*m), subtitle: tr!("reports-status-tap-to-enter", status = status.label()), meta: String::new() }
             }
         })
         .collect();
     let mut planning = use_signal(|| false);
     let can_plan = p.publisher_type == PublisherType::BaptisedPublisher;
     let planned: Vec<String> = dir.planned_aux(person).into_iter().map(month_label).collect();
-    let planned_text = if planned.is_empty() { "No auxiliary pioneering planned.".to_string() } else { format!("Auxiliary pioneer in {}.", planned.join(", ")) };
+    let planned_text = if planned.is_empty() { tr("reports-no-aux-planned") } else { tr!("reports-aux-planned", months = planned.join(", ")) };
     rsx! {
-        Card { title: "Field service reports", icon: Icon::Report, actions: rsx! { Badge { tone, "{label}" } },
+        Card { title: tr("common-field-service-reports"), icon: Icon::Report, actions: rsx! { Badge { tone, "{label}" } },
             MonthStrip { months }
             if let Some(g) = goal {
                 {
                     let (note, tone) = goal_note(&g);
                     rsx! {
                         ProgressRow {
-                            label: format!("Service year {}", service_year_label(service_year(now))),
-                            detail: format!("{} / {} h", g.hours, g.goal),
+                            label: service_year_text(service_year(now)),
+                            detail: hours_of(g.hours, g.goal),
                             value: f64::from(g.hours),
                             max: f64::from(g.goal),
                             marker: (g.kind == Kind::Pioneer).then_some(f64::from(g.expected)),
@@ -709,9 +717,9 @@ pub(super) fn PersonReportsCard(person: u32) -> Element {
             }
             Cluster { gap: Gap::Sm,
                 if can_plan {
-                    ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: "Auxiliary pioneering", onclick: move |_| planning.set(true) }
+                    ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("reports-auxiliary-pioneering"), onclick: move |_| planning.set(true) }
                 }
-                ActionButton { action: Action::View, label: "All reports", variant: ButtonVariant::Ghost, onclick: move |_| { navigator.push(Route::ReportsPage {}); } }
+                ActionButton { action: Action::View, label: tr("reports-all-reports"), variant: ButtonVariant::Ghost, onclick: move |_| { navigator.push(Route::ReportsPage {}); } }
             }
         }
         if let Some(month) = editing() {
@@ -736,14 +744,14 @@ fn AuxPlanDialog(person: u32, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Auxiliary pioneering · {name}",
-            description: "Choose the months, ahead of time or once the month has started. The goal of each month is shown.",
+            title: tr!("reports-aux-plan-title", name = name.clone()),
+            description: tr("reports-aux-plan-description"),
             actions: rsx! { ActionButton { action: Action::Done, onclick: move |_| onclose.call(()) } },
             Cluster { gap: Gap::Sm,
                 for m in months {
                     ChipToggle {
                         key: "{m.0}-{m.1}",
-                        label: format!("{} {} · {} h", short_month(m), m.0, dir.aux_goal(m)),
+                        label: tr!("reports-aux-plan-chip", month = tr!("dates-month-year", month = short_month(m), year = m.0.to_string()), goal = dir.aux_goal(m)),
                         selected: dir.is_aux(person, m),
                         onclick: move |_| {
                             let on = !state.directory().is_aux(person, m);
@@ -763,9 +771,9 @@ pub(super) fn reports_widget_values(dir: &Directory) -> (String, String, String,
     let missing = s.expected.saturating_sub(s.received);
     let late = dir.reporters().iter().filter(|p| dir.report_status(p.id, ym) == ReportStatus::Late).count();
     (
-        format!("Reports for {}", theo_ui::month_name(ym.1)),
+        tr!("reports-widget-reports-for", month = theo_ui::month_name(ym.1)),
         format!("{} / {}", s.received, s.expected),
-        if missing == 0 { "All in".into() } else if late > 0 { format!("{late} late") } else { format!("{missing} missing") },
+        if missing == 0 { tr("reports-all-in") } else if late > 0 { tr!("reports-late-count", count = late) } else { tr!("reports-missing-count", count = missing) },
         missing == 0,
     )
 }
@@ -774,5 +782,5 @@ pub(super) fn reports_widget_values(dir: &Directory) -> (String, String, String,
 pub(super) fn publishers_widget_values(dir: &Directory) -> (String, String) {
     let reporters = dir.reporters();
     let attention = reporters.iter().filter(|p| matches!(dir.activity(p), Some(Activity::Irregular | Activity::Inactive))).count();
-    (reporters.len().to_string(), format!("{attention} irregular or inactive"))
+    (reporters.len().to_string(), tr!("reports-irregular-or-inactive", count = attention))
 }

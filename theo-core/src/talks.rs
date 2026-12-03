@@ -12,6 +12,7 @@ use crate::prefs::Preferences;
 use crate::privileges::Privilege;
 use crate::scheduling::SentPlan;
 use crate::service_meetings::SendStatus;
+use theo_i18n::tr;
 
 /// The highest talk number accepted.
 pub const MAX_TALK_NUMBER: u16 = 999;
@@ -149,7 +150,7 @@ pub fn parse_talks(s: &str) -> Result<BTreeSet<u16>, String> {
             _ => wrong.push(item.to_string()),
         }
     }
-    if wrong.is_empty() { Ok(out) } else { Err(format!("These are not talk numbers: {}.", wrong.join(", "))) }
+    if wrong.is_empty() { Ok(out) } else { Err(theo_i18n::tr!("meetings-error-not-talk-numbers", list = wrong.join(", "))) }
 }
 
 /// Talk numbers as text, with runs joined ("1-3, 7").
@@ -178,13 +179,13 @@ impl Directory {
     pub fn save_other_congregation(&mut self, id: Option<u32>, d: &OtherCongregationDraft) -> Result<u32, String> {
         let name = d.name.trim();
         if name.is_empty() {
-            return Err("Enter the name of the congregation.".into());
+            return Err(tr("meetings-error-congregation-name"));
         }
         if self.other_congregations.iter().any(|c| Some(c.id) != id && fold(&c.name) == fold(name)) {
-            return Err("There is already a congregation with this name.".into());
+            return Err(tr("meetings-error-congregation-exists"));
         }
         if let Some(e) = opt(&d.coordinator_email).filter(|e| !e.contains('@')) {
-            return Err(format!("\"{e}\" is not an e-mail address."));
+            return Err(theo_i18n::tr!("meetings-error-not-email", email = e));
         }
         let new_id = id.unwrap_or_else(|| self.other_congregations.iter().map(|c| c.id).max().unwrap_or(0) + 1);
         let c = OtherCongregation {
@@ -208,10 +209,10 @@ impl Directory {
     /// Deletes another congregation. Refused while speakers or outgoing talks use it.
     pub fn delete_other_congregation(&mut self, id: u32) -> Result<(), String> {
         if self.visiting_speakers.iter().any(|s| s.congregation == id) {
-            return Err("Move or delete the speakers of this congregation first.".into());
+            return Err(tr("meetings-error-congregation-has-speakers"));
         }
         if self.outgoing_talks.iter().any(|t| t.congregation == id) {
-            return Err("This congregation has outgoing talks. Delete them first.".into());
+            return Err(tr("meetings-error-congregation-has-talks"));
         }
         self.other_congregations.retain(|c| c.id != id);
         Ok(())
@@ -227,11 +228,11 @@ impl Directory {
     pub fn save_visiting_speaker(&mut self, id: Option<u32>, d: &VisitingSpeakerDraft) -> Result<u32, String> {
         let (first, last) = (d.first_name.trim(), d.last_name.trim());
         if first.is_empty() || last.is_empty() {
-            return Err("Enter the first and last name of the speaker.".into());
+            return Err(tr("meetings-error-speaker-name"));
         }
-        let congregation = d.congregation.filter(|c| self.other_congregation(*c).is_some()).ok_or("Choose the speaker's congregation.")?;
+        let congregation = d.congregation.filter(|c| self.other_congregation(*c).is_some()).ok_or_else(|| tr("meetings-error-speaker-congregation"))?;
         if let Some(n) = d.talks.iter().find(|n| !(1..=MAX_TALK_NUMBER).contains(*n)) {
-            return Err(format!("{n} is not a talk number."));
+            return Err(theo_i18n::tr!("meetings-error-not-talk-number", number = n.to_string()));
         }
         let new_id = id.unwrap_or_else(|| self.visiting_speakers.iter().map(|s| s.id).max().unwrap_or(0) + 1);
         let s = VisitingSpeaker {
@@ -270,10 +271,10 @@ impl Directory {
     /// Sets the talks a local speaker gives.
     pub fn set_speaker_talks(&mut self, person: u32, talks: BTreeSet<u16>) -> Result<(), String> {
         if !self.local_speakers().contains(&person) {
-            return Err("Only brothers with the public talk privilege give public talks.".into());
+            return Err(tr("meetings-error-speaker-privilege"));
         }
         if let Some(n) = talks.iter().find(|n| !(1..=MAX_TALK_NUMBER).contains(*n)) {
-            return Err(format!("{n} is not a talk number."));
+            return Err(theo_i18n::tr!("meetings-error-not-talk-number", number = n.to_string()));
         }
         if talks.is_empty() {
             self.speaker_talks.remove(&person);
@@ -294,13 +295,13 @@ impl Directory {
     /// "Peter Novak" or "Ann Example (Lakeside)".
     pub fn speaker_name(&self, speaker: Speaker, prefs: &Preferences) -> String {
         match speaker {
-            Speaker::Local(p) => self.person(p).map(|p| p.display_name(prefs)).unwrap_or_else(|| "Unknown person".into()),
+            Speaker::Local(p) => self.person(p).map(|p| p.display_name(prefs)).unwrap_or_else(|| tr("meetings-unknown-person")),
             Speaker::Visiting(v) => match self.visiting_speaker(v) {
                 Some(s) => {
                     let cong = self.other_congregation(s.congregation).map(|c| format!(" ({})", c.name)).unwrap_or_default();
                     format!("{} {}{cong}", s.first_name, s.last_name)
                 }
-                None => "Unknown speaker".into(),
+                None => tr("meetings-unknown-speaker"),
             },
         }
     }
@@ -320,12 +321,12 @@ impl Directory {
     pub fn talk_warnings(&self, monday: &str, speaker: Option<Speaker>, talk: u16) -> Vec<String> {
         let mut out = Vec::new();
         if self.talk_settings.not_in_use.contains(&talk) {
-            out.push(format!("Talk {talk} is marked as not in use."));
+            out.push(theo_i18n::tr!("meetings-warning-talk-not-in-use", number = talk));
         }
         if let Some(s) = speaker {
             let list = self.talks_of(s);
             if !list.is_empty() && !list.contains(&talk) {
-                out.push(format!("Talk {talk} is not in the speaker's list."));
+                out.push(theo_i18n::tr!("meetings-warning-talk-not-in-list", number = talk));
             }
         }
         let window = i64::from(self.talk_settings.repeat_months) * 30;
@@ -335,7 +336,7 @@ impl Directory {
             .filter(|(m, _)| m != monday)
             .find(|(m, _)| crate::events::days_between(m, monday).is_some_and(|d| d.abs() < window))
         {
-            out.push(format!("Talk {talk} is also given in the week of {when}."));
+            out.push(theo_i18n::tr!("meetings-warning-talk-repeated", number = talk, week = when));
         }
         out
     }
@@ -350,19 +351,19 @@ impl Directory {
     /// congregations" privilege.
     pub fn save_outgoing_talk(&mut self, id: Option<u32>, d: &OutgoingDraft) -> Result<u32, String> {
         if crate::people::parse_date(d.date.trim()).is_none() {
-            return Err("Enter the date of the talk.".into());
+            return Err(tr("meetings-error-talk-date"));
         }
-        let speaker = d.speaker.ok_or("Choose the speaker.")?;
+        let speaker = d.speaker.ok_or_else(|| tr("meetings-error-choose-speaker"))?;
         if !self.person(speaker).is_some_and(|p| p.moved_away.is_none() && p.privileges.contains(&Privilege::PublicTalkAway)) {
-            return Err("This brother does not give public talks in other congregations.".into());
+            return Err(tr("meetings-error-not-outgoing-speaker"));
         }
-        let congregation = d.congregation.filter(|c| self.other_congregation(*c).is_some()).ok_or("Choose the congregation.")?;
+        let congregation = d.congregation.filter(|c| self.other_congregation(*c).is_some()).ok_or_else(|| tr("meetings-error-choose-congregation"))?;
         if let Some(n) = d.talk.filter(|n| !(1..=MAX_TALK_NUMBER).contains(n)) {
-            return Err(format!("{n} is not a talk number."));
+            return Err(theo_i18n::tr!("meetings-error-not-talk-number", number = n.to_string()));
         }
         let time = opt(&d.time);
         if time.as_deref().is_some_and(|t| crate::midweek::minutes_of(t).is_none()) {
-            return Err("Enter the time as HH:MM.".into());
+            return Err(tr("meetings-error-time"));
         }
         let new_id = id.unwrap_or_else(|| self.outgoing_talks.iter().map(|t| t.id).max().unwrap_or(0) + 1);
         let sent = self.outgoing_talk(new_id).and_then(|t| t.sent.clone());
@@ -388,21 +389,21 @@ impl Directory {
     pub fn outgoing_warnings(&self, t: &OutgoingTalk) -> Vec<String> {
         let mut out = Vec::new();
         if self.is_away(t.speaker, &t.date) {
-            out.push("The speaker has an absence that day.".into());
+            out.push(tr("meetings-warning-speaker-away"));
         }
         let monday = crate::midweek::monday_of(&t.date);
         if self.weekend_week(&monday).is_some_and(|w| w.places_with(&self.weekend_settings).iter().any(|(_, p)| *p == Some(t.speaker))) {
-            out.push("The speaker has a part in the weekend meeting here that week.".into());
+            out.push(tr("meetings-warning-speaker-weekend-part"));
         }
         let month = &t.date[..t.date.len().min(7)];
         let same_month = self.outgoing_talks.iter().filter(|x| x.speaker == t.speaker && x.date.starts_with(month)).count();
         if same_month > usize::from(self.talk_settings.max_outgoing_per_month) {
-            out.push(format!("The speaker has {same_month} outgoing talks this month."));
+            out.push(theo_i18n::tr!("meetings-warning-outgoing-per-month", count = same_month));
         }
         if let Some(n) = t.talk {
             let list = self.talks_of(Speaker::Local(t.speaker));
             if !list.is_empty() && !list.contains(&n) {
-                out.push(format!("Talk {n} is not in the speaker's list."));
+                out.push(theo_i18n::tr!("meetings-warning-talk-not-in-list", number = n));
             }
         }
         out
@@ -410,9 +411,12 @@ impl Directory {
 
     fn outgoing_title(&self, t: &OutgoingTalk) -> String {
         let cong = self.other_congregation(t.congregation).map(|c| c.name.clone()).unwrap_or_default();
-        let talk = t.talk.map(|n| format!(", talk {n}")).unwrap_or_default();
-        let time = t.time.as_ref().map(|x| format!(" at {x}")).unwrap_or_default();
-        format!("Public talk in {cong}{time}{talk}")
+        match (&t.time, t.talk) {
+            (Some(time), Some(n)) => theo_i18n::tr!("meetings-outgoing-title-time-talk", congregation = cong, time = time, number = n),
+            (Some(time), None) => theo_i18n::tr!("meetings-outgoing-title-time", congregation = cong, time = time),
+            (None, Some(n)) => theo_i18n::tr!("meetings-outgoing-title-talk", congregation = cong, number = n),
+            (None, None) => theo_i18n::tr!("meetings-outgoing-title", congregation = cong),
+        }
     }
 
     fn outgoing_roles(&self, t: &OutgoingTalk) -> Vec<(u32, String)> {
@@ -429,7 +433,7 @@ impl Directory {
         let todo: Vec<OutgoingTalk> = self.outgoing_talks.iter().filter(|t| ids.contains(&t.id) && self.outgoing_status(t) != SendStatus::Sent).cloned().collect();
         for t in &todo {
             let roles = self.outgoing_roles(t);
-            let sent = self.send_plan(AssignmentKind::OutgoingTalk, t.id, t.sent.as_ref(), &t.date, false, roles, vec![("speaker".into(), t.speaker)], "Outgoing talk");
+            let sent = self.send_plan(AssignmentKind::OutgoingTalk, t.id, t.sent.as_ref(), &t.date, false, roles, vec![("speaker".into(), t.speaker)], &tr("meetings-outgoing-talk"));
             if let Some(x) = self.outgoing_talks.iter_mut().find(|x| x.id == t.id) {
                 x.sent = Some(sent);
             }

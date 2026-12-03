@@ -1,0 +1,23 @@
+[package]
+name = "theo-i18n"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Theo Manager texts in every UI language (Fluent): one place for all words, shared by theo-core, theo-ui and theo-app (D-53)."
+publish = false
+
+[dependencies]
+# Fluent: messages with variables, plurals and the grammar of each language.
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"

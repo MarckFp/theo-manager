@@ -6,6 +6,7 @@ use crate::state::use_app_state;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_ui::*;
+use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
 /// `/app/departments/custom-tasks`
@@ -31,28 +32,28 @@ pub fn CustomTasksPage() -> Element {
     let total = dir.custom_tasks.len();
     rsx! {
         Page {
-            title: "Custom tasks",
-            subtitle: "{congregation} · Any other task, and who does it",
+            title: tr("territories-tasks-title"),
+            subtitle: tr!("territories-tasks-subtitle", congregation = congregation.as_str()),
             actions: rsx! {
-                ActionButton { action: Action::Add, label: "Add task", onclick: move |_| editing.set(Some(None)) }
+                ActionButton { action: Action::Add, label: tr("territories-tasks-add"), onclick: move |_| editing.set(Some(None)) }
             },
             StickyBar {
                 FilterBar {
                     query: query(),
                     on_query: move |q| query.set(q),
-                    search_placeholder: "Search by task or person",
+                    search_placeholder: tr("territories-tasks-search"),
                     facets: Vec::new(),
                     selected: FilterSelection::new(),
                     on_select: move |_| {},
-                    summary: format!("{} of {total} tasks", shown.len()),
+                    summary: tr!("territories-tasks-count", shown = shown.len(), total = total),
                 }
             }
             if shown.is_empty() {
                 EmptyState {
                     icon: Icon::Task,
-                    title: if total == 0 { "No custom tasks yet" } else { "No tasks match" },
-                    description: "For example the literature desk, accounts or the garden.",
-                    action: rsx! { ActionButton { action: Action::Add, label: "Add task", onclick: move |_| editing.set(Some(None)) } },
+                    title: if total == 0 { tr("territories-tasks-empty-title") } else { tr("territories-tasks-no-match") },
+                    description: tr("territories-tasks-empty-description"),
+                    action: rsx! { ActionButton { action: Action::Add, label: tr("territories-tasks-add"), onclick: move |_| editing.set(Some(None)) } },
                 }
             } else {
                 Grid { cols: 3, gap: Gap::Sm,
@@ -61,7 +62,7 @@ pub fn CustomTasksPage() -> Element {
                             let id = t.id;
                             let names: Vec<String> = t.people.iter().filter_map(|p| dir.person(*p)).map(|p| p.display_name(&prefs)).collect();
                             let count = names.len();
-                            let tags = vec![Tag::new(if count == 1 { "1 person".to_string() } else { format!("{count} people") }, if count == 0 { Tone::Warning } else { Tone::Neutral }).with_icon(Icon::Users)];
+                            let tags = vec![Tag::new(tr!("common-people-count", count = count), if count == 0 { Tone::Warning } else { Tone::Neutral }).with_icon(Icon::Users)];
                             rsx! {
                                 RecordCard {
                                     key: "{id}",
@@ -112,7 +113,7 @@ fn TaskDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         let ids: Vec<u32> = chosen().iter().filter_map(|s| s.parse().ok()).collect();
         match state.update_directory(|d| d.save_custom_task(id, &name(), &description(), ids)) {
             Ok(_) => {
-                toaster.success("Task saved.");
+                toaster.success(tr("territories-tasks-saved"));
                 onclose.call(());
             }
             Err(e) => error.set(Some(e)),
@@ -122,8 +123,8 @@ fn TaskDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if existing.is_some() { "Custom task" } else { "Add task" },
-            description: "A task with no page of its own, and the people who do it.",
+            title: if existing.is_some() { tr("territories-tasks-dialog-title") } else { tr("territories-tasks-add") },
+            description: tr("territories-tasks-dialog-description"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
@@ -132,14 +133,14 @@ fn TaskDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                 }
             },
             Stack {
-                Field { label: "Name", required: true, error: error(),
-                    TextInput { value: name(), placeholder: "For example: Literature desk", oninput: move |v| { name.set(v); error.set(None); } }
+                Field { label: tr("common-name"), required: true, error: error(),
+                    TextInput { value: name(), placeholder: tr("territories-tasks-name-placeholder"), oninput: move |v| { name.set(v); error.set(None); } }
                 }
-                Field { label: "Description",
+                Field { label: tr("common-description"),
                     TextArea { value: description(), rows: 2, oninput: move |v| description.set(v) }
                 }
-                Field { label: "Who does it", help: format!("{} chosen.", chosen().len()),
-                    TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: "Search by name", oninput: move |v| query.set(v) }
+                Field { label: tr("territories-tasks-who"), help: tr!("territories-tasks-chosen", count = chosen().len()),
+                    TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: tr("common-search-by-name"), oninput: move |v| query.set(v) }
                 }
                 PickList {
                     rows,
@@ -155,15 +156,15 @@ fn TaskDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         }
         ConfirmDialog {
             open: confirm(),
-            title: "Delete this task?",
-            message: "The task and its list of people are removed.",
+            title: tr("territories-tasks-delete-title"),
+            message: tr("territories-tasks-delete-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
             onconfirm: move |_| {
                 if let Some(i) = id {
                     state.update_directory(|d| d.delete_custom_task(i));
                 }
-                toaster.success("Task deleted.");
+                toaster.success(tr("territories-tasks-deleted"));
                 onclose.call(());
             },
         }

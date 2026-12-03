@@ -1,0 +1,295 @@
+# users: English source texts. Ids start with "users-".
+
+## All users: list, filters and export
+
+users-all-users = All users
+users-all-users-subtitle = { $congregation } · Publishers, Bible students and visitors
+users-count = { $total ->
+    [one] { $shown } of { $total } user
+   *[other] { $shown } of { $total } users
+}
+users-people-of-total = { $total ->
+    [one] { $shown } of { $total } person
+   *[other] { $shown } of { $total } people
+}
+users-you = You
+users-add-user = Add user
+users-empty-title = No users yet
+users-empty-description = Add the publishers, Bible students and visitors of { $congregation }.
+users-no-match = No users match
+users-card-moved = Moved { $moved } · removed { $removed }
+users-facet-current = Current
+users-facet-not-anointed = Not anointed
+users-facet-consent = Consent
+users-facet-consent-yes = Consent recorded
+users-facet-consent-no = No consent recorded
+users-facet-emergency = Emergency contact
+users-facet-emergency-yes = Has emergency contacts
+users-facet-emergency-no = No emergency contact
+users-facet-no-labels = No labels
+users-describe-search = Search: "{ $query }"
+users-describe-filter = { $filter }: { $values }
+users-describe-or = {" "}or{" "}
+users-list-and = {" "}and{" "}
+users-export-note = Exported files are not encrypted. Keep them safe and delete them when you no longer need them.
+users-export-pdf-help = To print or share
+users-export-docx-help = To edit before printing
+users-export-csv-help = Every field, for spreadsheets
+users-export-nothing = There is nothing to export. Change the filters first.
+users-export-subtitle = { $count ->
+    [one] { $filters } · { $count } user · { $date }
+   *[other] { $filters } · { $count } users · { $date }
+}
+
+## Moved away
+
+users-moved-away-subtitle = Kept for 1 year after they move away, then removed for good.
+users-moved-away-empty-title = Nobody has moved away
+users-moved-away-empty-description = When someone moves to another congregation, open their page and choose Moved away. They stay here for 1 year.
+
+## Person page
+
+users-not-found-title = User not found
+users-not-found-heading = This user does not exist
+users-not-found-description = They may have been deleted.
+users-new-title = New user
+users-new-subtitle = Add a publisher, Bible student or visitor.
+users-added = User added.
+users-check-fields = Check the fields marked in red.
+users-autosave = Changes are saved automatically.
+users-card-personal = Personal
+users-card-contact = Contact
+users-card-data-protection = Data protection and notes
+users-choose = Choose…
+users-birthday = Birthday
+users-age-years = Age: { $years } years
+users-baptised-years = Baptised: { $years } years
+users-baptism-date = Baptism date
+users-pioneer-number = Pioneer number
+users-address-line-1 = Address line 1
+users-address-line-2 = Address line 2
+users-postal-code = Postal code
+users-city = City
+users-consent-date = Consent date
+users-consent-date-field = Personal consent date
+users-consent-date-help = The date this person agreed that the congregation keeps their data.
+users-notes-help = Only what the congregation needs. At most 2,000 characters.
+users-type-since = Type since
+users-type-since-help = Reports before this month follow the previous type: { $previous }.
+users-group-help-leads = Also { $roles }, and so a member of that group.
+users-lead-overseer-of = overseer of { $group }
+users-lead-assistant-of = assistant of { $group }
+users-group-only-publishers = Only publishers can be in a field service group.
+users-infirm-help = Cannot go out in the ministry as usual, for example because of age or illness. Their hour goal then counts as met.
+users-cleanup-title-existing = Not saved yet: this change also
+users-cleanup-title-new = When you save
+users-not-saved-title = Not saved
+users-not-saved-text = Fix the fields marked in red to save your changes.
+users-this-is-you = This is you
+users-this-is-you-text = Your account is linked to this person: your assignments and reports are the ones of this person.
+users-after-saving = After saving
+users-after-saving-cloud = You can add labels, family relationships and emergency contacts, and invite this person so they can use the app.
+users-after-saving-local = You can add labels, family relationships and emergency contacts.
+users-moved-banner-title = Moved away on { $date }
+users-moved-banner-text = Theo Manager removes this person and their history for good on { $date }. Until then you can still edit them, or move them back.
+users-moved-back = { $name } is a current user again. Choose their field service group.
+
+## Moving away
+
+users-move-title = { $name } moved away
+users-move-description = They leave the current users and are kept for 1 year, then removed for good with their history.
+users-move-date = Date they moved away
+users-move-date-error = Enter a date that is not in the future.
+users-move-invite-error = The invite could not be cancelled, so nothing changed: { $error }
+users-moved-away-done = Marked as moved away.
+users-move-family = The family moved too
+users-move-family-help = { $names } move away as well, and stay a family.
+users-move-consequences-title = This also changes
+
+## Deleting
+
+users-delete-self-title = You cannot delete yourself
+users-delete-self-local = This is a Local congregation: you are its only user, so you cannot delete yourself from it.
+users-delete-self-only-admin = You are the only administrator. Make someone else an administrator first (Users › Permissions), then you can leave.
+users-delete-self-confirm-title = Delete yourself from { $congregation }?
+users-delete-self-message = You lose your access to { $congregation }: it is removed from your congregations. An administrator can invite you again.
+users-left-congregation = You left the congregation.
+users-remove-account-first = Remove the account first
+users-delete-title = Delete { $name }?
+users-delete-message = They disappear from lists, filters and exports. Past assignments and reports keep their name. An open invite stops working.
+users-delete-invite-error = The invite could not be cancelled, so nothing was deleted: { $error }
+users-deleted = { $name } was deleted.
+
+## Account and invitation
+
+users-account = Account
+users-account-none = No account. Invite them so they can see their assignments, add absences and submit their reports.
+users-remove-account = Remove account
+users-remove-account-title = Remove the account of { $name }?
+users-remove-account-description = They can no longer open this congregation. Their person stays in All users.
+users-account-removed-full = Account removed. Tell the new congregation password in person to the other full-access members.
+users-account-removed = Account removed. Their keys were replaced.
+users-remove-account-keys = The server refuses them at once. The keys they held are replaced: new data uses new keys that only the remaining members get. What is already on their devices cannot be called back.
+users-checking-access = Checking their access…
+users-full-access-title = They have full access
+users-full-access-text = They know the congregation password, so it is replaced too. Note the new one now and tell it in person to the other full-access members; they keep opening the congregation with their account password.
+users-new-congregation-password = New congregation password
+users-invite-title = Invite { $name }
+users-invite-description = They get their own account, linked to this person.
+users-link-copied = Link copied.
+users-link-copy-failed = The link could not be copied. Select it and copy it.
+users-create-invitation = Create invitation
+users-invitation-created = Invitation created. Send the link privately.
+users-invite-send-title = Send this link to { $name } privately
+users-invite-send-text = In person or in a private message. It is shown only now: copy it before you close this window. It works once and expires after 7 days.
+users-invite-preset = What they may do
+users-invite-preset-help = A starting point: you can change their permissions after they join, in Users › Permissions.
+users-invite-admin-option = Administrator: full access
+users-invite-admin-warning = Full access: after joining, they also type the congregation password. Tell it to them in person, never in the link or a message.
+users-invite-member-note = They open the congregation with their own account password; they never need the congregation password. The link gives them only the keys of what they may read.
+users-invite-link-note = The link works once and expires after 7 days. It never contains the congregation password.
+users-invite-cancelled = The invite was cancelled. Its link no longer works.
+users-invite-expired = Invite expired
+users-invite-expired-text = The link expired on { $date } without being used. Cancel it, then make a new one.
+users-cancel-invite = Cancel invite
+users-invited = Invited
+users-invite-waiting-until = Waiting for them to join; the link works until { $date }. It was shown once, when it was made. Lost it? Cancel the invite and make a new one.
+users-invite-waiting = Waiting for them to join. The link was shown once, when it was made; it works once and expires after 7 days. Lost it? Cancel the invite and make a new one.
+users-invite-send-sample = Send this link privately, for example in person or in a private message. It works once and expires after 7 days.
+users-linked = Linked
+users-linked-text = Signs in as @{ $username }. Permissions: { $permissions }.
+users-edit-permissions = Edit permissions
+
+## Family
+
+users-family-member = Family member
+users-choose-person = Choose a person…
+users-relative-error = Choose a person and a relationship.
+users-relative-added = Relative added.
+users-family-is-head = Head of the family.
+users-family-of = Family of { $head }.
+users-family-head-changed = Family head changed.
+users-leave-family = Leave family
+users-left-family-new-head = Removed from the family. { $name } is now the family head.
+users-left-family = Removed from the family.
+users-no-family = Not in a family. Add a relative to start one.
+users-relative = Relative
+users-relative-kind = This relative is their
+users-add-relative = Add relative
+users-relation-father = Father
+users-relation-mother = Mother
+users-relation-spouse = Spouse
+users-relation-son = Son
+users-relation-daughter = Daughter
+users-relation-brother = Brother
+users-relation-sister = Sister
+users-relation-other = Other relative
+users-relation-error-same-person = Choose another person.
+users-relation-error-gender = { $kind ->
+    [father] { $name } cannot be the father (check the gender).
+    [mother] { $name } cannot be the mother (check the gender).
+    [son] { $name } cannot be the son (check the gender).
+    [daughter] { $name } cannot be the daughter (check the gender).
+    [brother] { $name } cannot be the brother (check the gender).
+    [sister] { $name } cannot be the sister (check the gender).
+   *[other] { $name } cannot have this relationship (check the gender).
+}
+users-relation-error-exists = These two persons already have a relationship.
+users-relation-error-one-spouse = A person can have only one spouse.
+users-relation-error-other-family = { $name } is already in the family of { $head }. Remove them from that family first.
+
+## Emergency contacts
+
+users-emergency-contacts = Emergency contacts
+users-emergency-contact = Emergency contact
+users-no-emergency-contact = No emergency contact yet.
+users-add-emergency-contact = Add emergency contact
+users-emergency-contact-saved = Emergency contact saved.
+users-emergency-contact-deleted = Emergency contact deleted.
+users-emergency-contact-description = Someone to call when this person cannot be reached or needs help.
+users-contact-someone-else = Someone else (type below)
+users-contact-from-family = From the family
+users-contact-from-family-help = Fills in their details. Most emergency contacts are outside the congregation: then type them below.
+users-contact-notes-help = For example how they are related.
+users-contact-delete-title = Delete this emergency contact?
+users-contact-delete-message = The contact is removed from this person.
+users-contact-error-name = Enter the first and last name.
+
+## Labels
+
+users-labels-none-congregation = The congregation has no labels yet.
+users-labels-description = Labels of the congregation. Put them on people, and filter by them in All users.
+users-labels-none = No labels yet.
+users-labels-count = { $count ->
+    [one] { $count } label.
+   *[other] { $count } labels.
+}
+users-label-saved = Label saved.
+users-label-added = Label added.
+users-label-deleted = Label deleted.
+users-label-preview = Preview
+users-label-change = Change label
+users-label-new = New label
+users-label-placeholder = For example: Needs a ride
+users-colour = Colour
+users-label-save = Save label
+users-label-add = Add label
+users-label-delete-title = Delete this label?
+users-label-delete-message = The label is taken off everyone who has it.
+users-label-error-name-missing = Enter a name for the label.
+users-label-error-name-taken = There is already a label with this name.
+users-color-gray = Gray
+users-color-blue = Blue
+users-color-green = Green
+users-color-yellow = Yellow
+users-color-red = Red
+
+## Checks and what a change also does
+
+users-unknown-person = Unknown person
+users-error-unknown-person = Unknown person.
+users-error-type-since-missing = Choose the month the type started.
+users-error-type-since-future = The type cannot start in a future month.
+users-error-first-name = Enter the first name.
+users-error-last-name = Enter the last name.
+users-error-gender = Choose the gender.
+users-error-email = Enter an e-mail address like name@example.org.
+users-error-birthday-invalid = Enter the birthday as a date.
+users-error-birthday-future = The birthday cannot be in the future.
+users-error-baptism-date-invalid = Enter the baptism date as a date.
+users-error-baptism-date-future = The baptism date cannot be in the future.
+users-error-consent-date-invalid = Enter the consent date as a date.
+users-error-consent-date-future = The consent date cannot be in the future.
+users-error-baptism-before-birthday = The baptism date must be after the birthday.
+users-error-notes-too-long = Notes can have at most { $max } characters.
+users-cleanup-pioneer-number = The pioneer number will be removed.
+users-cleanup-baptism-date = The baptism date will be removed.
+users-cleanup-appointment = The appointment will be removed (only for baptised brothers).
+users-cleanup-infirm = "Infirm" will be turned off (only for regular and special pioneers and missionaries).
+users-cleanup-anointed = "Anointed" will be turned off (only for baptised persons).
+users-cleanup-group = They will leave their field service group (only for publishers).
+users-cleanup-stop-leading = They will stop being { $role } (only for baptised brothers).
+users-cleanup-privileges = { $count ->
+    [one] { $count } privilege will be removed: { $names }.
+   *[other] { $count } privileges will be removed: { $names }.
+}
+users-consequence-new-head = { $name } becomes the head of the family.
+users-consequence-family-removed = Their family has only one other member, so the family is removed.
+users-consequence-no-overseer = { $group } has no group overseer anymore.
+users-consequence-no-assistant = { $group } has no group assistant anymore.
+users-consequence-leaves-group = { $name } leaves the group { $group }.
+users-consequence-access-ends = Their app access to this congregation ends, and open invitations are cancelled.
+
+## Field service groups (checks)
+
+users-group-error-name-missing = Enter a name for the group.
+users-group-error-name-taken = Another group already has this name.
+users-group-error-same-leader = The assistant must be another person than the overseer.
+users-group-error-overseer-not-brother = Only a baptised brother can be the overseer.
+users-group-error-assistant-not-brother = Only a baptised brother can be the assistant.
+users-group-warning-no-overseer = This group has no overseer yet.
+users-group-warning-no-assistant = This group has no assistant yet.
+users-group-warning-not-appointed = { $name } is not an elder or a ministerial servant. They are recommended first.
+users-group-warning-stays-member = { $name } is a member of { $group }, and stays a member there.
+users-group-warning-also-leads = { $name } also leads { $group }.
+users-leaders-other-brothers = Other baptised brothers

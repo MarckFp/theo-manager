@@ -9,11 +9,12 @@ use dioxus::prelude::*;
 use theo_core::invites::InviteLink;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 fn account_segments() -> Vec<Segment> {
     vec![
-        Segment { value: "existing".into(), label: "I have an account".into(), icon: Some(Icon::User) },
-        Segment { value: "new".into(), label: "New account".into(), icon: Some(Icon::SignUp) },
+        Segment { value: "existing".into(), label: tr("account-have-account-option"), icon: Some(Icon::User) },
+        Segment { value: "new".into(), label: tr("account-new-account"), icon: Some(Icon::SignUp) },
     ]
 }
 
@@ -39,26 +40,26 @@ pub fn Join() -> Element {
     let new = mode() == "new";
     let score = crate::password::strength(&password(), &[username().trim(), name().trim()]);
     let s = submitted() && !signed_in_there;
-    let link_err = (submitted() && link.is_none()).then(|| "Paste the whole invite link you were sent.".to_string());
-    let name_err = (s && new && name().trim().is_empty()).then(|| "Enter your name.".to_string());
-    let user_err = (s && username().trim().len() < 3).then(|| "Use at least 3 characters.".to_string());
-    let pass_err = (s && if new { score < 3 } else { password().is_empty() }).then(|| if new { "Use a stronger password (at least “Strong”).".to_string() } else { "Enter your password.".to_string() });
-    let confirm_err = (s && new && confirm() != password()).then(|| "The passwords do not match.".to_string());
+    let link_err = (submitted() && link.is_none()).then(|| tr("account-paste-invite"));
+    let name_err = (s && new && name().trim().is_empty()).then(|| tr("account-enter-name"));
+    let user_err = (s && username().trim().len() < 3).then(|| tr("account-username-too-short"));
+    let pass_err = (s && if new { score < 3 } else { password().is_empty() }).then(|| if new { tr("account-password-too-weak") } else { tr("account-enter-password") });
+    let confirm_err = (s && new && confirm() != password()).then(|| tr("account-passwords-differ"));
     let invalid = link_err.is_some() || name_err.is_some() || user_err.is_some() || pass_err.is_some() || confirm_err.is_some();
 
     rsx! {
         AuthLayout {
-            title: "Join a congregation",
-            subtitle: "You were invited to use Theo Manager with your congregation.",
+            title: tr("account-join-congregation"),
+            subtitle: tr("account-join-subtitle"),
             top: if crate::platform::IS_WEB {
-                Some(rsx! { TextLink { icon: Icon::Home, onclick: move |_| { nav.push(Route::Landing {}); }, "Home" } })
+                Some(rsx! { TextLink { icon: Icon::Home, onclick: move |_| { nav.push(Route::Landing {}); }, {tr("common-home")} } })
             } else {
                 None
             },
             footer: rsx! {
                 Cluster { justify: Justify::Center, gap: Gap::Xs,
-                    "No invite?"
-                    TextLink { onclick: move |_| { nav.push(Route::Login {}); }, "Log in" }
+                    {tr("account-no-invite")}
+                    TextLink { onclick: move |_| { nav.push(Route::Login {}); }, {tr("account-log-in")} }
                 }
             },
             Form {
@@ -85,7 +86,7 @@ pub fn Join() -> Element {
                         busy.set(false);
                         match result {
                             Ok(_) => {
-                                toaster.success("You joined the congregation.");
+                                toaster.success(tr("account-joined"));
                                 nav.replace(Route::Unlock {});
                             }
                             Err(e) => error.set(Some(e.to_string())),
@@ -93,31 +94,31 @@ pub fn Join() -> Element {
                     });
                 },
                 full_width_actions: true,
-                actions: rsx! { ActionButton { action: Action::Invite, label: "Join", kind: ButtonKind::Submit, full_width: true, loading: busy(), disabled: invalid && submitted() } },
+                actions: rsx! { ActionButton { action: Action::Invite, label: tr("account-join"), kind: ButtonKind::Submit, full_width: true, loading: busy(), disabled: invalid && submitted() } },
                 if let Some(e) = error() {
                     Alert { tone: Tone::Error, "{e}" }
                 }
-                Field { label: "Invite link", required: true, error: link_err.clone(),
-                    help: "Sent to you privately by an administrator. It works once.",
+                Field { label: tr("account-invite-link"), required: true, error: link_err.clone(),
+                    help: tr("account-invite-link-help"),
                     TextInput { value: text(), oninput: move |v| { text.set(v); error.set(None); }, icon: Icon::Invitation, placeholder: "https://…/join#t=…", invalid: link_err.is_some() }
                 }
                 if !crate::cloud::available() {
-                    Alert { tone: Tone::Warning, "This version of the app has no Cloud service, so it cannot join Cloud congregations." }
+                    Alert { tone: Tone::Warning, {tr("account-join-no-cloud")} }
                 }
                 if link.is_some() {
                     if signed_in_there {
-                        Alert { tone: Tone::Info, "You join as @{me}." }
+                        Alert { tone: Tone::Info, {tr!("account-join-as", username = me.as_str())} }
                     } else {
                         Segmented { value: mode(), options: account_segments(), onchange: move |v| { mode.set(v); submitted.set(false); } }
                         if new {
-                            Field { label: "Your name", required: true, error: name_err.clone(),
+                            Field { label: tr("account-your-name"), required: true, error: name_err.clone(),
                                 TextInput { value: name(), oninput: move |v| name.set(v), autocomplete: "name", invalid: name_err.is_some() }
                             }
                         }
-                        Field { label: "Username", required: true, error: user_err.clone(), help: if new { "Not your real name: the server can see usernames." } else { "" },
+                        Field { label: tr("account-username"), required: true, error: user_err.clone(), help: if new { tr("account-username-help") } else { String::new() },
                             TextInput { value: username(), oninput: move |v| username.set(v), autocomplete: "username", icon: Icon::User, invalid: user_err.is_some() }
                         }
-                        Field { label: "Password", required: true, error: pass_err.clone(), help: if new { "For your account only. You never need the congregation password with this invite, unless you get full access." } else { "" },
+                        Field { label: tr("account-password"), required: true, error: pass_err.clone(), help: if new { tr("account-join-password-help") } else { String::new() },
                             PasswordInput {
                                 value: password(),
                                 oninput: move |v| password.set(v),
@@ -127,7 +128,7 @@ pub fn Join() -> Element {
                             }
                         }
                         if new {
-                            Field { label: "Repeat password", required: true, error: confirm_err.clone(),
+                            Field { label: tr("account-repeat-password"), required: true, error: confirm_err.clone(),
                                 PasswordInput { value: confirm(), oninput: move |v| confirm.set(v), autocomplete: "new-password", invalid: confirm_err.is_some() }
                             }
                         }

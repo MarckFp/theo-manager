@@ -6,7 +6,7 @@ use theo_ui::*;
 /// Active section and page for the shell.
 fn active_of(route: &Route) -> (String, Option<String>) {
     match route {
-        Route::Me {} | Route::MyMinistryPage {} => ("me".into(), None),
+        Route::Me {} => ("me".into(), None),
         Route::UserList {} | Route::UserNew {} | Route::UserDetail { .. } => ("users".into(), Some("all".into())),
         Route::ReportsPage {} => ("ministry".into(), Some("reports".into())),
         Route::ServiceMeetingsPage {} | Route::ServicePresetsPage {} => ("ministry".into(), Some("service-meetings".into())),
@@ -59,7 +59,7 @@ pub fn AppLayout() -> Element {
 
     rsx! {
         AppShell {
-            brand: "Theo Manager",
+            brand: theo_i18n::tr("common-app-name"),
             nav: nav::sections(),
             account: NavEntry::new("me", display, Icon::User),
             account_detail: congregation.as_ref().map(|c| c.mode.label()).unwrap_or_default(),

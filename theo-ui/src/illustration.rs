@@ -1,6 +1,7 @@
 //! Illustrations drawn as inline SVG with theme colours (no external images, P2).
 
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// Available illustrations.
 #[allow(missing_docs)]
@@ -86,19 +87,19 @@ fn Encryption() -> Element {
             rect { x: "34", y: "102", width: "90", height: "6", rx: "3", class: "fill-base-300" }
             rect { x: "34", y: "114", width: "76", height: "6", rx: "3", class: "fill-base-300" }
             rect { x: "34", y: "126", width: "84", height: "6", rx: "3", class: "fill-base-300" }
-            text { x: "80", y: "180", text_anchor: "middle", class: "fill-base-content/60 text-[12px]", "Your devices" }
+            text { x: "80", y: "180", text_anchor: "middle", class: "fill-base-content/60 text-[12px]", {tr("ui-encryption-devices")} }
             // Arrow + lock
             path { d: "M150 112 H330", class: "stroke-primary/50", stroke_width: "2", stroke_dasharray: "6 6", fill: "none" }
             circle { cx: "240", cy: "112", r: "34", class: "fill-primary" }
             rect { x: "226", y: "108", width: "28", height: "22", rx: "4", class: "fill-primary-content" }
             path { d: "M231 108 v-7 a9 9 0 0 1 18 0 v7", class: "stroke-primary-content", stroke_width: "3.5", fill: "none" }
-            text { x: "240", y: "170", text_anchor: "middle", class: "fill-base-content/60 text-[12px]", "Encrypted before it leaves" }
+            text { x: "240", y: "170", text_anchor: "middle", class: "fill-base-content/60 text-[12px]", {tr("ui-encryption-encrypted")} }
             // Server (right)
             rect { x: "340", y: "60", width: "120", height: "104", rx: "12", class: "fill-base-200 stroke-base-300", stroke_width: "2" }
             for (i, row) in ["x9#Qa7…", "f$2Lm0…", "Zk8!pR…", "b4@Yt1…"].iter().enumerate() {
                 text { key: "{i}", x: "356", y: "{86 + i * 20}", class: "fill-base-content/40 font-mono text-[12px]", "{row}" }
             }
-            text { x: "400", y: "190", text_anchor: "middle", class: "fill-base-content/60 text-[12px]", "Server sees only this" }
+            text { x: "400", y: "190", text_anchor: "middle", class: "fill-base-content/60 text-[12px]", {tr("ui-encryption-server")} }
         }
     }
 }

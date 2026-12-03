@@ -51,9 +51,9 @@ pub fn hm(minutes: u32) -> String {
 /// "12 h 30 min", "45 min", "3 h".
 pub fn hm_long(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} min"),
+        (0, m) => theo_i18n::tr!("common-min-short", count = m),
+        (h, 0) => theo_i18n::tr!("common-h-short", count = h),
+        (h, m) => theo_i18n::tr!("reports-duration-h-min", hours = h, minutes = m),
     }
 }
 
@@ -99,13 +99,13 @@ impl Directory {
     /// Saves (or, when everything is 0 and there is no note, removes) a day.
     pub fn save_ministry_day(&mut self, person: u32, date: &str, minutes: u32, credit_minutes: u32, studies: u32, note: &str) -> Result<(), String> {
         if parse_date(date).is_none() {
-            return Err("The date is not valid.".into());
+            return Err(theo_i18n::tr("reports-day-invalid-date"));
         }
         if date > crate::people::today_iso().as_str() {
-            return Err("You can log days up to today.".into());
+            return Err(theo_i18n::tr("reports-day-future"));
         }
         if minutes + credit_minutes > 24 * 60 {
-            return Err("A day has at most 24 hours.".into());
+            return Err(theo_i18n::tr("reports-day-too-long"));
         }
         self.ministry_log.retain(|d| !(d.person == person && d.date == date));
         let note = note.trim();
@@ -140,16 +140,16 @@ impl Directory {
     /// progress can be sent too, for example on its last day.
     pub fn send_my_report(&mut self, person: u32, ym: Ym, studies: u32) -> Result<(), String> {
         if ym > this_month() {
-            return Err("This month has not started yet.".into());
+            return Err(theo_i18n::tr("reports-send-not-started"));
         }
-        let d = self.draft_from_log(person, ym, studies).ok_or("Only publishers send a report.")?;
+        let d = self.draft_from_log(person, ym, studies).ok_or_else(|| theo_i18n::tr("reports-send-only-publishers"))?;
         // The secretary's form stops at the reporting month; the publisher may send the month in
         // progress, so it is saved as the reporting month would be.
         if ym > reporting_month() { self.save_report_unchecked(person, ym, &d) } else { self.save_report(person, ym, &d).map_err(|e| e.first().map(|x| x.1.clone()).unwrap_or_default()) }
     }
 
     fn save_report_unchecked(&mut self, person: u32, ym: Ym, d: &ReportDraft) -> Result<(), String> {
-        let p = self.person(person).ok_or("Unknown person.")?;
+        let p = self.person(person).ok_or_else(|| theo_i18n::tr("reports-error-unknown-person"))?;
         let kind = Kind::of(p.type_in(ym), d.auxiliary);
         if let Some(e) = d.validate(kind).first() {
             return Err(e.1.clone());
@@ -190,18 +190,20 @@ impl Directory {
     pub fn carry_over(&mut self, person: u32, ym: Ym) -> Result<(Ym, u32), String> {
         let minutes = self.leftover_minutes(person, ym);
         if minutes == 0 {
-            return Err("There are no minutes left over.".into());
+            return Err(theo_i18n::tr("reports-carry-nothing"));
         }
         let next = crate::reports::shift(ym, 1);
         let date = format!("{:04}-{:02}-01", next.0, next.1);
         if date.as_str() > crate::people::today_iso().as_str() {
-            return Err("Carry the minutes over once the month is over.".into());
+            return Err(theo_i18n::tr("reports-carry-too-early"));
         }
         let (m, c, s, note) = match self.ministry_day(person, &date) {
             Some(d) => (d.minutes, d.credit_minutes, d.studies, d.note.clone().unwrap_or_default()),
             None => (0, 0, 0, String::new()),
         };
-        let note = if note.is_empty() { format!("{minutes} min carried over") } else { format!("{note} · {minutes} min carried over") };
+        // Written in the language in use: the note is the person's own text from then on.
+        let carried = theo_i18n::tr!("reports-carried-note", minutes = minutes);
+        let note = if note.is_empty() { carried } else { format!("{note} · {carried}") };
         self.save_ministry_day(person, &date, m + minutes, c, s, &note)?;
         self.ministry_carried.insert((person, ym));
         Ok((next, minutes))

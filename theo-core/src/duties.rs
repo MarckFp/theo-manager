@@ -12,6 +12,7 @@ use crate::people::{fold, Directory};
 use crate::privileges::Privilege;
 use crate::scheduling::{self, Candidate, Fit, SentPlan};
 use crate::service_meetings::SendStatus;
+use theo_i18n::tr;
 
 /// The most people one duty can have at one meeting.
 pub const MAX_SLOTS: u8 = 10;
@@ -43,14 +44,14 @@ impl Department {
         }
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Department::AudioVideo => "Audio, video and stage",
-            Department::Attendants => "Attendants",
-            Department::Microphones => "Microphones",
-            Department::Cleaning => "Cleaning",
-            Department::Maintenance => "Maintenance",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            Department::AudioVideo => "service-department-audio-video",
+            Department::Attendants => "service-department-attendants",
+            Department::Microphones => "service-department-microphones",
+            Department::Cleaning => "service-department-cleaning",
+            Department::Maintenance => "service-department-maintenance",
+        })
     }
 }
 
@@ -62,11 +63,11 @@ pub enum Meeting {
 }
 
 impl Meeting {
-    pub fn label(self) -> &'static str {
-        match self {
-            Meeting::Midweek => "Midweek meeting",
-            Meeting::Weekend => "Weekend meeting",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            Meeting::Midweek => "common-midweek-meeting",
+            Meeting::Weekend => "common-weekend-meeting",
+        })
     }
 }
 
@@ -187,26 +188,27 @@ pub struct MaintenanceDraft {
     pub people: Vec<u32>,
 }
 
-/// The duty types a new congregation starts with.
+/// The duty types a new congregation starts with. Their names are data once saved: they are
+/// written in the language in use when they are made, and can be renamed.
 pub fn default_duty_types() -> Vec<DutyType> {
     use Department as D;
     use Privilege as P;
     let rows: [(D, &str, u8, P, bool, bool); 8] = [
-        (D::AudioVideo, "Audio", 1, P::Audio, true, true),
-        (D::AudioVideo, "Video", 1, P::Video, true, true),
-        (D::AudioVideo, "Stage", 1, P::Stage, true, true),
-        (D::AudioVideo, "Zoom host", 1, P::ZoomAttendant, true, true),
-        (D::AudioVideo, "Zoom attendant", 1, P::ZoomAttendant, true, true),
-        (D::Attendants, "Entrance", 1, P::EntranceAttendant, true, true),
-        (D::Attendants, "Hall", 2, P::Attendant, true, true),
-        (D::Microphones, "Roving microphones", 2, P::Microphones, true, true),
+        (D::AudioVideo, "service-duty-audio", 1, P::Audio, true, true),
+        (D::AudioVideo, "service-duty-video", 1, P::Video, true, true),
+        (D::AudioVideo, "service-duty-stage", 1, P::Stage, true, true),
+        (D::AudioVideo, "service-duty-zoom-host", 1, P::ZoomAttendant, true, true),
+        (D::AudioVideo, "service-duty-zoom-attendant", 1, P::ZoomAttendant, true, true),
+        (D::Attendants, "service-duty-entrance", 1, P::EntranceAttendant, true, true),
+        (D::Attendants, "service-duty-hall", 2, P::Attendant, true, true),
+        (D::Microphones, "service-duty-roving-microphones", 2, P::Microphones, true, true),
     ];
     rows.iter()
         .enumerate()
         .map(|(i, (department, name, slots, p, midweek, weekend))| DutyType {
             id: i as u32 + 1,
             department: *department,
-            name: (*name).into(),
+            name: tr(name),
             slots: *slots,
             eligible: Eligibility::Privilege(*p),
             midweek: *midweek,
@@ -242,19 +244,19 @@ impl Directory {
     pub fn save_duty_type(&mut self, id: Option<u32>, d: &DutyTypeDraft) -> Result<u32, String> {
         let name = d.name.trim();
         if name.is_empty() {
-            return Err("Enter a name for the duty.".into());
+            return Err(tr("service-error-duty-name"));
         }
         if !Department::SCHEDULED.contains(&d.department) {
-            return Err("Cleaning and maintenance are not scheduled per meeting.".into());
+            return Err(tr("service-error-duty-not-scheduled"));
         }
         if self.duty_types.iter().any(|t| Some(t.id) != id && t.department == d.department && fold(&t.name) == fold(name)) {
-            return Err("This department already has a duty with this name.".into());
+            return Err(tr("service-error-duty-name-taken"));
         }
         if !(1..=MAX_SLOTS).contains(&d.slots) {
-            return Err(format!("A duty has 1 to {MAX_SLOTS} people per meeting."));
+            return Err(theo_i18n::tr!("service-error-duty-slots", max = MAX_SLOTS));
         }
         if !d.midweek && !d.weekend {
-            return Err("Choose at least one meeting.".into());
+            return Err(tr("service-error-duty-meeting"));
         }
         let eligible = match &d.eligible {
             Eligibility::People(list) => Eligibility::People(list.iter().copied().filter(|p| self.person(*p).is_some_and(|x| x.moved_away.is_none())).collect()),
@@ -355,21 +357,21 @@ impl Directory {
     /// "Audio" or, for a duty with more people, "Hall attendant 2".
     pub fn duty_label(&self, duty: u32, index: u8) -> String {
         match self.duty_type(duty) {
-            Some(t) if t.slots > 1 => format!("{} {}", t.name, index + 1),
+            Some(t) if t.slots > 1 => theo_i18n::tr!("service-duty-numbered", name = t.name.as_str(), number = index + 1),
             Some(t) => t.name.clone(),
-            None => "Removed duty".into(),
+            None => tr("service-duty-removed"),
         }
     }
 
     /// Fills or empties a place. Refused for people who may not do the duty.
     pub fn assign_duty(&mut self, monday: &str, meeting: Meeting, duty: u32, index: u8, person: Option<u32>) -> Result<(), String> {
-        let t = self.duty_type(duty).cloned().ok_or("This duty no longer exists.")?;
+        let t = self.duty_type(duty).cloned().ok_or_else(|| tr("service-error-duty-gone"))?;
         if index >= t.slots {
-            return Err("This duty has fewer places.".into());
+            return Err(tr("service-error-duty-fewer-places"));
         }
         if let Some(p) = person.filter(|p| !self.may_do_duty(&t, *p)) {
             let name = self.person(p).map(|x| format!("{} {}", x.first_name, x.last_name)).unwrap_or_default();
-            return Err(format!("{name} may not do this duty."));
+            return Err(theo_i18n::tr!("service-error-may-not-do-duty", name = name));
         }
         let m = self.duty_meeting_mut(monday, meeting);
         m.slots.retain(|s| !(s.duty == duty && s.index == index));
@@ -491,7 +493,7 @@ impl Directory {
                 let m = self.duty_meeting_mut(monday, meeting);
                 (m.id, m.sent.clone())
             };
-            let sent = self.send_plan(AssignmentKind::Duty, id, before.as_ref(), &date, no_meeting, roles, places, &format!("Duties · {}", meeting.label()));
+            let sent = self.send_plan(AssignmentKind::Duty, id, before.as_ref(), &date, no_meeting, roles, places, &theo_i18n::tr!("service-duties-notice-title", meeting = meeting.label()));
             self.duty_meeting_mut(monday, meeting).sent = Some(sent);
         }
         todo.len()
@@ -503,11 +505,11 @@ impl Directory {
     pub fn set_cleaning(&mut self, mut c: CleaningSettings) -> Result<(), String> {
         c.groups.retain(|g| self.groups.iter().any(|x| x.id == *g));
         if c.weeks_each == 0 {
-            return Err("Each group cleans at least one week.".into());
+            return Err(tr("service-error-cleaning-weeks"));
         }
         if let Some(s) = &c.start {
             if crate::people::parse_date(s).is_none() {
-                return Err("Enter the first week of the rota.".into());
+                return Err(tr("service-error-cleaning-start"));
             }
             c.start = Some(crate::midweek::monday_of(s));
         }
@@ -541,14 +543,14 @@ impl Directory {
     pub fn save_maintenance_task(&mut self, id: Option<u32>, d: &MaintenanceDraft) -> Result<u32, String> {
         let title = d.title.trim();
         if title.is_empty() {
-            return Err("Enter what has to be done.".into());
+            return Err(tr("service-error-maintenance-title"));
         }
         let due = Some(d.due.trim().to_string()).filter(|s| !s.is_empty());
         if due.as_deref().is_some_and(|s| crate::people::parse_date(s).is_none()) {
-            return Err("Enter the due date as a date.".into());
+            return Err(tr("service-error-maintenance-due"));
         }
         if d.every_days == Some(0) {
-            return Err("A repeating task repeats after at least one day.".into());
+            return Err(tr("service-error-maintenance-every"));
         }
         let people = d.people.iter().copied().filter(|p| self.person(*p).is_some_and(|x| x.moved_away.is_none())).collect();
         let new_id = id.unwrap_or_else(|| self.maintenance_tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1);

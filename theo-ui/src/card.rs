@@ -3,6 +3,7 @@
 use crate::feedback::{Badge, Tone};
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// A surface with an optional header.
 #[component]
@@ -351,22 +352,23 @@ pub fn AssignmentRow(
     #[props(default)]
     icon: Option<Icon>,
 ) -> Element {
-    let mover = |h: Option<EventHandler<()>>, icon: Icon, label: &'static str| match h {
+    let mover = |h: Option<EventHandler<()>>, icon: Icon, label: String| match h {
         Some(h) => rsx! {
-            button { r#type: "button", class: "grid size-5 place-items-center rounded text-base-content/40 hover:bg-base-200 hover:text-base-content", "aria-label": label, title: label, onclick: move |_| h.call(()),
+            button { r#type: "button", class: "grid size-5 place-items-center rounded text-base-content/40 hover:bg-base-200 hover:text-base-content", "aria-label": "{label}", title: "{label}", onclick: move |_| h.call(()),
                 IconView { icon, size: IconSize::Xs }
             }
         },
         None => rsx! { span { class: "size-5" } },
     };
     let movable = on_up.is_some() || on_down.is_some();
+    let edit_label = theo_i18n::tr!("ui-edit-named", name = title.clone());
     rsx! {
         div { class: "flex flex-col gap-2 py-3 first:pt-0 last:pb-0 md:flex-row md:items-start md:gap-4",
             div { class: "flex min-w-0 flex-1 items-start gap-2",
                 if movable {
                     span { class: "flex shrink-0 flex-col",
-                        {mover(on_up, Icon::MoveUp, "Move up")}
-                        {mover(on_down, Icon::MoveDown, "Move down")}
+                        {mover(on_up, Icon::MoveUp, tr("ui-move-up"))}
+                        {mover(on_down, Icon::MoveDown, tr("ui-move-down"))}
                     }
                 }
                 if let Some(i) = icon {
@@ -383,7 +385,7 @@ pub fn AssignmentRow(
                             span { class: "shrink-0 rounded-full bg-base-200 px-2 py-0.5 text-xs text-base-content/70", "{minutes}" }
                         }
                         if let Some(h) = on_edit {
-                            button { r#type: "button", class: "btn btn-ghost btn-square btn-xs text-base-content/50", "aria-label": "Edit {title}", title: "Edit", onclick: move |_| h.call(()),
+                            button { r#type: "button", class: "btn btn-ghost btn-square btn-xs text-base-content/50", "aria-label": "{edit_label}", title: tr("action-edit"), onclick: move |_| h.call(()),
                                 IconView { icon: Icon::Edit, size: IconSize::Xs }
                             }
                         }
@@ -397,7 +399,7 @@ pub fn AssignmentRow(
                 for (i, s) in slots.iter().enumerate() {
                     {
                         let filled = s.person.is_some();
-                        let name = s.person.clone().unwrap_or_else(|| "Choose".to_string());
+                        let name = s.person.clone().unwrap_or_else(|| tr("ui-choose"));
                         let class = match (filled, s.warning.is_some()) {
                             (_, true) => "border-warning/60 bg-warning/10",
                             (true, false) => "border-base-300 bg-base-100",

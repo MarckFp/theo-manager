@@ -19,18 +19,18 @@ pub enum Meeting {
 impl Meeting {
     pub const ALL: [Meeting; 2] = [Meeting::Midweek, Meeting::Weekend];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Meeting::Midweek => "Midweek meeting",
-            Meeting::Weekend => "Weekend meeting",
-        }
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            Meeting::Midweek => "common-midweek-meeting",
+            Meeting::Weekend => "common-weekend-meeting",
+        })
     }
 
-    pub fn short(self) -> &'static str {
-        match self {
-            Meeting::Midweek => "Midweek",
-            Meeting::Weekend => "Weekend",
-        }
+    pub fn short(self) -> String {
+        theo_i18n::tr(match self {
+            Meeting::Midweek => "common-midweek",
+            Meeting::Weekend => "common-weekend",
+        })
     }
 }
 

@@ -1,4 +1,4 @@
-//! *Me › My ministry* (`/app/me/ministry`): log each day's time, credit hours and Bible studies on
+//! *My ministry* (`/app/me/ministry`, from the home page): log each day's time, credit hours and Bible studies on
 //! a calendar, send the month as your field service report, and see the months before.
 //! Rules: `docs/model/m10-field-service-reports.md`, "My ministry".
 
@@ -9,29 +9,31 @@ use crate::state::use_app_state;
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 fn studies_text(n: u32) -> String {
     match n {
         0 => String::new(),
-        1 => "1 study".into(),
-        n => format!("{n} studies"),
+        n => tr!("reports-studies-count", count = n),
     }
 }
 
 /// "12 h, 2 Bible studies" or "Took part, 1 Bible study".
 pub(super) fn report_text(r: &Report) -> String {
-    let studies = match r.studies {
-        1 => "1 Bible study".to_string(),
-        n => format!("{n} Bible studies"),
-    };
+    let studies = tr!("reports-bible-studies-count", count = r.studies);
     match r.hours {
-        Some(h) => {
-            let credit = r.credit.map(|c| format!(" + {c} credit")).unwrap_or_default();
-            format!("{h} h{credit}, {studies}")
-        }
-        None if r.took_part => format!("Took part, {studies}"),
-        None => "Did not take part".into(),
+        Some(h) => match r.credit {
+            Some(c) => tr!("reports-report-text-hours-credit", hours = h, credit = c, studies = studies),
+            None => tr!("reports-report-text-hours", hours = h, studies = studies),
+        },
+        None if r.took_part => tr!("reports-report-text-took-part", studies = studies),
+        None => tr("reports-did-not-take-part"),
     }
+}
+
+/// "0 h".
+fn zero_hours() -> String {
+    tr!("common-h-short", count = 0)
 }
 
 /// The goal of a month for the kind of report (0: no goal).
@@ -60,11 +62,12 @@ pub fn MyMinistryPage() -> Element {
     let mut editing = use_signal(|| None::<u32>);
     let mut sending = use_signal(|| false);
     let mut goal_dialog = use_signal(|| false);
-    let back = ("Me".to_string(), EventHandler::new(move |_| { navigator.push(crate::Route::Me {}); }));
+    // Opened from the home page (button and widget), like My assignments.
+    let back = (tr("common-home"), EventHandler::new(move |_| { navigator.push(crate::Route::Dashboard {}); }));
     let Some(me) = state.me() else {
         return rsx! {
-            Page { title: "My ministry", back,
-                EmptyState { icon: Icon::User, title: "Your account is not linked to a person", description: "Ask an administrator to link your account to your person in Users." }
+            Page { title: tr("common-my-ministry"), back,
+                EmptyState { icon: Icon::User, title: tr("reports-not-linked-title"), description: tr("reports-not-linked-description") }
             }
         };
     };
@@ -72,8 +75,8 @@ pub fn MyMinistryPage() -> Element {
     let ym = month();
     let Some(kind) = dir.my_kind(me, ym) else {
         return rsx! {
-            Page { title: "My ministry", back,
-                EmptyState { icon: Icon::Footprints, title: "Only publishers report", description: "Bible students and visitors do not send a field service report." }
+            Page { title: tr("common-my-ministry"), back,
+                EmptyState { icon: Icon::Footprints, title: tr("reports-only-publishers-title"), description: tr("reports-only-publishers-description") }
             }
         };
     };
@@ -92,7 +95,7 @@ pub fn MyMinistryPage() -> Element {
                 if !detail.is_empty() {
                     detail.push_str(" · ");
                 }
-                detail.push_str(&format!("+{} credit", hm(d.credit_minutes)));
+                detail.push_str(&tr!("reports-day-credit", time = hm(d.credit_minutes)));
             }
             let value = if d.minutes > 0 { hm(d.minutes) } else if d.studies > 0 || d.credit_minutes > 0 { "✓".to_string() } else { "•".to_string() };
             Some(DayCell { day, value, detail })
@@ -104,26 +107,26 @@ pub fn MyMinistryPage() -> Element {
     let left = days_in_month(ym).saturating_sub(td);
     let goal_note = move |g: u32| {
         if done >= g {
-            "Reached".to_string()
+            tr("reports-goal-reached")
         } else if current {
-            format!("{} h to go · {left} days left", g - done)
+            tr!("reports-goal-to-go-days-left", hours = g - done, days = left)
         } else {
-            format!("{} h short", g - done)
+            tr!("reports-goal-short", hours = g - done)
         }
     };
     let history: Vec<Ym> = dir.my_ministry_months(me).into_iter().filter(|m| *m != ym).take(12).collect();
     let status: Element = match (&report, changed) {
         (Some(_), true) => rsx! {
-            Alert { tone: Tone::Warning, title: "Changed since you sent it", "Your log of {month_label(ym)} no longer matches the report. Send it again to update it." }
+            Alert { tone: Tone::Warning, title: tr("reports-changed-since-sent"), {tr!("reports-changed-since-sent-body", month = month_label(ym))} }
         },
         (Some(r), false) => rsx! {
-            Alert { tone: Tone::Success, title: "{month_label(ym)} is sent", "{report_text(r)}." }
+            Alert { tone: Tone::Success, title: tr!("reports-month-sent", month = month_label(ym)), {tr!("reports-month-sent-body", report = report_text(r))} }
         },
         (None, _) if current => rsx! {
-            Alert { tone: Tone::Info, title: "{month_label(ym)} is in progress", "Log your ministry each day. At the end of the month, press Send report: the totals become your report." }
+            Alert { tone: Tone::Info, title: tr!("reports-month-in-progress", month = month_label(ym)), {tr("reports-month-in-progress-body")} }
         },
         (None, _) => rsx! {
-            Alert { tone: Tone::Warning, title: "{month_label(ym)} is not sent yet", "Check your days and press Send report." }
+            Alert { tone: Tone::Warning, title: tr!("reports-month-not-sent", month = month_label(ym)), {tr("reports-month-not-sent-body")} }
         },
     };
     let entries: Vec<ListEntry> = history
@@ -131,15 +134,15 @@ pub fn MyMinistryPage() -> Element {
         .map(|m| {
             let l = dir.month_log(me, *m);
             let r = dir.report(me, *m);
-            let logged = if l.days > 0 { format!("Logged {}", hm_long(l.minutes)) } else { "Nothing logged".into() };
+            let logged = if l.days > 0 { tr!("reports-logged", time = hm_long(l.minutes)) } else { tr("reports-nothing-logged") };
             ListEntry {
                 icon: if r.is_some() { Icon::Check } else { Icon::Clock },
                 title: month_label(*m),
                 subtitle: match r {
-                    Some(r) => format!("{logged} · Sent: {}", report_text(r)),
-                    None => format!("{logged} · Not sent"),
+                    Some(r) => tr!("reports-history-sent", logged = logged, report = report_text(r)),
+                    None => tr!("reports-history-not-sent", logged = logged),
                 },
-                meta: if r.is_some() { "Sent".into() } else if *m <= reporting_month() { "Not sent".into() } else { String::new() },
+                meta: if r.is_some() { tr("reports-sent") } else if *m <= reporting_month() { tr("reports-not-sent") } else { String::new() },
             }
         })
         .collect();
@@ -147,14 +150,14 @@ pub fn MyMinistryPage() -> Element {
 
     rsx! {
         Page {
-            title: "My ministry",
-            subtitle: "Log each day, then send the month as your field service report",
+            title: tr("common-my-ministry"),
+            subtitle: tr("reports-my-ministry-subtitle"),
             back,
             actions: rsx! {
-                ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: if personal.is_some() { "My goal" } else { "Set a goal" }, onclick: move |_| goal_dialog.set(true) }
+                ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: if personal.is_some() { tr("reports-my-goal") } else { tr("reports-set-goal") }, onclick: move |_| goal_dialog.set(true) }
                 ActionButton {
                     action: Action::Send,
-                    label: if report.is_some() && !changed { "Send again".to_string() } else { "Send report".to_string() },
+                    label: if report.is_some() && !changed { tr("reports-send-again") } else { tr("reports-send-report") },
                     onclick: move |_| sending.set(true),
                 }
             },
@@ -163,16 +166,16 @@ pub fn MyMinistryPage() -> Element {
             }
             {status}
             Grid { cols: 4, gap: Gap::Sm, compact: true,
-                Card { StatTile { label: "Time", value: if log.minutes > 0 { hm_long(log.minutes) } else { "0 h".into() }, icon: Icon::Clock, delta: format!("{} days", log.days) } }
+                Card { StatTile { label: tr("common-time"), value: if log.minutes > 0 { hm_long(log.minutes) } else { zero_hours() }, icon: Icon::Clock, delta: tr!("common-days-count", count = log.days) } }
                 if kind.has_credit() {
-                    Card { StatTile { label: "Credit", value: if log.credit_minutes > 0 { hm_long(log.credit_minutes) } else { "0 h".into() }, icon: Icon::Sparkles, delta: "for the report".to_string() } }
+                    Card { StatTile { label: tr("reports-credit"), value: if log.credit_minutes > 0 { hm_long(log.credit_minutes) } else { zero_hours() }, icon: Icon::Sparkles, delta: tr("reports-for-the-report") } }
                 }
-                Card { StatTile { label: "Bible studies", value: log.week_studies.to_string(), icon: Icon::BookOpen, delta: "most in one week".to_string() } }
+                Card { StatTile { label: tr("common-bible-studies"), value: log.week_studies.to_string(), icon: Icon::BookOpen, delta: tr("reports-most-in-one-week") } }
                 if goal > 0 {
                     Card {
                         ProgressRow {
-                            label: if kind == Kind::Pioneer { "Monthly average".to_string() } else { "Pioneer goal".to_string() },
-                            detail: format!("{done} / {goal} h"),
+                            label: if kind == Kind::Pioneer { tr("reports-monthly-average") } else { tr("reports-pioneer-goal") },
+                            detail: tr!("reports-hours-slash-goal", hours = done, goal = goal),
                             value: done as f64,
                             max: goal as f64,
                             note: goal_note(goal),
@@ -183,8 +186,8 @@ pub fn MyMinistryPage() -> Element {
                 if let Some(g) = personal {
                     Card {
                         ProgressRow {
-                            label: "My goal",
-                            detail: format!("{done} / {g} h"),
+                            label: tr("reports-my-goal"),
+                            detail: tr!("reports-hours-slash-goal", hours = done, goal = g),
                             value: done as f64,
                             max: g.max(1) as f64,
                             note: goal_note(g),
@@ -193,8 +196,8 @@ pub fn MyMinistryPage() -> Element {
                     }
                 }
             }
-            Card { title: "Days", icon: Icon::Calendar,
-                Text { tone: TextTone::Small, "Tap a day to log your time, credit hours and Bible studies." }
+            Card { title: tr("reports-days"), icon: Icon::Calendar,
+                Text { tone: TextTone::Small, {tr("reports-days-help")} }
                 DayGrid {
                     month: ym,
                     today: (ty, tm, td),
@@ -204,9 +207,9 @@ pub fn MyMinistryPage() -> Element {
                     on_day: move |d| editing.set(Some(d)),
                 }
             }
-            Card { title: "Earlier months", icon: Icon::History,
+            Card { title: tr("reports-earlier-months"), icon: Icon::History,
                 if entries.is_empty() {
-                    Text { tone: TextTone::Muted, "Nothing yet." }
+                    Text { tone: TextTone::Muted, {tr("reports-nothing-yet")} }
                 } else {
                     ItemList {
                         items: entries,
@@ -246,7 +249,7 @@ fn DayDialog(person: u32, date: String, credit: bool, onclose: EventHandler<()>)
     let mut studies = use_signal(|| existing.as_ref().map(|d| d.studies).unwrap_or(0).to_string());
     let mut note = use_signal(|| existing.as_ref().and_then(|d| d.note.clone()).unwrap_or_default());
     let mut error = use_signal(|| None::<String>);
-    let minute_options: Vec<SelectOption> = (0..60).step_by(5).map(|m| SelectOption::new(m.to_string(), format!("{m:02} min"))).collect();
+    let minute_options: Vec<SelectOption> = (0..60).step_by(5).map(|m| SelectOption::new(m.to_string(), tr!("common-min-short", count = format!("{m:02}")))).collect();
     let title = crate::people::parse_date(&date).map(|d| prefs.format_date(d)).unwrap_or_else(|| date.clone());
     let n = |s: String| s.trim().parse::<u32>().unwrap_or(0);
     let d1 = date.clone();
@@ -255,7 +258,7 @@ fn DayDialog(person: u32, date: String, credit: bool, onclose: EventHandler<()>)
         let total_credit = n(credit_h()) * 60 + n(credit_m());
         match state.update_directory(|d| d.save_ministry_day(person, &d1, total, total_credit, n(studies()), &note())) {
             Ok(()) => {
-                toaster.success("Day saved.");
+                toaster.success(tr("reports-day-saved"));
                 onclose.call(());
             }
             Err(e) => error.set(Some(e)),
@@ -264,7 +267,7 @@ fn DayDialog(person: u32, date: String, credit: bool, onclose: EventHandler<()>)
     let d2 = date.clone();
     let clear = move |_| {
         let _ = state.update_directory(|d| d.save_ministry_day(person, &d2, 0, 0, 0, ""));
-        toaster.success("Day cleared.");
+        toaster.success(tr("reports-day-cleared"));
         onclose.call(());
     };
     rsx! {
@@ -272,7 +275,7 @@ fn DayDialog(person: u32, date: String, credit: bool, onclose: EventHandler<()>)
             open: true,
             onclose: move |_| onclose.call(()),
             title,
-            description: "Your ministry of this day. Only you see this log.",
+            description: tr("reports-day-description"),
             actions: rsx! {
                 EditActions {
                     on_save: save,
@@ -285,27 +288,27 @@ fn DayDialog(person: u32, date: String, credit: bool, onclose: EventHandler<()>)
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 Grid { cols: 2,
-                    Field { label: "Hours",
+                    Field { label: tr("common-hours"),
                         TextInput { kind: InputKind::Count, value: hours(), oninput: move |v| hours.set(v) }
                     }
-                    Field { label: "Minutes",
+                    Field { label: tr("common-minutes"),
                         Select { value: minutes(), options: minute_options.clone(), onchange: move |v| minutes.set(v) }
                     }
                 }
                 if credit {
                     Grid { cols: 2,
-                        Field { label: "Credit hours", help: "For example a theocratic project, as the elders said.",
+                        Field { label: tr("reports-credit-hours"), help: tr("reports-credit-hours-day-help"),
                             TextInput { kind: InputKind::Count, value: credit_h(), oninput: move |v| credit_h.set(v) }
                         }
-                        Field { label: "Credit minutes",
+                        Field { label: tr("reports-credit-minutes"),
                             Select { value: credit_m(), options: minute_options, onchange: move |v| credit_m.set(v) }
                         }
                     }
                 }
-                Field { label: "Bible studies conducted",
+                Field { label: tr("reports-studies-conducted"),
                     TextInput { kind: InputKind::Count, value: studies(), oninput: move |v| studies.set(v) }
                 }
-                Field { label: "Note", help: "Only for you, for example who you visited.",
+                Field { label: tr("common-note"), help: tr("reports-day-note-help"),
                     TextInput { value: note(), oninput: move |v| note.set(v) }
                 }
             }
@@ -332,7 +335,7 @@ fn SendDialog(person: u32, month: Ym, onclose: EventHandler<()>) -> Element {
         let n = studies().trim().parse::<u32>().unwrap_or(0);
         match state.update_directory(|d| d.send_my_report(person, month, n)) {
             Ok(()) => {
-                toaster.success(format!("Report for {} sent.", month_label(month)));
+                toaster.success(tr!("reports-report-sent", month = month_label(month)));
                 onclose.call(());
             }
             Err(e) => error.set(Some(e)),
@@ -342,51 +345,51 @@ fn SendDialog(person: u32, month: Ym, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: format!("Send {}", month_label(month)),
-            description: "Your report is made from your log. The secretary sees it at once; sending again replaces it.",
+            title: tr!("reports-send-title", month = month_label(month)),
+            description: tr("reports-send-description"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
-                ActionButton { action: Action::Send, label: "Send report", onclick: send }
+                ActionButton { action: Action::Send, label: tr("reports-send-report"), onclick: send }
             },
             Stack {
                 if let Some(e) = error() {
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 if early {
-                    Alert { tone: Tone::Info, "The month is not over yet. You can send now and send again later: the newest report counts." }
+                    Alert { tone: Tone::Info, {tr("reports-send-early")} }
                 }
                 StatList {
                     items: {
                         let mut items = Vec::new();
                         if kind.reports_hours() {
-                            items.push(StatItem::new("Hours", log.hours().to_string()));
+                            items.push(StatItem::new(tr("common-hours"), log.hours().to_string()));
                             if kind.has_credit() {
-                                items.push(StatItem::new("Credit hours", log.credit_hours().min(crate::reports::CREDIT_MAX).to_string()));
+                                items.push(StatItem::new(tr("reports-credit-hours"), log.credit_hours().min(crate::reports::CREDIT_MAX).to_string()));
                             }
                         } else {
-                            items.push(StatItem::new("Took part in the ministry", if took_part { "Yes" } else { "No" }).with_tone(if took_part { Tone::Success } else { Tone::Warning }));
+                            items.push(StatItem::new(tr("reports-took-part-in-ministry"), if took_part { tr("common-yes") } else { tr("common-no") }).with_tone(if took_part { Tone::Success } else { Tone::Warning }));
                         }
-                        items.push(StatItem::new("Days logged", log.days.to_string()));
+                        items.push(StatItem::new(tr("reports-days-logged"), log.days.to_string()));
                         items
                     },
                 }
                 if left_over > 0 {
                     Cluster { justify: Justify::Between,
-                        Text { tone: TextTone::Small, "Reports use whole hours: {left_over} min are left over." }
+                        Text { tone: TextTone::Small, {tr!("reports-leftover", minutes = left_over)} }
                         if !early {
                             ActionButton {
                                 action: Action::Next,
                                 variant: ButtonVariant::Ghost,
-                                label: format!("Carry {left_over} min to {}", theo_ui::month_name(next.1)),
+                                label: tr!("reports-carry-to", minutes = left_over, month = theo_ui::month_name(next.1)),
                                 onclick: move |_| match state.update_directory(|d| d.carry_over(person, month)) {
-                                    Ok((n, m)) => toaster.success(format!("{m} min added to 1 {}.", theo_ui::month_name(n.1))),
+                                    Ok((n, m)) => toaster.success(tr!("reports-carried", minutes = m, date = tr!("dates-day-month", day = 1, month = theo_ui::month_name(n.1)))),
                                     Err(e) => toaster.error(e),
                                 },
                             }
                         }
                     }
                 }
-                Field { label: "Different Bible studies this month", help: "The number of different people you studied with. It starts with the most you had in one week.",
+                Field { label: tr("reports-different-studies"), help: tr("reports-different-studies-help"),
                     TextInput { kind: InputKind::Count, value: studies(), oninput: move |v| studies.set(v) }
                 }
             }
@@ -405,15 +408,15 @@ fn GoalDialog(person: u32, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "My goal",
-            description: "Hours per month you would like to reach. Only you see it; it does not change your report.",
+            title: tr("reports-my-goal"),
+            description: tr("reports-my-goal-description"),
             actions: rsx! {
                 if current.is_some() {
                     ActionButton {
                         action: Action::Remove,
                         onclick: move |_| {
                             state.update_directory(|d| d.set_personal_goal(person, None));
-                            toaster.success("Goal removed.");
+                            toaster.success(tr("reports-goal-removed"));
                             onclose.call(());
                         },
                     }
@@ -424,12 +427,12 @@ fn GoalDialog(person: u32, onclose: EventHandler<()>) -> Element {
                     onclick: move |_| {
                         let h = hours().trim().parse::<u32>().ok();
                         state.update_directory(|d| d.set_personal_goal(person, h));
-                        toaster.success(if h.unwrap_or(0) > 0 { "Goal saved." } else { "Goal removed." });
+                        toaster.success(if h.unwrap_or(0) > 0 { tr("reports-goal-saved") } else { tr("reports-goal-removed") });
                         onclose.call(());
                     },
                 }
             },
-            Field { label: "Hours per month", help: "For example 10. Shown on this page and in the My goal widget.",
+            Field { label: tr("reports-hours-per-month"), help: tr("reports-hours-per-month-help"),
                 TextInput { kind: InputKind::Count, value: hours(), placeholder: "10", oninput: move |v| hours.set(v) }
             }
         }

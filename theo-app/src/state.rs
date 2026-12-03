@@ -34,6 +34,7 @@ use theo_core::invites::{domains_for, writes_for, InviteLink, INVITE_DAYS};
 use theo_crypto::invite::{Bundle, InviteToken};
 use theo_crypto::{AccountKeys, DomainId, PersonalKeys};
 use theo_db::surreal::{AuditEntry, InviteState, Server, Session};
+use theo_i18n::tr;
 
 /// The signed-in Cloud account: its server session and its keys (in memory only).
 #[derive(Clone)]
@@ -91,8 +92,8 @@ impl StorageMode {
 
     pub fn label(&self) -> String {
         match self {
-            StorageMode::Local => "On this device".into(),
-            StorageMode::Cloud { .. } => "Cloud".into(),
+            StorageMode::Local => tr("account-mode-local"),
+            StorageMode::Cloud { .. } => tr("account-cloud"),
         }
     }
 }
@@ -161,17 +162,21 @@ pub enum AuthError {
 
 impl std::fmt::Display for AuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            AuthError::WrongCredentials => "Username or password is not correct.",
-            AuthError::UsernameTaken => "This username is already taken.",
-            AuthError::WrongPassword => "This password does not unlock the congregation.",
-            AuthError::Storage(e) => e,
-        })
+        let text = match self {
+            AuthError::WrongCredentials => tr("account-wrong-credentials"),
+            // Device accounts are only checked against this device: the name is in use here.
+            AuthError::UsernameTaken => tr("account-username-taken-device"),
+            AuthError::WrongPassword => tr("account-wrong-congregation-password"),
+            AuthError::Storage(e) => e.clone(),
+        };
+        f.write_str(&text)
     }
 }
 
 /// Shown when a build has no Cloud server (`cloud.rs`).
-const NO_CLOUD: &str = "This version of the app has no Cloud service.";
+fn no_cloud() -> String {
+    tr("account-no-cloud-service")
+}
 
 /// What opening a congregation asks for ([`AppState::secret_for`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -357,7 +362,7 @@ impl AppState {
         // A device account is kept on this device, by its auth key only.
         let auth = match kind {
             AccountKind::Device => {
-                let auth = crate::local::auth_hex(&username, password).ok_or_else(|| AuthError::Storage("The password could not be processed.".into()))?;
+                let auth = crate::local::auth_hex(&username, password).ok_or_else(|| AuthError::Storage(tr("account-password-not-processed")))?;
                 let display = display_name.trim().to_string();
                 let (u, a) = (username.clone(), auth.clone());
                 crate::local::Registry::update(|r| r.accounts.push(crate::local::LocalAccount { username: u, display_name: display, auth: a }));
@@ -418,7 +423,7 @@ impl AppState {
 
     /// Creates an account on the Cloud service and signs it in (slow on purpose: Argon2id).
     pub async fn sign_up_cloud(&mut self, username: &str, display_name: &str, password: &str) -> Result<(), AuthError> {
-        let server = crate::cloud::server().ok_or(AuthError::Storage(NO_CLOUD.into()))?;
+        let server = crate::cloud::server().ok_or_else(|| AuthError::Storage(no_cloud()))?;
         self.sign_up_cloud_at(&server, username, display_name, password).await
     }
 
@@ -429,7 +434,7 @@ impl AppState {
 
     /// Signs in to the Cloud service and lists the account's congregations.
     pub async fn sign_in_cloud(&mut self, username: &str, password: &str) -> Result<(), AuthError> {
-        let server = crate::cloud::server().ok_or(AuthError::Storage(NO_CLOUD.into()))?;
+        let server = crate::cloud::server().ok_or_else(|| AuthError::Storage(no_cloud()))?;
         self.sign_in_cloud_at(&server, username, password).await
     }
 
@@ -442,7 +447,7 @@ impl AppState {
     /// without changing anything in the app yet.
     async fn cloud_session(server: &Server, username: &str, password: &str, new_name: Option<&str>) -> Result<(Session, AccountKeys), AuthError> {
         let username = username.trim().to_lowercase();
-        let keys = crate::local::cloud_keys(server, &username, password).ok_or_else(|| AuthError::Storage("The password could not be processed.".into()))?;
+        let keys = crate::local::cloud_keys(server, &username, password).ok_or_else(|| AuthError::Storage(tr("account-password-not-processed")))?;
         let auth = crate::local::to_hex(keys.auth_key());
         let session = match new_name {
             Some(_) => theo_db::surreal::sign_up(server, &username, &auth).await.map_err(storage)?,
@@ -454,7 +459,7 @@ impl AppState {
         session.check_schema().await.map_err(storage)?;
         if let Some(name) = new_name {
             // The display name is kept on the server, encrypted with the account key.
-            let profile = keys.seal_label(name.trim()).map_err(storage)?;
+            let profile = keys.seal_label(&Profile { name: name.trim().to_string(), layouts: Default::default() }.to_text()).map_err(storage)?;
             session.set_profile(&crate::local::to_hex(&profile)).await.map_err(storage)?;
         }
         Ok((session, keys))
@@ -462,7 +467,7 @@ impl AppState {
 
     /// Signs in to the Cloud service with keys kept on this device (passkey, *Stay unlocked*).
     async fn sign_in_with_keys(&mut self, username: &str, keys: AccountKeys) -> Result<(), AuthError> {
-        let server = crate::cloud::server().ok_or(AuthError::Storage(NO_CLOUD.into()))?;
+        let server = crate::cloud::server().ok_or_else(|| AuthError::Storage(no_cloud()))?;
         let session = theo_db::surreal::sign_in(&server, username, &crate::local::to_hex(keys.auth_key())).await.map_err(|e| match e {
             theo_db::DbError::Auth(_) => AuthError::WrongCredentials,
             e => storage(e),
@@ -482,7 +487,14 @@ impl AppState {
     /// anything in the app yet.
     async fn cloud_account(username: &str, session: Session, keys: AccountKeys) -> Result<(CloudAccount, String), AuthError> {
         let data = session.account_data().await.map_err(storage)?;
-        let display_name = data.profile.as_deref().and_then(crate::local::from_hex).and_then(|b| keys.open_label(&b).ok()).unwrap_or_else(|| username.to_string());
+        let profile = data.profile.as_deref().and_then(crate::local::from_hex).and_then(|b| keys.open_label(&b).ok()).map(|t| Profile::parse(&t));
+        let display_name = profile.as_ref().map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| username.to_string());
+        // The home layouts saved from other devices (unless this device keeps its own).
+        if layout_sync(username) {
+            for (congregation, text) in profile.map(|p| p.layouts).unwrap_or_default() {
+                crate::platform::device_set(&layout_key(&congregation), Some(&text));
+            }
+        }
         let personal = match data.keys.as_deref().and_then(crate::local::from_hex) {
             Some(wrapped) => PersonalKeys::unwrap(&keys, username, &wrapped).map_err(storage)?,
             None => {
@@ -509,6 +521,8 @@ impl AppState {
             auth: None,
         });
         self.cloud.set(Some(account));
+        // Layouts changed earlier in this session give way to the ones just read.
+        self.layouts.write().clear();
         self.refresh_cloud_congregations().await?;
         // Signed in only now: screens that watch the session see the congregations at once.
         self.session.set(Some(username));
@@ -526,7 +540,7 @@ impl AppState {
         let memberships = account.session.memberships().await.map_err(storage)?;
         let mut list = Vec::new();
         for m in memberships {
-            let name = crate::local::from_hex(&m.label).and_then(|b| account.keys.open_label(&b).ok()).unwrap_or_else(|| "Congregation".into());
+            let name = crate::local::from_hex(&m.label).and_then(|b| account.keys.open_label(&b).ok()).unwrap_or_else(|| tr("common-congregation"));
             self.cloud_names.write().insert(m.congregation.clone(), name.clone());
             list.push(Congregation {
                 id: m.congregation,
@@ -653,13 +667,13 @@ impl AppState {
     /// The signed-in Cloud account and the open Cloud congregation, for an administrator with
     /// full access (they hold the root key, so they can give keys away).
     fn managed_congregation(&self) -> Result<(CloudAccount, Congregation, Rc<Store>, theo_db::RecordId), String> {
-        let c = self.active_congregation().filter(|c| c.stored && matches!(c.mode, StorageMode::Cloud { .. })).ok_or("Invites are for Cloud congregations.")?;
-        let account = self.cloud.peek().clone().ok_or("Sign in to the server again.")?;
-        let store = self.stores.peek().get(&c.id).cloned().ok_or("Unlock the congregation again.")?;
+        let c = self.active_congregation().filter(|c| c.stored && matches!(c.mode, StorageMode::Cloud { .. })).ok_or_else(|| tr("account-invites-cloud-only"))?;
+        let account = self.cloud.peek().clone().ok_or_else(|| tr("account-sign-in-again"))?;
+        let store = self.stores.peek().get(&c.id).cloned().ok_or_else(|| tr("account-unlock-again"))?;
         if !store.has_root() {
-            return Err("Only members with full access can invite.".into());
+            return Err(tr("account-invite-full-access-only"));
         }
-        let rid = theo_db::RecordId::from_hex(&c.id).ok_or("This congregation has no valid id.")?;
+        let rid = theo_db::RecordId::from_hex(&c.id).ok_or_else(|| tr("account-invalid-congregation-id"))?;
         Ok((account, c, store, rid))
     }
 
@@ -671,7 +685,7 @@ impl AppState {
         let (kind, access, label) = if preset == "admin" {
             ("full", crate::access::Access::administrator(), "Administrator, full access".to_string())
         } else {
-            let p = crate::access::preset(preset).ok_or("Choose what they may do.")?;
+            let p = crate::access::preset(preset).ok_or_else(|| tr("account-choose-permissions"))?;
             ("member", (p.access)(), p.label.to_string())
         };
         let token = InviteToken::generate().map_err(|e| e.to_string())?;
@@ -757,10 +771,7 @@ impl AppState {
         let me = self.session.peek().clone().unwrap_or_default();
         let dir = self.directory();
         people.iter().filter_map(|n| dir.person(*n)).find(|p| matches!(&p.account, crate::people::AccountLink::Linked { username } if *username != me)).map(|p| {
-            format!(
-                "{} {} still has an account in this congregation. Remove it first (their page › Account › Remove account): that ends their access and replaces the keys they held. Then delete them or mark them moved away.",
-                p.first_name, p.last_name
-            )
+            tr!("account-still-member", name = format!("{} {}", p.first_name, p.last_name))
         })
     }
 
@@ -801,19 +812,19 @@ impl AppState {
     /// before the copy is complete, nothing changes and the app is back on the device account.
     pub async fn move_to_cloud(&mut self, username: &str, password: &str, new_name: Option<&str>) -> Result<(), String> {
         if !self.can_manage_data() {
-            return Err("Only an administrator can move the congregation.".into());
+            return Err(tr("account-move-admin-only"));
         }
-        let c = self.active_congregation().filter(|c| c.stored && c.mode == StorageMode::Local).ok_or("Only a congregation on this device can move to the Cloud.")?;
-        let rid = theo_db::RecordId::from_hex(&c.id).ok_or("This congregation has no valid id.")?;
-        let server = crate::cloud::server().ok_or(NO_CLOUD)?;
+        let c = self.active_congregation().filter(|c| c.stored && c.mode == StorageMode::Local).ok_or_else(|| tr("account-move-local-only"))?;
+        let rid = theo_db::RecordId::from_hex(&c.id).ok_or_else(|| tr("account-invalid-congregation-id"))?;
+        let server = crate::cloud::server().ok_or_else(no_cloud)?;
         let device_user = self.session.peek().clone().unwrap_or_default();
         // 1. The Cloud account, and everything on the server: the app itself does not change yet,
         //    so the congregation stays open here and nothing is lost on a failure.
         let (session, keys) = Self::cloud_session(&server, username, password, new_name).await.map_err(|e| e.to_string())?;
         let (account, display_name) = Self::cloud_account(&username.trim().to_lowercase(), session, keys).await.map_err(|e| e.to_string())?;
         let (copy, dir) = {
-            let store = self.stores.peek().get(&c.id).cloned().ok_or("Unlock the congregation again.")?;
-            self.copy_to_cloud(&c, &store, rid, self.directory(), &device_user, &account).await.map_err(|e| format!("Nothing was moved: {e}"))?
+            let store = self.stores.peek().get(&c.id).cloned().ok_or_else(|| tr("account-unlock-again"))?;
+            self.copy_to_cloud(&c, &store, rid, self.directory(), &device_user, &account).await.map_err(|e| tr!("account-nothing-moved", error = e.to_string()))?
         };
         // 2. One switch: the Cloud copy is the open congregation, as the Cloud account.
         let gone = c.id.clone();
@@ -874,17 +885,17 @@ impl AppState {
     pub async fn move_to_device(&mut self, username: &str, password: &str, new_name: Option<&str>) -> Result<(), String> {
         let (account, c, store, rid) = self.managed_congregation()?;
         if !self.owns_cloud_congregation().await {
-            return Err("Only the owner can move the congregation to a device.".into());
+            return Err(tr("account-move-owner-only"));
         }
         let device_user = username.trim().to_lowercase();
-        let auth = crate::local::auth_hex(&device_user, password).ok_or("The password could not be processed.")?;
+        let auth = crate::local::auth_hex(&device_user, password).ok_or_else(|| tr("account-password-not-processed"))?;
         let existing = self.accounts.peek().iter().find(|a| a.username == device_user && a.kind == AccountKind::Device).cloned();
         match (&existing, new_name) {
-            (Some(a), _) if a.auth.as_deref() != Some(auth.as_str()) => return Err("Username or password is not correct.".into()),
+            (Some(a), _) if a.auth.as_deref() != Some(auth.as_str()) => return Err(tr("account-wrong-credentials")),
             (Some(_), _) => {}
-            (None, Some(_)) if self.accounts.peek().iter().any(|a| a.username == device_user) => return Err("This username is already taken.".into()),
+            (None, Some(_)) if self.accounts.peek().iter().any(|a| a.username == device_user) => return Err(tr("account-username-taken")),
             (None, Some(_)) => {}
-            (None, None) => return Err("There is no account with this username on this device.".into()),
+            (None, None) => return Err(tr("account-no-such-device-account")),
         }
         // One user on a device: only you stay linked; the others' accounts and invites end.
         let mut dir = self.directory();
@@ -902,7 +913,7 @@ impl AppState {
             let _ = theo_db::Db::destroy(crate::local::db_config(&c.id)).await;
         }
         let target = theo_db::Db::open(crate::local::db_config(&c.id)).await.map_err(|e| e.to_string())?;
-        let copy = store.copy_to(target, details_value(&c), &dir).await.map_err(|e| format!("Nothing was moved: {e}"))?;
+        let copy = store.copy_to(target, details_value(&c), &dir).await.map_err(|e| tr!("account-nothing-moved", error = e.to_string()))?;
         // The copy is complete: the account and the congregation on this device.
         if existing.is_none() {
             let display = new_name.unwrap_or_default().trim().to_string();
@@ -932,7 +943,7 @@ impl AppState {
         self.remember_account(Some(&device_user));
         self.save_session_secret();
         self.log("Moved the congregation from the Cloud to this device.");
-        deleted.map_err(|e| format!("Moved to this device, but the Cloud copy could not be deleted ({e}). Sign in to the Cloud later and delete it."))
+        deleted.map_err(|e| tr!("account-moved-cloud-copy-left", error = e.to_string()))
     }
 
     // ----- members: permissions, keys and removal (R-241, R-246, R-248) -----
@@ -950,17 +961,17 @@ impl AppState {
         }
         let access = dir.access(person);
         let members = account.session.members(rid).await.map_err(|e| e.to_string())?;
-        let Some(member) = members.iter().find(|m| m.username == username) else { return Err(format!("@{username} is not a member on the server.")) };
+        let Some(member) = members.iter().find(|m| m.username == username) else { return Err(tr!("account-not-a-member", username = username.as_str())) };
         let public = member.public.as_deref().and_then(crate::local::from_hex).and_then(|b| theo_crypto::PublicIdentity::from_bytes(&b).ok());
-        let public = public.ok_or_else(|| format!("@{username} has no keys yet: they must sign in once."))?;
+        let public = public.ok_or_else(|| tr!("account-member-no-keys", username = username.as_str()))?;
         if access.admin {
             if member.role == "member" {
-                account.session.set_member_role(rid, &username, "full").await.map_err(|_| "Only the owner can give full access.".to_string())?;
+                account.session.set_member_role(rid, &username, "full").await.map_err(|_| tr("account-full-access-owner-only"))?;
             }
             if member.role != "owner" {
                 let sealed = store
                     .with_root(|root| theo_crypto::grant::grant_root(&public.kem, &c.id, &username, root))
-                    .ok_or("The root key is not open.")?
+                    .ok_or_else(|| tr("account-root-key-closed"))?
                     .map_err(|e| e.to_string())?;
                 account.session.put_grant_for(rid, &username, theo_crypto::grant::ROOT_DOMAIN.0, 0, &crate::local::to_hex(&sealed)).await.map_err(|e| e.to_string())?;
             }
@@ -969,7 +980,7 @@ impl AppState {
         if member.role == "full" {
             // They hold the root key and know the congregation password: taking that back means
             // new keys and a new password, which is what removing the account does.
-            return Err("They still have full access on the server. To take it away, remove their account (you choose a new congregation password), then invite them again.".into());
+            return Err(tr("account-still-full-access"));
         }
         account.session.set_member_writes(rid, &username, &writes_for(&access)).await.map_err(|e| e.to_string())?;
         let wanted = domains_for(&access);
@@ -1018,14 +1029,14 @@ impl AppState {
     pub async fn remove_member(&mut self, person: u32, new_password: Option<&str>) -> Result<(), String> {
         let (account, c, store, rid) = self.managed_congregation()?;
         let dir = self.directory();
-        let Some(crate::people::AccountLink::Linked { username }) = dir.person(person).map(|p| p.account.clone()) else { return Err("This person has no account.".into()) };
+        let Some(crate::people::AccountLink::Linked { username }) = dir.person(person).map(|p| p.account.clone()) else { return Err(tr("account-person-no-account")) };
         if username == account.username || dir.is_owner(person) {
-            return Err("The owner, and you yourself, cannot be removed here.".into());
+            return Err(tr("account-cannot-remove-owner-or-self"));
         }
         let members = account.session.members(rid).await.map_err(|e| e.to_string())?;
         let full = members.iter().any(|m| m.username == username && m.role != "member");
         if full && new_password.is_none_or(str::is_empty) {
-            return Err("They had full access: choose a new congregation password.".into());
+            return Err(tr("account-remove-needs-new-password"));
         }
         let held: Vec<DomainId> = if full {
             ALL_DOMAINS.to_vec()
@@ -1040,7 +1051,7 @@ impl AppState {
             // The new root key for the remaining owner and full-access members (this account too).
             for m in members.iter().filter(|m| m.role != "member" && m.username != username) {
                 let Some(public) = m.public.as_deref().and_then(crate::local::from_hex).and_then(|b| theo_crypto::PublicIdentity::from_bytes(&b).ok()) else { continue };
-                let sealed = store.with_root(|root| theo_crypto::grant::grant_root(&public.kem, &c.id, &m.username, root)).ok_or("The root key is not open.")?.map_err(|e| e.to_string())?;
+                let sealed = store.with_root(|root| theo_crypto::grant::grant_root(&public.kem, &c.id, &m.username, root)).ok_or_else(|| tr("account-root-key-closed"))?.map_err(|e| e.to_string())?;
                 account.session.put_grant_for(rid, &m.username, theo_crypto::grant::ROOT_DOMAIN.0, 0, &crate::local::to_hex(&sealed)).await.map_err(|e| e.to_string())?;
             }
         }
@@ -1063,10 +1074,10 @@ impl AppState {
     /// account) on the link's server first, unless this account is already signed in there. A
     /// member invite's keys become this account's grants. Returns the congregation's id.
     pub async fn join(&mut self, link: &InviteLink, username: &str, password: &str, new_name: Option<&str>) -> Result<String, AuthError> {
-        let token = InviteToken::from_text(&link.token).map_err(|_| AuthError::Storage("This invite link is not complete. Copy the whole link.".into()))?;
-        let server = crate::cloud::server().ok_or(AuthError::Storage(NO_CLOUD.into()))?;
+        let token = InviteToken::from_text(&link.token).map_err(|_| AuthError::Storage(tr("account-invite-incomplete")))?;
+        let server = crate::cloud::server().ok_or_else(|| AuthError::Storage(no_cloud()))?;
         if link.server.as_deref().is_some_and(|s| Server::new(s).origin() != server.origin()) {
-            return Err(AuthError::Storage("This invite is for another Theo Manager server. Open it with that app.".into()));
+            return Err(AuthError::Storage(tr("account-invite-other-server")));
         }
         let signed_in = self.cloud.peek().as_ref().is_some_and(|a| a.session.server == server && self.session.peek().as_deref() == Some(a.username.as_str()));
         if !signed_in {
@@ -1077,8 +1088,8 @@ impl AppState {
         }
         let account = self.cloud.peek().clone().ok_or(AuthError::WrongCredentials)?;
         theo_db::surreal::join(&server, &account.username, &crate::local::to_hex(account.keys.auth_key()), &token.proof()).await.map_err(storage)?;
-        let used = account.session.used_invite(&token.id()).await.map_err(storage)?.ok_or_else(|| AuthError::Storage("The invite was used, but its details could not be read.".into()))?;
-        let rid = theo_db::RecordId::from_hex(&used.congregation).ok_or_else(|| AuthError::Storage("The invite names no valid congregation.".into()))?;
+        let used = account.session.used_invite(&token.id()).await.map_err(storage)?.ok_or_else(|| AuthError::Storage(tr("account-invite-details-unreadable")))?;
+        let rid = theo_db::RecordId::from_hex(&used.congregation).ok_or_else(|| AuthError::Storage(tr("account-invite-no-congregation")))?;
         if let Some(sealed) = used.bundle.as_deref().and_then(crate::local::from_hex) {
             let bundle = token.open_bundle(&used.congregation, &sealed).map_err(storage)?;
             let label = account.keys.seal_label(&bundle.name).map_err(storage)?;
@@ -1122,7 +1133,7 @@ impl AppState {
         let me = account.personal.public();
         let sealed = store
             .with_root(|root| theo_crypto::grant::grant_root(&me.kem, id, &account.username, root))
-            .ok_or_else(|| AuthError::Storage("The root key is not open.".into()))?
+            .ok_or_else(|| AuthError::Storage(tr("account-root-key-closed")))?
             .map_err(storage)?;
         account.session.put_grant(rid, theo_crypto::grant::ROOT_DOMAIN.0, 0, &crate::local::to_hex(&sealed)).await.map_err(storage)
     }
@@ -1132,7 +1143,7 @@ impl AppState {
         let rid = theo_db::RecordId::from_hex(id).ok_or(AuthError::WrongPassword)?;
         let grants = account.session.grants(rid).await.map_err(storage)?;
         let Some(g) = grants.iter().find(|g| g.domain == theo_crypto::grant::ROOT_DOMAIN.0) else { return Ok(None) };
-        let sealed = crate::local::from_hex(&g.sealed).ok_or_else(|| AuthError::Storage("Your key grant is damaged.".into()))?;
+        let sealed = crate::local::from_hex(&g.sealed).ok_or_else(|| AuthError::Storage(tr("account-grant-damaged")))?;
         theo_crypto::grant::open_root_grant(&account.personal.kem(), id, &account.username, &sealed).map(Some).map_err(storage)
     }
 
@@ -1151,7 +1162,7 @@ impl AppState {
             })
             .collect();
         if keys.is_empty() {
-            return Err(AuthError::Storage("You have no keys for this congregation yet. Ask an administrator.".into()));
+            return Err(AuthError::Storage(tr("account-no-keys-yet")));
         }
         Ok(keys)
     }
@@ -1272,17 +1283,17 @@ impl AppState {
         if !local {
             // On the server first: the congregation, this account's membership (with the name
             // encrypted for this account only) and its change counter.
-            let account = self.cloud.peek().clone().ok_or("Sign in with a Cloud account first.")?;
+            let account = self.cloud.peek().clone().ok_or_else(|| tr("account-sign-in-cloud-first"))?;
             let label = account.keys.seal_label(&congregation.name).map_err(|e| e.to_string())?;
             account.session.create_congregation(record_id, &crate::local::to_hex(&label)).await.map_err(|e| e.to_string())?;
             self.cloud_names.write().insert(id.clone(), congregation.name.clone());
         }
-        let config = self.db_config(&congregation).ok_or("Sign in with a Cloud account first.")?;
+        let config = self.db_config(&congregation).ok_or_else(|| tr("account-sign-in-cloud-first"))?;
         let db = theo_db::Db::open(config).await.map_err(|e| e.to_string())?;
         let store = Store::create(db, &id, &new.password, theo_crypto::KdfParams::DEFAULT, &details_value(&congregation), &dir).await.map_err(|e| e.to_string())?;
         if !local {
             // The owner opens it from now on with their account password (root grant, 6.2).
-            let account = self.cloud.peek().clone().ok_or("Sign in with a Cloud account first.")?;
+            let account = self.cloud.peek().clone().ok_or_else(|| tr("account-sign-in-cloud-first"))?;
             Self::grant_root_to_self(&account, &id, &store).await.map_err(|e| e.to_string())?;
         }
         if local {
@@ -1361,15 +1372,15 @@ impl AppState {
             let username = self.session.peek().clone().unwrap_or_default();
             self.sign_in_cloud(&username, password).await?;
             self.session.set(Some(username));
-            c = self.congregations.peek().iter().find(|x| x.id == id).cloned().ok_or_else(|| AuthError::Storage("You are no longer a member of this congregation.".into()))?;
+            c = self.congregations.peek().iter().find(|x| x.id == id).cloned().ok_or_else(|| AuthError::Storage(tr("account-no-longer-member")))?;
             if !(c.member || c.root_grant) {
-                return Err(AuthError::Storage("Signed in. This first time, type the congregation password.".into()));
+                return Err(AuthError::Storage(tr("account-first-time-congregation-password")));
             }
             password = "";
         }
         let remember_biometric = remember_passkey;
         if c.stored {
-            let config = self.db_config(&c).ok_or_else(|| AuthError::Storage("Sign in to the server again.".into()))?;
+            let config = self.db_config(&c).ok_or_else(|| AuthError::Storage(tr("account-sign-in-again")))?;
             let db = theo_db::Db::open(config).await.map_err(storage)?;
             let account = self.cloud.peek().clone().filter(|_| matches!(c.mode, StorageMode::Cloud { .. }));
             let root = match (root_key, &account, c.root_grant) {
@@ -1411,8 +1422,8 @@ impl AppState {
             if remember_passkey {
                 let result = if matches!(c.mode, StorageMode::Cloud { .. }) { self.enable_account_passkey().await } else { self.enable_passkey_for(id, &store).await };
                 let message = match result {
-                    Ok(()) => "Passkey unlock is on for this device.".to_string(),
-                    Err(e) => format!("Passkey unlock is not on: {e}"),
+                    Ok(()) => tr("account-passkey-on"),
+                    Err(e) => tr!("account-passkey-not-on", error = e),
                 };
                 self.notice.set(Some(message));
             }
@@ -1488,14 +1499,14 @@ impl AppState {
     /// once. The account's first passkey is made here; later ones reuse it, so the device lists
     /// one passkey per account, not one per congregation.
     async fn passkey_secret(&self) -> Result<(String, String, zeroize::Zeroizing<Vec<u8>>), String> {
-        let account = self.account().ok_or("Sign in first.")?;
+        let account = self.account().ok_or_else(|| tr("account-sign-in-first"))?;
         let credential_key = format!("theo-manager.passkey.credential.{}", account.username);
         if let Some(credential) = crate::platform::device_get(&credential_key) {
             let salt = theo_crypto::device::new_key().map(|k| crate::local::to_hex(k.as_ref())).map_err(|e| e.to_string())?;
             match crate::platform::passkey_prf(&credential, &salt).await {
                 Ok(prf) => return Ok((credential, salt, prf)),
                 // Deleted from the device, or from another browser profile: make a new one.
-                Err(e) if !e.starts_with("Cancelled") => crate::platform::device_set(&credential_key, None),
+                Err(e) if e != tr("account-passkey-cancelled") => crate::platform::device_set(&credential_key, None),
                 Err(e) => return Err(e),
             }
         }
@@ -1516,18 +1527,18 @@ impl AppState {
 
     /// Opens what [`AppState::seal_with_passkey`] kept under `key` (the browser asks once).
     async fn open_with_passkey(key: &str) -> Result<zeroize::Zeroizing<Vec<u8>>, AuthError> {
-        let record = passkey_record(key).ok_or_else(|| AuthError::Storage("Passkey unlock is not on here.".into()))?;
+        let record = passkey_record(key).ok_or_else(|| AuthError::Storage(tr("account-passkey-not-on-here")))?;
         let field = |k: &str| record.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
         let prf = crate::platform::passkey_prf(&field("credential"), &field("salt")).await.map_err(AuthError::Storage)?;
         let k = theo_crypto::device::key_from_prf(&prf).map_err(storage)?;
         let sealed = crate::local::from_hex(&field("sealed")).ok_or(AuthError::WrongPassword)?;
-        theo_crypto::device::open(&k, key, &sealed).map_err(|_| AuthError::Storage("This passkey does not open it. Use the password.".into()))
+        theo_crypto::device::open(&k, key, &sealed).map_err(|_| AuthError::Storage(tr("account-passkey-wrong")))
     }
 
     /// Cloud: seals the account's keys with its passkey, so one fingerprint opens the account and
     /// its Cloud congregations after a restart.
     async fn enable_account_passkey(&self) -> Result<(), String> {
-        let account = self.cloud.peek().clone().ok_or("Sign in to the Cloud first.")?;
+        let account = self.cloud.peek().clone().ok_or_else(|| tr("account-sign-in-cloud-first"))?;
         self.seal_with_passkey(&account_passkey_key(&account.username), &account.keys.to_bytes()).await
     }
 
@@ -1545,13 +1556,13 @@ impl AppState {
         if self.congregations.peek().iter().any(|c| c.id == id && matches!(c.mode, StorageMode::Cloud { .. })) {
             return self.enable_account_passkey().await;
         }
-        let store = self.stores.peek().get(id).cloned().ok_or("Unlock the congregation first.")?;
+        let store = self.stores.peek().get(id).cloned().ok_or_else(|| tr("account-unlock-first"))?;
         self.enable_passkey_for(id, &store).await
     }
 
     /// Makes a passkey and seals the root key with its PRF output, kept on this device only.
     async fn enable_passkey_for(&self, id: &str, store: &Store) -> Result<(), String> {
-        let root = store.with_root(|r| r.to_bytes()).ok_or("Only a congregation opened with its password can use a passkey.")?;
+        let root = store.with_root(|r| r.to_bytes()).ok_or_else(|| tr("account-passkey-needs-password-unlock"))?;
         self.seal_with_passkey(&passkey_key(id), root.as_ref()).await
     }
 
@@ -1576,7 +1587,7 @@ impl AppState {
             return if crate::platform::biometric_verify(&credential).await && self.unlock_with_biometrics(id) {
                 Ok(())
             } else {
-                Err(AuthError::Storage("Biometric unlock did not work. Use the password.".into()))
+                Err(AuthError::Storage(tr("account-biometric-failed")))
             };
         }
         let cloud = self.congregations.peek().iter().any(|c| c.id == id && matches!(c.mode, StorageMode::Cloud { .. }));
@@ -1591,7 +1602,7 @@ impl AppState {
             return self.unlock_with(id, "", None, false).await;
         }
         let bytes = Self::open_with_passkey(&passkey_key(id)).await?;
-        let root = theo_crypto::RootKey::from_bytes(&bytes).map_err(|_| AuthError::Storage("This passkey does not open the congregation. Use the password.".into()))?;
+        let root = theo_crypto::RootKey::from_bytes(&bytes).map_err(|_| AuthError::Storage(tr("account-passkey-wrong-congregation")))?;
         self.unlock_with(id, "", Some(root), false).await
     }
 
@@ -1827,13 +1838,67 @@ impl AppState {
     pub fn set_layout(&mut self, layout: Vec<WidgetLayout>) {
         let id = self.unlocked.read().clone().unwrap_or_default();
         save_layout(&id, Some(&layout));
+        self.sync_layout(&id, Some(layout_text(&layout)));
         self.layouts.write().insert(id, layout);
     }
 
     pub fn reset_layout(&mut self) {
         let id = self.unlocked.read().clone().unwrap_or_default();
         save_layout(&id, None);
+        self.sync_layout(&id, None);
         self.layouts.write().remove(&id);
+    }
+
+    /// Does this device share the home layout with the account's other devices? Only Cloud
+    /// accounts have other devices; on by default.
+    pub fn layout_sync(&self) -> Option<bool> {
+        let account = self.account()?;
+        matches!(account.kind, AccountKind::Cloud { .. }).then(|| layout_sync(&account.username))
+    }
+
+    /// Turns sharing the home layout on or off for this device. Turned on, this device's layout of
+    /// the open congregation is shared at once.
+    pub fn set_layout_sync(&mut self, on: bool) {
+        let Some(account) = self.account() else { return };
+        crate::platform::device_set(&layout_sync_key(&account.username), if on { None } else { Some("off") });
+        if on {
+            let id = self.unlocked.peek().clone().unwrap_or_default();
+            let layout = self.layout();
+            self.sync_layout(&id, Some(layout_text(&layout)));
+        }
+    }
+
+    /// Saves (or, with `None`, forgets) a congregation's home layout in the Cloud account's
+    /// profile, encrypted with the account key. The profile is read again first, so layouts
+    /// saved meanwhile from other devices are kept. Failures only cost the sharing.
+    fn sync_layout(&self, congregation: &str, text: Option<String>) {
+        let Some(account) = self.cloud.peek().clone() else { return };
+        if congregation.is_empty() || !layout_sync(&account.username) {
+            return;
+        }
+        let congregation = congregation.to_string();
+        dioxus::dioxus_core::spawn_forever(async move {
+            let result: Result<(), String> = async {
+                let data = account.session.account_data().await.map_err(|e| e.to_string())?;
+                let mut profile = data
+                    .profile
+                    .as_deref()
+                    .and_then(crate::local::from_hex)
+                    .and_then(|b| account.keys.open_label(&b).ok())
+                    .map(|t| Profile::parse(&t))
+                    .unwrap_or_else(|| Profile { name: account.username.clone(), layouts: Default::default() });
+                match text {
+                    Some(t) => profile.layouts.insert(congregation, t),
+                    None => profile.layouts.remove(&congregation),
+                };
+                let sealed = account.keys.seal_label(&profile.to_text()).map_err(|e| e.to_string())?;
+                account.session.set_profile(&crate::local::to_hex(&sealed)).await.map_err(|e| e.to_string())
+            }
+            .await;
+            if let Err(e) = result {
+                dioxus::logger::tracing::warn!("the home layout was not shared: {e}");
+            }
+        });
     }
 
     // ----- demo -----
@@ -1923,13 +1988,7 @@ fn passkey_record(key: &str) -> Option<serde_json::Value> {
 const STAY_KEY: &str = "theo-manager.stay-unlocked";
 
 /// The choices of *Stay unlocked*, in minutes.
-pub const STAY_UNLOCKED: [(u32, &str); 5] = [
-    (0, "Lock when the app is closed or reloaded"),
-    (5, "5 minutes"),
-    (15, "15 minutes"),
-    (60, "1 hour"),
-    (480, "8 hours"),
-];
+pub const STAY_UNLOCKED: [u32; 5] = [0, 5, 15, 60, 480];
 
 /// *Stay unlocked* of this device, in minutes.
 pub fn stay_unlocked_minutes() -> u32 {
@@ -1940,11 +1999,44 @@ fn layout_key(congregation: &str) -> String {
     format!("theo-manager.layout.{congregation}")
 }
 
+/// "off" when this device keeps its own home layouts instead of the account's shared ones.
+fn layout_sync_key(username: &str) -> String {
+    format!("theo-manager.layout-sync.{username}")
+}
+
+fn layout_sync(username: &str) -> bool {
+    crate::platform::device_get(&layout_sync_key(username)).as_deref() != Some("off")
+}
+
+/// A Cloud account's profile, sealed with the account key on the server: the display name and
+/// the home layout of each congregation (`layout_text`), so they follow the user to every
+/// device. Older accounts stored only the name, as plain text.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Profile {
+    name: String,
+    #[serde(default)]
+    layouts: std::collections::BTreeMap<String, String>,
+}
+
+impl Profile {
+    fn parse(text: &str) -> Profile {
+        serde_json::from_str(text).unwrap_or_else(|_| Profile { name: text.to_string(), layouts: Default::default() })
+    }
+
+    fn to_text(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| self.name.clone())
+    }
+}
+
+/// A home layout as text: `id cols rows` per widget, one per line, in order.
+fn layout_text(layout: &[WidgetLayout]) -> String {
+    layout.iter().map(|w| format!("{} {} {}", w.id, w.cols, w.rows)).collect::<Vec<_>>().join("\n")
+}
+
 /// Remembers the home widgets of a congregation on this device: `id cols rows` per line, in
 /// order (or forgets them). Only the arrangement, never congregation data.
 fn save_layout(congregation: &str, layout: Option<&[WidgetLayout]>) {
-    let text = layout.map(|l| l.iter().map(|w| format!("{} {} {}", w.id, w.cols, w.rows)).collect::<Vec<_>>().join("
-"));
+    let text = layout.map(layout_text);
     crate::platform::device_set(&layout_key(congregation), text.as_deref());
 }
 

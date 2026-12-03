@@ -187,7 +187,7 @@ mod tests {
         assert!(!lmm.iter().any(|c| c == "access" || c == "log" || c == "owner"));
         // Every page and collection named here exists, and a member holds the key of what they write.
         for (page, collections) in PAGE_WRITES {
-            assert!(*page == "settings" || crate::access::PAGES.iter().any(|(p, _)| p == page), "{page}");
+            assert!(*page == "settings" || crate::access::PAGES.contains(page), "{page}");
             for c in *collections {
                 assert!(crate::collections::domain_of(c).is_some(), "{c}");
             }

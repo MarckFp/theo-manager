@@ -23,11 +23,10 @@ pub use theo_core::{absences, access, attendance, events, midweek, ministry, pre
 mod workbook;
 
 use dioxus::prelude::*;
-use dioxus_i18n::prelude::*;
 use pages::*;
 use state::AppState;
+use theo_i18n::tr;
 use theo_ui::{AuthLayout, Cluster, Justify, Spinner, ThemeRoot};
-use unic_langid::LanguageIdentifier;
 
 fn main() {
     prefs::set_device_locale(&sys_locale::get_locale().unwrap_or_default());
@@ -61,7 +60,7 @@ pub enum Route {
             Dashboard {},
             #[route("/me")]
             Me {},
-            /// Me › My ministry: daily log and sending the report (src/ministry.rs).
+            /// My ministry (home page button): daily log and sending the report (src/ministry.rs).
             #[route("/me/ministry")]
             MyMinistryPage {},
             /// Settings of the open congregation (cog in the congregation switcher).
@@ -151,13 +150,6 @@ pub enum Route {
     NotFound { segments: Vec<String> },
 }
 
-/// The English Fluent file. Every language uses it until translations exist.
-const EN_FTL: &str = include_str!("../locales/en.ftl");
-
-fn lang_id(code: &str) -> LanguageIdentifier {
-    code.parse().unwrap_or_else(|_| unic_langid::langid!("en"))
-}
-
 /// The app icon (the only icon source; platform icons are generated from it: scripts/icons.sh).
 /// Through `asset!` the link gets the base path, so the favicon also works on GitHub Pages.
 const FAVICON: Asset = asset!("/icons/icon.svg");
@@ -165,30 +157,26 @@ const FAVICON: Asset = asset!("/icons/icon.svg");
 #[component]
 fn App() -> Element {
     let state = use_context_provider(AppState::new);
-    let mut i18n = use_init_i18n(|| {
-        prefs::LANGUAGES.iter().fold(
-            I18nConfig::new(lang_id(&prefs::detected_language())).with_fallback(unic_langid::langid!("en")),
-            |cfg, (code, _)| cfg.with_locale((lang_id(code), EN_FTL)),
-        )
-    });
-    // Follow the effective language (user override, else congregation default, else device).
-    use_effect(move || {
-        let lang = state.preferences().language;
-        i18n.set_language(lang_id(&lang));
-        let shown = if prefs::TRANSLATED.contains(&lang.as_str()) { lang.as_str() } else { "en" };
-        platform::set_document_language(shown);
-    });
+    // The effective language (the user's choice, else the congregation's, else the device's),
+    // set before anything below renders. Every text reads it (theo-i18n).
+    theo_i18n::set_language(&state.preferences().language);
+    let lang = theo_i18n::language();
+    // `<html lang>` for screen readers (R-437); cheap, so on every language change.
+    platform::set_document_language(lang);
     rsx! {
         document::Link { rel: "icon", r#type: "image/svg+xml", href: FAVICON }
         ThemeRoot { theme: (state.theme)(),
             // *Stay unlocked* reopens the congregation after a reload before any screen decides
             // where to go (otherwise the router would send you to log in first).
             if (state.restoring)() {
-                AuthLayout { title: "Opening your congregation",
+                AuthLayout { title: tr("account-opening-congregation"),
                     Cluster { justify: Justify::Center, Spinner {} }
                 }
             } else {
-                Router::<Route> {}
+                // Another language draws every screen again (the route stays: it is in the address).
+                for l in [lang] {
+                    Router::<Route> { key: "{l}" }
+                }
             }
         }
     }

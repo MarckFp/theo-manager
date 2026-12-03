@@ -3,6 +3,7 @@ use crate::{Redirect, Route};
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 /// Public landing page, web only (R-063). Signed-in users go straight to `/app`;
 /// installed apps (desktop, mobile, and the web app installed as a PWA) open on the log-in screen.
@@ -19,19 +20,19 @@ pub fn Landing() -> Element {
 
     rsx! {
         PublicLayout {
-            brand: "Theo Manager",
-            footer: "Theo Manager · Free · Source-available",
+            brand: tr("common-app-name"),
+            footer: tr("account-landing-footer"),
             actions: rsx! {
                 ActionButton { action: Action::SignIn, variant: ButtonVariant::Ghost, onclick: move |_| { nav.push(Route::Login {}); } }
                 ActionButton { action: Action::SignUp, onclick: move |_| { nav.push(Route::Signup {}); } }
             },
             Hero {
-                eyebrow: "Private by design · Works on every device",
-                title: "Your congregation, organised and private.",
-                subtitle: "Meetings, duties, territories, public talks, field service groups and reports in one place. Everything is encrypted on your device before it is saved.",
-                note: "No trackers. No ads. Lose the congregation password and nobody can read the data, not even us.",
+                eyebrow: tr("account-landing-hero-eyebrow"),
+                title: tr("account-landing-hero-title"),
+                subtitle: tr("account-landing-hero-subtitle"),
+                note: tr("account-landing-hero-note"),
                 actions: rsx! {
-                    ActionButton { action: Action::SignUp, label: "Get started", onclick: move |_| { nav.push(Route::Signup {}); } }
+                    ActionButton { action: Action::SignUp, label: tr("account-landing-get-started"), onclick: move |_| { nav.push(Route::Signup {}); } }
                     ActionButton {
                         action: Action::TryDemo,
                         onclick: move |_| {
@@ -44,43 +45,43 @@ pub fn Landing() -> Element {
             }
 
             Section {
-                eyebrow: "How it works",
-                title: "Up and running in three steps",
-                subtitle: "Start alone on one device, or invite the brothers who help you in the cloud.",
+                eyebrow: tr("account-landing-how-eyebrow"),
+                title: tr("account-landing-how-title"),
+                subtitle: tr("account-landing-how-subtitle"),
                 Grid { cols: 3,
-                    StepCard { number: 1, icon: Icon::SignUp, title: "Create your account", text: "An account on this device, or on your congregation's own server." }
-                    StepCard { number: 2, icon: Icon::Congregation, title: "Create the congregation", text: "Name, meeting times and where the data lives. The app gives you a strong congregation password." }
-                    StepCard { number: 3, icon: Icon::Assignment, title: "Plan and share", text: "Schedule meetings and duties, then invite publishers to see their own assignments." }
+                    StepCard { number: 1, icon: Icon::SignUp, title: tr("account-signup-title"), text: tr("account-landing-step1") }
+                    StepCard { number: 2, icon: Icon::Congregation, title: tr("account-landing-step2-title"), text: tr("account-landing-step2") }
+                    StepCard { number: 3, icon: Icon::Assignment, title: tr("account-landing-step3-title"), text: tr("account-landing-step3") }
                 }
             }
 
             Section {
                 muted: true,
-                eyebrow: "Everything in one place",
-                title: "Built for the work a congregation really does",
+                eyebrow: tr("account-landing-features-eyebrow"),
+                title: tr("account-landing-features-title"),
                 Grid { cols: 3,
-                    FeatureCard { icon: Icon::Meetings, title: "Midweek and weekend meetings", text: "Parts, students and assistants, chairmen and readers, with fair suggestions and conflict warnings." }
-                    FeatureCard { icon: Icon::Audio, title: "Duties", text: "Attendants, audio, video, stage, microphones, Zoom and cleaning. Define your own duty types." }
-                    FeatureCard { icon: Icon::Map, title: "Territories", text: "Maps, boundaries, check-out and return, and coverage history." }
-                    FeatureCard { icon: Icon::PublicTalk, title: "Public talks", text: "Incoming and outgoing speakers, talk catalogue and other congregations." }
-                    FeatureCard { icon: Icon::Footprints, title: "Field service", text: "Groups, monthly reports and totals. Publishers can send their own report." }
-                    FeatureCard { icon: Icon::Mobile, title: "Every device", text: "Web, Windows, macOS, Linux, iOS and Android, with the same look everywhere." }
+                    FeatureCard { icon: Icon::Meetings, title: tr("account-landing-feature-meetings"), text: tr("account-landing-feature-meetings-text") }
+                    FeatureCard { icon: Icon::Audio, title: tr("account-landing-feature-duties"), text: tr("account-landing-feature-duties-text") }
+                    FeatureCard { icon: Icon::Map, title: tr("common-territories"), text: tr("account-landing-feature-territories-text") }
+                    FeatureCard { icon: Icon::PublicTalk, title: tr("account-nav-public-talks"), text: tr("account-landing-feature-talks-text") }
+                    FeatureCard { icon: Icon::Footprints, title: tr("account-landing-feature-service"), text: tr("account-landing-feature-service-text") }
+                    FeatureCard { icon: Icon::Mobile, title: tr("account-landing-feature-devices"), text: tr("account-landing-feature-devices-text") }
                 }
             }
 
             Section {
-                eyebrow: "Privacy",
-                title: "Encrypted before it leaves your device",
-                subtitle: "Zero-knowledge, end-to-end encryption with post-quantum key exchange. A server only ever stores data it cannot read.",
+                eyebrow: tr("account-landing-privacy-eyebrow"),
+                title: tr("account-landing-privacy-title"),
+                subtitle: tr("account-landing-privacy-subtitle"),
                 Grid { cols: 2,
                     Illustration { kind: IllustrationKind::Encryption }
                     CheckList {
                         items: vec![
-                            "Only people with the congregation password, or a key their role allows, can read the data.".to_string(),
-                            "Publishers get only what their role needs: schedules, their assignments, their own report.".to_string(),
-                            "Unlock with your fingerprint, face or Windows Hello on devices that support it.".to_string(),
-                            "Post-quantum hybrid keys (ML-KEM) protect shared keys against future quantum computers.".to_string(),
-                            "No trackers, no ads, no analytics.".to_string(),
+                            tr("account-landing-privacy-1"),
+                            tr("account-landing-privacy-2"),
+                            tr("account-landing-privacy-3"),
+                            tr("account-landing-privacy-4"),
+                            tr("account-landing-privacy-5"),
                         ],
                     }
                 }
@@ -88,46 +89,46 @@ pub fn Landing() -> Element {
 
             Section {
                 muted: true,
-                eyebrow: "Your choice",
-                title: "Local or cloud, per congregation",
+                eyebrow: tr("account-landing-choice-eyebrow"),
+                title: tr("account-landing-choice-title"),
                 Grid { cols: 2,
                     CompareCard {
                         icon: Icon::Local,
-                        title: "Local",
-                        tagline: "One person, one device",
+                        title: tr("account-local"),
+                        tagline: tr("account-landing-local-tagline"),
                         points: vec![
-                            "Works completely offline".to_string(),
-                            "Nothing leaves this device".to_string(),
-                            "Move to the cloud later if you need it".to_string(),
+                            tr("account-landing-local-1"),
+                            tr("account-nothing-leaves-device"),
+                            tr("account-landing-local-3"),
                         ],
                     }
                     CompareCard {
                         icon: Icon::Cloud,
-                        title: "Cloud",
-                        tagline: "The whole congregation, on any device",
+                        title: tr("account-cloud"),
+                        tagline: tr("account-landing-cloud-tagline"),
                         highlighted: true,
                         points: vec![
-                            "Invite brothers and publishers with a link".to_string(),
-                            "Roles decide who sees and changes what".to_string(),
-                            "Your own server; it only stores encrypted data".to_string(),
+                            tr("account-landing-cloud-1"),
+                            tr("account-landing-cloud-2"),
+                            tr("account-landing-cloud-3"),
                         ],
                     }
                 }
             }
 
             Section {
-                eyebrow: "At a glance",
-                title: "A dashboard you arrange yourself",
-                subtitle: "Drag widgets to reorder them and resize them to fit what matters to you.",
+                eyebrow: tr("account-landing-glance-eyebrow"),
+                title: tr("account-landing-glance-title"),
+                subtitle: tr("account-landing-glance-subtitle"),
                 Grid { cols: 3,
-                    Card { title: "Meeting attendance", icon: Icon::Chart,
+                    Card { title: tr("account-nav-attendance"), icon: Icon::Chart,
                         BarChart { data: crate::mock::attendance(), highlight_last: true }
                     }
-                    Card { title: "Active publishers", icon: Icon::Users,
-                        StatTile { label: "This month", value: "84", icon: Icon::Users, delta: "+3", trend: Trend::Up }
+                    Card { title: tr("account-landing-active-publishers"), icon: Icon::Users,
+                        StatTile { label: tr("common-this-month"), value: "84", icon: Icon::Users, delta: "+3", trend: Trend::Up }
                         Sparkline { values: crate::mock::publishers_trend() }
                     }
-                    Card { title: "My assignments", icon: Icon::Assignment,
+                    Card { title: tr("common-my-assignments"), icon: Icon::Assignment,
                         ItemList { items: crate::mock::my_assignments() }
                     }
                 }

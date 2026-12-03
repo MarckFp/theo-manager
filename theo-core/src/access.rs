@@ -6,6 +6,7 @@
 
 use crate::people::{AccountLink, Directory};
 use std::collections::BTreeMap;
+use theo_i18n::tr;
 
 /// Access to one page (sub-menu). Write includes read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -75,13 +76,12 @@ impl Access {
             + usize::from(self.all_groups_read)
     }
 
-    /// "Administrator", "No permissions" or "5 permissions".
+    /// "Administrator", "No permissions" or "5 permissions", in the language in use.
     pub fn summary(&self) -> String {
         match (self.admin, self.count()) {
-            (true, _) => "Administrator".into(),
-            (false, 0) => "No permissions".into(),
-            (false, 1) => "1 permission".into(),
-            (false, n) => format!("{n} permissions"),
+            (true, _) => tr("settings-administrator"),
+            (false, 0) => tr("settings-no-permissions"),
+            (false, n) => theo_i18n::tr!("settings-permissions-count", count = n),
         }
     }
 }
@@ -90,9 +90,41 @@ impl Access {
 /// the account, which can then be changed; later changes to presets do not touch accounts.
 pub struct Preset {
     pub id: &'static str,
+    /// The English name; show [`Preset::label`] instead.
     pub label: &'static str,
+    /// The English description; show [`Preset::description`] instead.
     pub description: &'static str,
     pub access: fn() -> Access,
+}
+
+impl Preset {
+    /// The preset's name in the language in use.
+    pub fn label(&self) -> String {
+        match self.id {
+            "secretary" => tr("settings-preset-secretary"),
+            "service-overseer" => tr("settings-preset-service-overseer"),
+            "group-overseer" => tr("settings-preset-group-overseer"),
+            "lmm-overseer" => tr("settings-preset-lmm-overseer"),
+            "talk-coordinator" => tr("settings-preset-talk-coordinator"),
+            "duties-coordinator" => tr("settings-preset-duties-coordinator"),
+            "publisher" => tr("settings-preset-publisher"),
+            _ => self.label.to_string(),
+        }
+    }
+
+    /// What the preset gives, in the language in use.
+    pub fn description(&self) -> String {
+        match self.id {
+            "secretary" => tr("settings-preset-secretary-description"),
+            "service-overseer" => tr("settings-preset-service-overseer-description"),
+            "group-overseer" => tr("settings-preset-group-overseer-description"),
+            "lmm-overseer" => tr("settings-preset-lmm-overseer-description"),
+            "talk-coordinator" => tr("settings-preset-talk-coordinator-description"),
+            "duties-coordinator" => tr("settings-preset-duties-coordinator-description"),
+            "publisher" => tr("settings-preset-publisher-description"),
+            _ => self.description.to_string(),
+        }
+    }
 }
 
 fn pages(pairs: &[(&str, Level)]) -> BTreeMap<String, Level> {
@@ -146,70 +178,95 @@ pub struct LogEntry {
     pub text: String,
 }
 
-/// Every page a permission can be given for (`section/page`), with its name. The app's
-/// navigation adds icons and descriptions; this is the permission model's own list (R-245).
-pub const PAGES: &[(&str, &str)] = &[
-    ("users/all", "All users"),
-    ("users/privileges", "Privileges"),
-    ("users/absences", "Absences"),
-    ("users/permissions", "Permissions"),
-    ("users/elderly-care", "Elderly care"),
-    ("users/moved-away", "Moved away"),
-    ("meetings/midweek", "Midweek meeting"),
-    ("meetings/weekend", "Weekend meeting"),
-    ("meetings/talks", "Public talks"),
-    ("meetings/outgoing", "Outgoing talks"),
-    ("meetings/attendance", "Meeting attendance"),
-    ("meetings/events", "Events"),
-    ("ministry/reports", "Field service reports"),
-    ("ministry/groups", "Field service groups"),
-    ("ministry/territories", "Territories"),
-    ("ministry/witnessing", "Public witnessing"),
-    ("ministry/service-meetings", "Meetings for field service"),
-    ("departments/audio-video", "Audio, video and stage"),
-    ("departments/attendants", "Attendants"),
-    ("departments/microphones", "Microphones"),
-    ("departments/cleaning", "Cleaning"),
-    ("departments/maintenance", "Maintenance"),
-    ("departments/custom-tasks", "Custom tasks"),
+/// Every page a permission can be given for (`section/page`). The app's navigation adds icons
+/// and descriptions; this is the permission model's own list (R-245). Names: [`page_label`].
+pub const PAGES: &[&str] = &[
+    "users/all",
+    "users/privileges",
+    "users/absences",
+    "users/permissions",
+    "users/elderly-care",
+    "users/moved-away",
+    "meetings/midweek",
+    "meetings/weekend",
+    "meetings/talks",
+    "meetings/outgoing",
+    "meetings/attendance",
+    "meetings/events",
+    "ministry/reports",
+    "ministry/groups",
+    "ministry/territories",
+    "ministry/witnessing",
+    "ministry/service-meetings",
+    "departments/audio-video",
+    "departments/attendants",
+    "departments/microphones",
+    "departments/cleaning",
+    "departments/maintenance",
+    "departments/custom-tasks",
 ];
 
-/// The name of a page key ("meetings/midweek" → "Midweek meeting").
+/// The name of a page key ("meetings/midweek" → "Midweek meeting"), in the language in use.
 pub fn page_label(key: &str) -> String {
-    if key == "settings" {
-        return "Congregation settings".into();
+    match key {
+        "settings" => tr("settings-page-settings"),
+        "users/all" => tr("settings-page-all-users"),
+        "users/privileges" => tr("settings-page-privileges"),
+        "users/absences" => tr("settings-page-absences"),
+        "users/permissions" => tr("settings-permissions"),
+        "users/elderly-care" => tr("settings-page-elderly-care"),
+        "users/moved-away" => tr("settings-page-moved-away"),
+        "meetings/midweek" => tr("common-midweek-meeting"),
+        "meetings/weekend" => tr("common-weekend-meeting"),
+        "meetings/talks" => tr("settings-page-public-talks"),
+        "meetings/outgoing" => tr("settings-page-outgoing-talks"),
+        "meetings/attendance" => tr("settings-page-attendance"),
+        "meetings/events" => tr("settings-page-events"),
+        "ministry/reports" => tr("common-field-service-reports"),
+        "ministry/groups" => tr("common-field-service-groups"),
+        "ministry/territories" => tr("common-territories"),
+        "ministry/witnessing" => tr("common-public-witnessing"),
+        "ministry/service-meetings" => tr("settings-page-service-meetings"),
+        "departments/audio-video" => tr("settings-page-audio-video"),
+        "departments/attendants" => tr("settings-page-attendants"),
+        "departments/microphones" => tr("settings-page-microphones"),
+        "departments/cleaning" => tr("settings-page-cleaning"),
+        "departments/maintenance" => tr("settings-page-maintenance"),
+        "departments/custom-tasks" => tr("settings-page-custom-tasks"),
+        other => other.to_string(),
     }
-    PAGES.iter().find(|(k, _)| *k == key).map(|(_, l)| l.to_string()).unwrap_or_else(|| key.to_string())
 }
 
-fn level_label(l: Level) -> &'static str {
-    match l {
-        Level::None => "no access",
-        Level::Read => "read",
-        Level::Write => "write",
-    }
+/// An access level inside a sentence: "no access", "read" or "write".
+fn level_label(l: Level) -> String {
+    tr(match l {
+        Level::None => "settings-level-none",
+        Level::Read => "settings-level-read",
+        Level::Write => "settings-level-write",
+    })
 }
 
-/// What changed between two sets of permissions, in words ("Audio, video and stage: read → write").
+/// What changed between two sets of permissions, in words ("Audio, video and stage: read → write"),
+/// in the language in use.
 pub fn describe_changes(old: &Access, new: &Access) -> Vec<String> {
     let mut out = Vec::new();
     if old.admin != new.admin {
-        out.push(if new.admin { "made administrator".to_string() } else { "no longer administrator".to_string() });
+        out.push(tr(if new.admin { "settings-change-made-admin" } else { "settings-change-no-longer-admin" }));
     }
-    for (flag, a, b) in [
-        ("read their own group", old.own_group_read, new.own_group_read),
-        ("read all groups", old.all_groups_read, new.all_groups_read),
-        ("write the reports of their own group", old.own_group_reports, new.own_group_reports),
+    for (on, off, a, b) in [
+        ("settings-change-own-group-read-on", "settings-change-own-group-read-off", old.own_group_read, new.own_group_read),
+        ("settings-change-all-groups-read-on", "settings-change-all-groups-read-off", old.all_groups_read, new.all_groups_read),
+        ("settings-change-own-group-reports-on", "settings-change-own-group-reports-off", old.own_group_reports, new.own_group_reports),
     ] {
         if a != b {
-            out.push(format!("{flag}: {}", if b { "on" } else { "off" }));
+            out.push(tr(if b { on } else { off }));
         }
     }
     let keys: std::collections::BTreeSet<&String> = old.pages.keys().chain(new.pages.keys()).collect();
     for k in keys {
         let (a, b) = (old.pages.get(k).copied().unwrap_or_default(), new.pages.get(k).copied().unwrap_or_default());
         if a != b {
-            out.push(format!("{}: {} → {}", page_label(k), level_label(a), level_label(b)));
+            out.push(theo_i18n::tr!("settings-change-page", page = page_label(k), from = level_label(a), to = level_label(b)));
         }
     }
     out
@@ -245,7 +302,7 @@ impl Directory {
     /// for people without an account; the owner always stays an administrator.
     pub fn set_access(&mut self, person: u32, mut access: Access, actor: &str) -> Result<(), String> {
         if !self.has_account(person) {
-            return Err("Only people who joined the app can have permissions.".into());
+            return Err(tr("settings-no-account-error"));
         }
         if self.is_owner(person) {
             access.admin = true;
@@ -254,7 +311,9 @@ impl Directory {
         let changes = describe_changes(&self.access(person), &access);
         if !changes.is_empty() {
             let name = self.person(person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default();
-            self.log.push(LogEntry { at: crate::prefs::now_stamp(), actor: actor.to_string(), text: format!("Permissions of {name}: {}.", changes.join("; ")) });
+            // Written in the language of who makes the change: the log keeps text, not codes.
+            let text = theo_i18n::tr!("settings-log-permissions", name = name, changes = changes.join("; "));
+            self.log.push(LogEntry { at: crate::prefs::now_stamp(), actor: actor.to_string(), text });
         }
         self.access.insert(person, access);
         Ok(())
@@ -303,6 +362,18 @@ mod tests {
         let same = d.access(13);
         assert!(d.set_access(13, same, "Demo User").is_ok());
         assert_eq!(d.log.len(), n);
+    }
+
+    #[test]
+    fn every_page_and_preset_has_a_name() {
+        for key in PAGES.iter().chain(std::iter::once(&"settings")) {
+            assert_ne!(page_label(key), *key, "{key} has no name");
+        }
+        // Tests run in English.
+        for p in &PRESETS {
+            assert_eq!(p.label(), p.label);
+            assert_eq!(p.description(), p.description);
+        }
     }
 
     #[test]

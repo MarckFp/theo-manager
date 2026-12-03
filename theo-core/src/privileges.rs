@@ -5,6 +5,7 @@
 //! Permissions (M-02) say what an account may see and change in the app.
 
 use crate::people::{Directory, Gender, Person, PublisherType};
+use theo_i18n::tr;
 
 /// Who may have a privilege. Visitors never have privileges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,12 +21,12 @@ pub enum Rule {
 }
 
 impl Rule {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Rule::BaptisedMale => "Baptised brothers",
-            Rule::Male => "Brothers, also Bible students",
-            Rule::Baptised => "Baptised publishers",
-            Rule::Anyone => "Everyone except visitors",
+            Rule::BaptisedMale => tr("people-rule-baptised-male"),
+            Rule::Male => tr("people-rule-male"),
+            Rule::Baptised => tr("people-rule-baptised"),
+            Rule::Anyone => tr("people-rule-anyone"),
         }
     }
 
@@ -54,13 +55,13 @@ pub enum Section {
 
 impl Section {
     pub const ALL: [Section; 5] = [Section::BothMeetings, Section::Midweek, Section::Weekend, Section::Duties, Section::Other];
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Section::BothMeetings => "Both meetings",
-            Section::Midweek => "Midweek meeting",
-            Section::Weekend => "Weekend meeting",
-            Section::Duties => "Duties",
-            Section::Other => "Ministry and care",
+            Section::BothMeetings => tr("people-section-both-meetings"),
+            Section::Midweek => tr("common-midweek-meeting"),
+            Section::Weekend => tr("common-weekend-meeting"),
+            Section::Duties => tr("people-section-duties"),
+            Section::Other => tr("people-section-other"),
         }
     }
 }
@@ -104,67 +105,102 @@ pub enum Privilege {
 
 use Privilege as P;
 
-/// (privilege, stored value, label, section, rule), in display order.
-const TABLE: [(Privilege, &str, &str, Section, Rule); 33] = [
-    (P::Prayer, "prayer", "Prayer", Section::BothMeetings, Rule::BaptisedMale),
-    (P::MidweekChairman, "mw-chairman", "Chairman", Section::Midweek, Rule::BaptisedMale),
-    (P::AuxiliaryChairman, "aux-chairman", "Auxiliary classroom chairman", Section::Midweek, Rule::BaptisedMale),
-    (P::Treasures, "treasures", "Treasures from God's Word", Section::Midweek, Rule::BaptisedMale),
-    (P::SpiritualGems, "gems", "Spiritual gems", Section::Midweek, Rule::BaptisedMale),
-    (P::BibleReading, "bible-reading", "Bible reading", Section::Midweek, Rule::Male),
-    (P::FieldMinistryDiscussion, "ministry-discussion", "Field ministry discussion", Section::Midweek, Rule::BaptisedMale),
-    (P::StartingConversation, "starting", "Starting a conversation", Section::Midweek, Rule::Anyone),
-    (P::FollowingUp, "following-up", "Following up", Section::Midweek, Rule::Anyone),
-    (P::MakingDisciples, "making-disciples", "Making disciples", Section::Midweek, Rule::Anyone),
-    (P::Assistant, "assistant", "Assistant", Section::Midweek, Rule::Anyone),
-    (P::StudentTalk, "student-talk", "Student talk", Section::Midweek, Rule::BaptisedMale),
-    (P::LivingAsChristians, "living", "Living as Christians", Section::Midweek, Rule::BaptisedMale),
-    (P::BibleStudyConductor, "cbs-conductor", "Congregation Bible Study", Section::Midweek, Rule::BaptisedMale),
-    (P::BibleStudyReader, "cbs-reader", "Congregation Bible Study reader", Section::Midweek, Rule::BaptisedMale),
-    (P::WeekendChairman, "we-chairman", "Chairman", Section::Weekend, Rule::BaptisedMale),
-    (P::PublicTalk, "public-talk", "Public talk", Section::Weekend, Rule::BaptisedMale),
-    (P::PublicTalkAway, "public-talk-away", "Public talk in other congregations", Section::Weekend, Rule::BaptisedMale),
-    (P::WatchtowerConductor, "wt-conductor", "Watchtower Study conductor", Section::Weekend, Rule::BaptisedMale),
-    (P::WatchtowerReader, "wt-reader", "Watchtower Study reader", Section::Weekend, Rule::Baptised),
-    (P::Interpreter, "interpreter", "Interpreter", Section::Weekend, Rule::Baptised),
-    (P::Attendant, "attendant", "Attendant", Section::Duties, Rule::Baptised),
-    (P::ZoomAttendant, "zoom", "Zoom attendant", Section::Duties, Rule::Baptised),
-    (P::EntranceAttendant, "entrance", "Entrance attendant", Section::Duties, Rule::Baptised),
-    (P::Stage, "stage", "Stage", Section::Duties, Rule::Baptised),
-    (P::Audio, "audio", "Audio", Section::Duties, Rule::Baptised),
-    (P::Video, "video", "Video", Section::Duties, Rule::Baptised),
-    (P::Microphones, "microphones", "Microphones", Section::Duties, Rule::Baptised),
-    (P::Cleaning, "cleaning", "Cleaning", Section::Duties, Rule::Anyone),
-    (P::Hospitality, "hospitality", "Hospitality", Section::Other, Rule::Baptised),
-    (P::FieldServiceMeeting, "fs-meeting", "Meeting for field service", Section::Other, Rule::Baptised),
-    (P::PublicWitnessing, "public-witnessing", "Public witnessing", Section::Other, Rule::Baptised),
-    (P::ElderlyCare, "elderly-care", "Elderly care", Section::Other, Rule::Anyone),
+/// (privilege, stored value, section, rule), in display order.
+const TABLE: [(Privilege, &str, Section, Rule); 33] = [
+    (P::Prayer, "prayer", Section::BothMeetings, Rule::BaptisedMale),
+    (P::MidweekChairman, "mw-chairman", Section::Midweek, Rule::BaptisedMale),
+    (P::AuxiliaryChairman, "aux-chairman", Section::Midweek, Rule::BaptisedMale),
+    (P::Treasures, "treasures", Section::Midweek, Rule::BaptisedMale),
+    (P::SpiritualGems, "gems", Section::Midweek, Rule::BaptisedMale),
+    (P::BibleReading, "bible-reading", Section::Midweek, Rule::Male),
+    (P::FieldMinistryDiscussion, "ministry-discussion", Section::Midweek, Rule::BaptisedMale),
+    (P::StartingConversation, "starting", Section::Midweek, Rule::Anyone),
+    (P::FollowingUp, "following-up", Section::Midweek, Rule::Anyone),
+    (P::MakingDisciples, "making-disciples", Section::Midweek, Rule::Anyone),
+    (P::Assistant, "assistant", Section::Midweek, Rule::Anyone),
+    (P::StudentTalk, "student-talk", Section::Midweek, Rule::BaptisedMale),
+    (P::LivingAsChristians, "living", Section::Midweek, Rule::BaptisedMale),
+    (P::BibleStudyConductor, "cbs-conductor", Section::Midweek, Rule::BaptisedMale),
+    (P::BibleStudyReader, "cbs-reader", Section::Midweek, Rule::BaptisedMale),
+    (P::WeekendChairman, "we-chairman", Section::Weekend, Rule::BaptisedMale),
+    (P::PublicTalk, "public-talk", Section::Weekend, Rule::BaptisedMale),
+    (P::PublicTalkAway, "public-talk-away", Section::Weekend, Rule::BaptisedMale),
+    (P::WatchtowerConductor, "wt-conductor", Section::Weekend, Rule::BaptisedMale),
+    (P::WatchtowerReader, "wt-reader", Section::Weekend, Rule::Baptised),
+    (P::Interpreter, "interpreter", Section::Weekend, Rule::Baptised),
+    (P::Attendant, "attendant", Section::Duties, Rule::Baptised),
+    (P::ZoomAttendant, "zoom", Section::Duties, Rule::Baptised),
+    (P::EntranceAttendant, "entrance", Section::Duties, Rule::Baptised),
+    (P::Stage, "stage", Section::Duties, Rule::Baptised),
+    (P::Audio, "audio", Section::Duties, Rule::Baptised),
+    (P::Video, "video", Section::Duties, Rule::Baptised),
+    (P::Microphones, "microphones", Section::Duties, Rule::Baptised),
+    (P::Cleaning, "cleaning", Section::Duties, Rule::Anyone),
+    (P::Hospitality, "hospitality", Section::Other, Rule::Baptised),
+    (P::FieldServiceMeeting, "fs-meeting", Section::Other, Rule::Baptised),
+    (P::PublicWitnessing, "public-witnessing", Section::Other, Rule::Baptised),
+    (P::ElderlyCare, "elderly-care", Section::Other, Rule::Anyone),
 ];
 
 impl Privilege {
     pub fn all() -> impl Iterator<Item = Privilege> {
         TABLE.iter().map(|t| t.0)
     }
-    fn row(self) -> &'static (Privilege, &'static str, &'static str, Section, Rule) {
+    fn row(self) -> &'static (Privilege, &'static str, Section, Rule) {
         TABLE.iter().find(|t| t.0 == self).unwrap_or(&TABLE[0])
     }
     pub fn value(self) -> &'static str {
         self.row().1
     }
-    pub fn label(self) -> &'static str {
-        self.row().2
+    /// The name of the privilege, in the language in use.
+    pub fn label(self) -> String {
+        match self {
+            P::Prayer => tr("common-prayer"),
+            P::MidweekChairman | P::WeekendChairman => tr("common-chairman"),
+            P::AuxiliaryChairman => tr("people-privilege-aux-chairman"),
+            P::Treasures => tr("people-privilege-treasures"),
+            P::SpiritualGems => tr("people-privilege-gems"),
+            P::BibleReading => tr("people-privilege-bible-reading"),
+            P::FieldMinistryDiscussion => tr("people-privilege-ministry-discussion"),
+            P::StartingConversation => tr("people-privilege-starting"),
+            P::FollowingUp => tr("people-privilege-following-up"),
+            P::MakingDisciples => tr("people-privilege-making-disciples"),
+            P::Assistant => tr("people-privilege-assistant"),
+            P::StudentTalk => tr("people-privilege-student-talk"),
+            P::LivingAsChristians => tr("people-privilege-living"),
+            P::BibleStudyConductor => tr("people-privilege-cbs-conductor"),
+            P::BibleStudyReader => tr("people-privilege-cbs-reader"),
+            P::PublicTalk => tr("common-public-talk"),
+            P::PublicTalkAway => tr("people-privilege-public-talk-away"),
+            P::WatchtowerConductor => tr("people-privilege-wt-conductor"),
+            P::WatchtowerReader => tr("people-privilege-wt-reader"),
+            P::Interpreter => tr("people-privilege-interpreter"),
+            P::Attendant => tr("people-privilege-attendant"),
+            P::ZoomAttendant => tr("people-privilege-zoom"),
+            P::EntranceAttendant => tr("people-privilege-entrance"),
+            P::Stage => tr("people-privilege-stage"),
+            P::Audio => tr("people-privilege-audio"),
+            P::Video => tr("people-privilege-video"),
+            P::Microphones => tr("people-privilege-microphones"),
+            P::Cleaning => tr("people-privilege-cleaning"),
+            P::Hospitality => tr("people-privilege-hospitality"),
+            P::FieldServiceMeeting => tr("common-meeting-for-field-service"),
+            P::PublicWitnessing => tr("common-public-witnessing"),
+            P::ElderlyCare => tr("people-privilege-elderly-care"),
+        }
     }
     pub fn section(self) -> Section {
-        self.row().3
+        self.row().2
     }
     pub fn rule(self) -> Rule {
-        self.row().4
+        self.row().3
     }
     /// The label with its meeting where the label alone is ambiguous ("Chairman").
     pub fn full_label(self) -> String {
         match self {
-            P::MidweekChairman | P::WeekendChairman => format!("{} ({})", self.label(), self.section().label().to_lowercase()),
-            _ => self.label().to_string(),
+            P::MidweekChairman => tr("people-privilege-mw-chairman-full"),
+            P::WeekendChairman => tr("people-privilege-we-chairman-full"),
+            _ => self.label(),
         }
     }
     pub fn parse(s: &str) -> Option<Self> {

@@ -9,6 +9,7 @@ use crate::Route;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_ui::*;
+use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
 const F_STATUS: &str = "status";
@@ -16,7 +17,7 @@ const F_SIZE: &str = "size";
 const F_GROUP: &str = "group";
 
 fn family_name(dir: &Directory, f: &Family, prefs: &Preferences) -> String {
-    dir.person(f.head).map(|h| format!("Family of {}", h.display_name(prefs))).unwrap_or_else(|| "Family".into())
+    dir.person(f.head).map(|h| tr!("people-family-of", name = h.display_name(prefs))).unwrap_or_else(|| tr("common-family"))
 }
 
 /// Members in order: the head first, then by name.
@@ -72,18 +73,18 @@ pub(super) fn FamiliesTab() -> Element {
             && sel().iter().all(|(id, chosen)| Some(id.as_str()) == skip || chosen.is_empty() || values(&dir, f, id).iter().any(|v| chosen.contains(v)))
     };
     let mut groups: Vec<(String, String)> = dir.groups_sorted().iter().map(|g| (g.id.to_string(), g.name.clone())).collect();
-    groups.push(("none".into(), "No group".into()));
+    groups.push(("none".into(), tr("common-no-group")));
     let v = |a: &str, b: &str| (a.to_string(), b.to_string());
     let defs: Vec<people::FacetDef> = vec![
-        (F_STATUS, "Status", Icon::User, vec![v("current", "Current"), v("moved-away", "Moved away")]),
-        (F_SIZE, "Members", Icon::Users, vec![v("2", "2"), v("3", "3"), v("4", "4"), v("5+", "5 or more")]),
-        (F_GROUP, "Group", Icon::Group, groups),
+        (F_STATUS, tr("common-status"), Icon::User, vec![v("current", &tr("people-status-current")), v("moved-away", &tr("common-moved-away"))]),
+        (F_SIZE, tr("people-members"), Icon::Users, vec![v("2", "2"), v("3", "3"), v("4", "4"), v("5+", &tr("people-size-5-or-more"))]),
+        (F_GROUP, tr("common-group"), Icon::Group, groups),
     ];
     let facets: Vec<Facet> = defs
         .into_iter()
         .map(|(id, label, icon, opts)| Facet {
             id: id.into(),
-            label: label.into(),
+            label,
             icon,
             options: opts
                 .into_iter()
@@ -103,29 +104,30 @@ pub(super) fn FamiliesTab() -> Element {
         .map(|f| {
             let head = dir.person(f.head).map(|h| h.display_name(&prefs)).unwrap_or_default();
             let names: Vec<String> = members_sorted(&dir, f, &prefs).iter().map(|p| p.first_name.clone()).collect();
-            let mut tags = vec![Tag::new(format!("{} members", f.members.len()), Tone::Neutral).with_icon(Icon::Users)];
+            let mut tags = vec![Tag::new(tr!("people-members-count", count = f.members.len()), Tone::Neutral).with_icon(Icon::Users)];
             if dir.family_moved_away(f) {
-                tags.push(Tag::new("Moved away", Tone::Neutral).with_icon(Icon::MovedAway));
+                tags.push(Tag::new(tr("common-moved-away"), Tone::Neutral).with_icon(Icon::MovedAway));
             }
             (f.id, family_name(&dir, f, &prefs), head, Some(names.join(", ")), tags)
         })
         .collect();
     let total = dir.families.len();
+    let summary = tr!("people-families-shown", shown = cards.len(), total = total);
 
     rsx! {
         Page {
-            title: "All users",
-            subtitle: "{congregation} · Families, their head and how members are related",
+            title: tr("people-all-users"),
+            subtitle: tr!("people-families-subtitle", congregation = congregation),
             actions: rsx! {
-                ActionButton { action: Action::Add, label: "Add family", onclick: move |_| adding.set(true) }
+                ActionButton { action: Action::Add, label: tr("people-family-add"), onclick: move |_| adding.set(true) }
             },
             if total == 0 {
                 StickyBar { super::users::UsersTabs {} }
                 EmptyState {
                     icon: Icon::Family,
-                    title: "No families yet",
-                    description: "Add a family, or add a relative on a person's page.",
-                    action: rsx! { ActionButton { action: Action::Add, label: "Add family", onclick: move |_| adding.set(true) } },
+                    title: tr("people-families-none"),
+                    description: tr("people-families-none-help"),
+                    action: rsx! { ActionButton { action: Action::Add, label: tr("people-family-add"), onclick: move |_| adding.set(true) } },
                 }
             } else {
                 StickyBar {
@@ -133,16 +135,16 @@ pub(super) fn FamiliesTab() -> Element {
                     FilterBar {
                         query: query(),
                         on_query: move |q| query.set(q),
-                        search_placeholder: "Search by member name",
+                        search_placeholder: tr("people-families-search"),
                         facets,
                         selected: sel(),
                         on_select: move |s| sel.set(s),
-                        summary: format!("{} of {total} families", cards.len()),
+                        summary,
                         defaults: default_filters(),
                     }
                 }
                 if cards.is_empty() {
-                    EmptyState { icon: Icon::Search, title: "No families match", description: "Try another search, or remove some filters." }
+                    EmptyState { icon: Icon::Search, title: tr("people-families-none-match"), description: tr("common-nothing-matches-help") }
                 } else {
                     Grid { cols: 3, gap: Gap::Sm,
                         for (id, title, head, subtitle, tags) in cards {
@@ -172,7 +174,7 @@ fn to_families(navigator: dioxus::router::Navigator, state: crate::state::AppSta
     navigator.push(Route::UserList {});
 }
 
-fn person_options(people: &[&Person], prefs: &Preferences, empty: &str) -> Vec<SelectOption> {
+fn person_options(people: &[&Person], prefs: &Preferences, empty: String) -> Vec<SelectOption> {
     let mut list: Vec<&&Person> = people.iter().collect();
     list.sort_by_cached_key(|p| people::fold(&p.display_name(prefs)));
     let mut out = vec![SelectOption::new("", empty)];
@@ -199,14 +201,14 @@ fn AddFamilyDialog(onclose: EventHandler<()>) -> Element {
     let free = dir.without_family();
     let add = move |_| {
         let (Ok(h), Ok(o), Some(k)) = (head().parse::<u32>(), other().parse::<u32>(), RelationKind::parse(&kind())) else {
-            error.set(Some("Choose the head, another person and how they are related.".into()));
+            error.set(Some(tr("people-family-add-error")));
             return;
         };
         let prefs = state.preferences();
         match state.update_directory(|d| d.add_relationship(h, o, k, &prefs).map(|_| d.make_head(h))) {
             Ok(()) => {
                 let id = state.directory().family_of(h).map(|f| f.id);
-                toaster.success("Family added.");
+                toaster.success(tr("people-family-added"));
                 onclose.call(());
                 if let Some(id) = id {
                     navigator.push(Route::FamilyDetail { id });
@@ -219,20 +221,20 @@ fn AddFamilyDialog(onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Add family",
-            description: "Choose two people who are not in a family yet. You can add more members on the family page.",
+            title: tr("people-family-add"),
+            description: tr("people-family-add-help"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
-                ActionButton { action: Action::Add, label: "Add family", onclick: add }
+                ActionButton { action: Action::Add, label: tr("people-family-add"), onclick: add }
             },
             Stack {
-                Field { label: "Family head", required: true, help: "The main contact of the family.",
-                    Select { value: head(), options: person_options(&free, &prefs, "Choose a person…"), onchange: move |v| head.set(v) }
+                Field { label: tr("common-family-head"), required: true, help: tr("people-family-head-help"),
+                    Select { value: head(), options: person_options(&free, &prefs, tr("people-choose-person")), onchange: move |v| head.set(v) }
                 }
-                Field { label: "Another member", required: true, error: error(),
-                    Select { value: other(), options: person_options(&free, &prefs, "Choose a person…"), onchange: move |v| other.set(v) }
+                Field { label: tr("people-family-another-member"), required: true, error: error(),
+                    Select { value: other(), options: person_options(&free, &prefs, tr("people-choose-person")), onchange: move |v| other.set(v) }
                 }
-                Field { label: "This member is the head's",
+                Field { label: tr("people-family-relation-to-head"),
                     Select { value: kind(), options: kind_options(), onchange: move |v| kind.set(v) }
                 }
             }
@@ -257,11 +259,11 @@ fn FamilyEditor(id: u32) -> Element {
     let mut head = use_signal(|| family.as_ref().map(|f| f.head.to_string()).unwrap_or_default());
     let mut confirm_delete = use_signal(|| false);
     let mut adding = use_signal(|| false);
-    let back = ("Families".to_string(), EventHandler::new(move |_| { to_families(navigator, state); }));
+    let back = (tr("common-families"), EventHandler::new(move |_| { to_families(navigator, state); }));
     let Some(f) = family else {
         return rsx! {
-            Page { title: "Family not found", back,
-                EmptyState { icon: Icon::Search, title: "This family does not exist", description: "It may have been removed." }
+            Page { title: tr("people-family-not-found"), back,
+                EmptyState { icon: Icon::Search, title: tr("people-family-missing"), description: tr("people-family-missing-help") }
             }
         };
     };
@@ -274,9 +276,9 @@ fn FamilyEditor(id: u32) -> Element {
         .map(|p| {
             let row = Row::new(p.id.to_string(), p.display_name(&prefs));
             if p.id == f.head {
-                row.with_subtitle(p.publisher_type.label()).with_tag(Tag::new("Family head", Tone::Info).with_icon(Icon::FamilyHead))
+                row.with_subtitle(p.publisher_type.label()).with_tag(Tag::new(tr("common-family-head"), Tone::Info).with_icon(Icon::FamilyHead))
             } else {
-                let rel = relatives.iter().find(|r| r.id == p.id).and_then(|r| r.kind).map(|k| k.label()).unwrap_or("Family member");
+                let rel = relatives.iter().find(|r| r.id == p.id).and_then(|r| r.kind).map(|k| k.label()).unwrap_or_else(|| tr("people-family-member"));
                 row.with_subtitle(format!("{rel} · {}", p.publisher_type.label())).with_action()
             }
         })
@@ -288,20 +290,20 @@ fn FamilyEditor(id: u32) -> Element {
     let save = move |_| {
         if let Ok(h) = head().parse::<u32>() {
             state.update_directory(|d| d.make_head(h));
-            toaster.success("Family head saved.");
+            toaster.success(tr("people-family-head-saved"));
         }
     };
 
     rsx! {
         Page {
             title: title.clone(),
-            subtitle: format!("{count} members"),
+            subtitle: tr!("people-members-count", count = count),
             back,
             actions: rsx! {
-                ActionButton { action: Action::Delete, label: "Delete family", onclick: move |_| confirm_delete.set(true) }
+                ActionButton { action: Action::Delete, label: tr("people-family-delete"), onclick: move |_| confirm_delete.set(true) }
             },
             if moved {
-                Alert { tone: Tone::Info, title: "This family moved away", "All its members moved away. They are kept for 1 year." }
+                Alert { tone: Tone::Info, title: tr("people-family-moved-title"), {tr("people-family-moved-help")} }
             }
             Split {
                 main: rsx! {
@@ -312,16 +314,16 @@ fn FamilyEditor(id: u32) -> Element {
                             ActionButton { action: Action::Cancel, onclick: move |_| { to_families(navigator, state); } }
                             ActionButton { action: Action::Save, kind: ButtonKind::Submit }
                         },
-                        Card { title: "Family", icon: Icon::Family,
-                            Field { label: "Family head", help: "The main contact of the family. The family is named after the head.",
+                        Card { title: tr("common-family"), icon: Icon::Family,
+                            Field { label: tr("common-family-head"), help: tr("people-family-head-help-named"),
                                 Select { value: head(), options: head_options, onchange: move |v| head.set(v) }
                             }
-                            Text { tone: TextTone::Small, "Relationships are shown from the head's point of view. To change a relationship, open the person and use their Family card." }
+                            Text { tone: TextTone::Small, {tr("people-family-relationships-hint")} }
                         }
                     }
                 },
                 side: rsx! {
-                    Card { title: "Members", icon: Icon::Users, actions: rsx! { Badge { tone: Tone::Neutral, "{count}" } },
+                    Card { title: tr("people-members"), icon: Icon::Users, actions: rsx! { Badge { tone: Tone::Neutral, "{count}" } },
                         RowList {
                             rows,
                             on_open: move |n: String| {
@@ -329,15 +331,15 @@ fn FamilyEditor(id: u32) -> Element {
                                     navigator.push(Route::UserDetail { id: n });
                                 }
                             },
-                            action: (Icon::Close, "Remove from family".to_string()),
+                            action: (Icon::Close, tr("people-family-remove-member")),
                             on_action: move |n: String| {
                                 if let Ok(n) = n.parse::<u32>() {
                                     state.update_directory(|d| d.remove_from_family(n));
                                     if state.directory().family(id).is_none() {
-                                        toaster.success("Removed. Only one member was left, so the family was removed.");
+                                        toaster.success(tr("people-family-removed-last"));
                                         to_families(navigator, state);
                                     } else {
-                                        toaster.success("Removed from the family.");
+                                        toaster.success(tr("people-family-member-removed"));
                                     }
                                 }
                             },
@@ -352,14 +354,14 @@ fn FamilyEditor(id: u32) -> Element {
         }
         ConfirmDialog {
             open: confirm_delete(),
-            title: "Delete {title}?",
-            message: "The family is removed. Its members and their data stay; they just have no family.",
+            title: tr!("people-delete-named", name = title.clone()),
+            message: tr("people-family-delete-message"),
             confirm: Action::Delete,
-            confirm_label: "Delete family",
+            confirm_label: tr("people-family-delete"),
             oncancel: move |_| confirm_delete.set(false),
             onconfirm: move |_| {
                 state.update_directory(|d| d.delete_family(id));
-                toaster.success("Family deleted.");
+                toaster.success(tr("people-family-deleted"));
                 to_families(navigator, state);
             },
         }
@@ -379,15 +381,16 @@ fn AddMemberDialog(family: u32, onclose: EventHandler<()>) -> Element {
     let head = dir.family(family).map(|f| f.head).unwrap_or(0);
     let head_name = dir.person(head).map(|p| p.display_name(&prefs)).unwrap_or_default();
     let free = dir.without_family();
+    let relation_label = tr!("people-family-relation-to", name = head_name);
     let add = move |_| {
         let (Ok(p), Some(k)) = (person().parse::<u32>(), RelationKind::parse(&kind())) else {
-            error.set(Some("Choose a person.".into()));
+            error.set(Some(tr("people-error-person")));
             return;
         };
         let prefs = state.preferences();
         match state.update_directory(|d| d.add_relationship(head, p, k, &prefs)) {
             Ok(()) => {
-                toaster.success("Member added.");
+                toaster.success(tr("people-family-member-added"));
                 onclose.call(());
             }
             Err(e) => error.set(Some(e)),
@@ -397,17 +400,17 @@ fn AddMemberDialog(family: u32, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: "Add member",
-            description: "Only people who are not in a family are listed.",
+            title: tr("people-family-add-member"),
+            description: tr("people-family-add-member-help"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
-                ActionButton { action: Action::AddMembers, label: "Add member", onclick: add }
+                ActionButton { action: Action::AddMembers, label: tr("people-family-add-member"), onclick: add }
             },
             Stack {
-                Field { label: "Person", required: true, error: error(),
-                    Select { value: person(), options: person_options(&free, &prefs, "Choose a person…"), onchange: move |v| person.set(v) }
+                Field { label: tr("common-person"), required: true, error: error(),
+                    Select { value: person(), options: person_options(&free, &prefs, tr("people-choose-person")), onchange: move |v| person.set(v) }
                 }
-                Field { label: "This person is {head_name}'s",
+                Field { label: relation_label,
                     Select { value: kind(), options: kind_options(), onchange: move |v| kind.set(v) }
                 }
             }

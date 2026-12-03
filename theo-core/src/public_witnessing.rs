@@ -9,8 +9,9 @@ use crate::privileges::Privilege;
 use crate::reports::Ym;
 use crate::service_meetings::SendStatus;
 use std::collections::BTreeSet;
+use theo_i18n::tr;
 
-pub use crate::service_meetings::WEEKDAYS;
+pub use crate::service_meetings::{weekday_label, WEEKDAYS};
 
 /// The kind of place in a shift.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -26,32 +27,32 @@ pub enum Role {
 impl Role {
     pub const ALL: [Role; 4] = [Role::Supervisor, Role::Man, Role::Woman, Role::Anyone];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Role::Supervisor => "Shift supervisor",
-            Role::Man => "Brother",
-            Role::Woman => "Sister",
-            Role::Anyone => "Publisher",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            Role::Supervisor => "service-role-supervisor",
+            Role::Man => "common-brother",
+            Role::Woman => "common-sister",
+            Role::Anyone => "common-publisher",
+        })
     }
 
     /// Short plural, for the number inputs of a shift.
-    pub fn short_plural(self) -> &'static str {
-        match self {
-            Role::Supervisor => "Supervisors",
-            Role::Man => "Brothers",
-            Role::Woman => "Sisters",
-            Role::Anyone => "Anyone",
-        }
+    pub fn short_plural(self) -> String {
+        tr(match self {
+            Role::Supervisor => "service-role-supervisors-short",
+            Role::Man => "service-role-brothers",
+            Role::Woman => "service-role-sisters",
+            Role::Anyone => "service-role-anyone-short",
+        })
     }
 
-    pub fn plural(self) -> &'static str {
-        match self {
-            Role::Supervisor => "Shift supervisors",
-            Role::Man => "Brothers",
-            Role::Woman => "Sisters",
-            Role::Anyone => "Brothers or sisters",
-        }
+    pub fn plural(self) -> String {
+        tr(match self {
+            Role::Supervisor => "service-role-supervisors",
+            Role::Man => "service-role-brothers",
+            Role::Woman => "service-role-sisters",
+            Role::Anyone => "service-role-anyone",
+        })
     }
 }
 
@@ -90,16 +91,16 @@ impl Needs {
     /// "1 supervisor, 1 brother, 1 sister".
     pub fn describe(&self) -> String {
         let parts: Vec<String> = [
-            (self.supervisors, "supervisor", "supervisors"),
-            (self.men, "brother", "brothers"),
-            (self.women, "sister", "sisters"),
-            (self.anyone, "brother or sister", "brothers or sisters"),
+            (self.supervisors, "service-needs-supervisors"),
+            (self.men, "service-needs-brothers"),
+            (self.women, "service-needs-sisters"),
+            (self.anyone, "service-needs-anyone"),
         ]
         .into_iter()
-        .filter(|(n, _, _)| *n > 0)
-        .map(|(n, one, many)| format!("{n} {}", if n == 1 { one } else { many }))
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, id)| theo_i18n::tr!(id, count = n))
         .collect();
-        if parts.is_empty() { "Nobody".into() } else { parts.join(", ") }
+        if parts.is_empty() { tr("common-nobody") } else { parts.join(", ") }
     }
 
     /// The places of a shift, supervisors first.
@@ -139,13 +140,13 @@ pub struct ShiftPreset {
 }
 
 impl ShiftPreset {
-    pub fn weekday_name(&self) -> &'static str {
-        WEEKDAYS[self.weekday as usize % 7]
+    pub fn weekday_name(&self) -> String {
+        weekday_label(self.weekday % 7)
     }
 
     /// "Every Monday 09:00–11:00".
     pub fn label(&self) -> String {
-        format!("Every {} {}–{}", self.weekday_name(), self.start, self.end)
+        theo_i18n::tr!("service-shift-preset-label", weekday = self.weekday_name(), start = self.start.as_str(), end = self.end.as_str())
     }
 }
 
@@ -220,16 +221,16 @@ pub enum Fit {
 }
 
 impl Fit {
-    pub fn label(self) -> &'static str {
-        match self {
-            Fit::Available => "Available",
-            Fit::NotForThisSlot => "Not available at this time",
-            Fit::BusyThatDay => "Already has a shift that day",
-            Fit::Away => "Away",
-            Fit::NotSupervisor => "Not a shift supervisor",
-            Fit::WrongGender => "Other gender",
-            Fit::NoPrivilege => "Without the privilege",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            Fit::Available => "service-fit-available",
+            Fit::NotForThisSlot => "service-fit-not-at-this-time",
+            Fit::BusyThatDay => "service-fit-already-has-shift",
+            Fit::Away => "service-fit-away",
+            Fit::NotSupervisor => "service-fit-not-supervisor",
+            Fit::WrongGender => "service-fit-other-gender",
+            Fit::NoPrivilege => "service-fit-no-privilege",
+        })
     }
 }
 
@@ -283,15 +284,15 @@ fn month_of(iso: &str) -> Option<Ym> {
 fn validate_times(start: &str, end: &str, place: &str) -> Vec<(&'static str, String)> {
     let mut e = Vec::new();
     if !valid_time(start) {
-        e.push(("start", "Enter the start, for example 09:00.".to_string()));
+        e.push(("start", tr("service-error-start")));
     }
     if !valid_time(end) {
-        e.push(("end", "Enter the end, for example 11:00.".into()));
+        e.push(("end", tr("service-error-end")));
     } else if valid_time(start) && end <= start {
-        e.push(("end", "The end must be after the start.".into()));
+        e.push(("end", tr("service-error-end-after-start")));
     }
     if place.trim().is_empty() {
-        e.push(("place", "Enter the place.".into()));
+        e.push(("place", tr("service-error-place")));
     }
     e
 }
@@ -344,11 +345,11 @@ impl Directory {
     ) -> Result<u32, Vec<(&'static str, String)>> {
         let mut e = validate_times(start, end, place);
         if weekday > 6 {
-            e.push(("weekday", "Choose a day.".into()));
+            e.push(("weekday", tr("service-error-choose-day")));
         }
         let needs = if self.witnessing.supervisors_on { needs } else { Needs { supervisors: 0, ..needs } };
         if needs.total() == 0 {
-            e.push(("needs", "A shift needs at least one person.".into()));
+            e.push(("needs", tr("service-error-shift-needs-someone")));
         }
         if !e.is_empty() {
             return Err(e);
@@ -439,14 +440,14 @@ impl Directory {
     pub fn save_shift(&mut self, id: Option<u32>, d: &ShiftDraft) -> Result<u32, Vec<(&'static str, String)>> {
         let mut e = validate_times(&d.start, &d.end, &d.place);
         if day_number(&d.date).is_none() || d.date.len() != 10 {
-            e.insert(0, ("date", "Enter the date.".into()));
+            e.insert(0, ("date", tr("service-error-date")));
         }
         if d.slots.is_empty() {
-            e.push(("slots", "Add at least one person.".into()));
+            e.push(("slots", tr("service-error-add-person")));
         }
         let mut seen = BTreeSet::new();
         if d.slots.iter().filter_map(|s| s.person).any(|p| !seen.insert(p)) {
-            e.push(("slots", "Someone is in two places of this shift.".into()));
+            e.push(("slots", tr("service-error-person-twice")));
         }
         if !e.is_empty() {
             return Err(e);

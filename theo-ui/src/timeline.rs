@@ -4,6 +4,7 @@ use crate::card::{Accent, Tag};
 use crate::feedback::{Badge, Tone};
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// One item of a [`Timeline`].
 #[derive(Clone, Debug, PartialEq)]
@@ -75,7 +76,7 @@ pub fn Timeline(items: Vec<TimelineItem>) -> Element {
                                                         Badge { tone: t.tone, icon: t.icon, "{t.label}" }
                                                     }
                                                     if it.highlight {
-                                                        Badge { tone: Tone::Info, "Next" }
+                                                        Badge { tone: Tone::Info, {tr("ui-timeline-next")} }
                                                     }
                                                 }
                                                 span { class: "truncate text-xs text-base-content/60", "{it.subtitle}" }

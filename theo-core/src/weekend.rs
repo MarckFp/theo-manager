@@ -15,6 +15,7 @@ use crate::privileges::Privilege;
 use crate::scheduling::{self, Candidate, Fit, SentPlan};
 use crate::service_meetings::SendStatus;
 use crate::talks::Speaker;
+use theo_i18n::tr;
 
 /// Where the Watchtower Study article is (a reference only; the text stays in the device's
 /// EPUB, R-033).
@@ -72,16 +73,16 @@ pub enum WeRole {
 impl WeRole {
     pub const ALL: [WeRole; 7] = [WeRole::Chairman, WeRole::OpeningPrayer, WeRole::Speaker, WeRole::Host, WeRole::WtConductor, WeRole::WtReader, WeRole::ClosingPrayer];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            WeRole::Chairman => "Chairman",
-            WeRole::OpeningPrayer => "Opening prayer",
-            WeRole::Speaker => "Public talk",
-            WeRole::Host => "Hospitality",
-            WeRole::WtConductor => "Watchtower Study conductor",
-            WeRole::WtReader => "Watchtower reader",
-            WeRole::ClosingPrayer => "Closing prayer",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            WeRole::Chairman => "common-chairman",
+            WeRole::OpeningPrayer => "meetings-opening-prayer",
+            WeRole::Speaker => "common-public-talk",
+            WeRole::Host => "meetings-weekend-hospitality",
+            WeRole::WtConductor => "meetings-weekend-wt-conductor",
+            WeRole::WtReader => "meetings-weekend-wt-reader",
+            WeRole::ClosingPrayer => "meetings-closing-prayer",
+        })
     }
 
     /// A stable name of the place (sent plans keep it).
@@ -187,10 +188,13 @@ impl WeekendWeek {
             .into_iter()
             .filter_map(|(r, p)| {
                 let label = match r {
-                    WeRole::Speaker if speaker_prays => format!("{} and closing prayer", self.talk.map(|n| format!("Public talk {n}")).unwrap_or_else(|| "Public talk".into())),
-                    WeRole::Speaker => self.talk.map(|n| format!("Public talk {n}")).unwrap_or_else(|| "Public talk".into()),
-                    WeRole::Chairman if settings.chairman_prays => "Chairman and opening prayer".into(),
-                    _ => r.label().to_string(),
+                    WeRole::Speaker if speaker_prays => match self.talk {
+                        Some(n) => theo_i18n::tr!("meetings-weekend-talk-number-and-prayer", number = n),
+                        None => tr("meetings-weekend-talk-and-prayer"),
+                    },
+                    WeRole::Speaker => self.talk.map(|n| theo_i18n::tr!("meetings-weekend-talk-number", number = n)).unwrap_or_else(|| tr("common-public-talk")),
+                    WeRole::Chairman if settings.chairman_prays => tr("meetings-weekend-chairman-and-prayer"),
+                    _ => r.label(),
                 };
                 p.map(|p| (p, label))
             })
@@ -272,17 +276,17 @@ impl Directory {
     /// speaker must exist. Hospitality is only for a visiting speaker.
     pub fn set_weekend_talk(&mut self, monday: &str, d: &TalkDraft) -> Result<(), String> {
         match d.speaker {
-            Some(Speaker::Local(p)) if !self.local_speakers().contains(&p) => return Err("This brother does not give public talks.".into()),
-            Some(Speaker::Visiting(v)) if self.visiting_speaker(v).is_none() => return Err("Choose a visiting speaker from the list.".into()),
+            Some(Speaker::Local(p)) if !self.local_speakers().contains(&p) => return Err(tr("meetings-error-not-a-speaker")),
+            Some(Speaker::Visiting(v)) if self.visiting_speaker(v).is_none() => return Err(tr("meetings-error-choose-visiting-speaker")),
             _ => {}
         }
         if let Some(n) = d.talk.filter(|n| !(1..=crate::talks::MAX_TALK_NUMBER).contains(n)) {
-            return Err(format!("{n} is not a talk number."));
+            return Err(theo_i18n::tr!("meetings-error-not-talk-number", number = n.to_string()));
         }
         let host = d.host.filter(|_| matches!(d.speaker, Some(Speaker::Visiting(_))));
-        let w = self.weekend_week_mut(monday).ok_or("Add the week first.")?;
+        let w = self.weekend_week_mut(monday).ok_or_else(|| tr("meetings-error-add-week-first"))?;
         if w.co_visit {
-            return Err("The circuit overseer gives the talk this week.".into());
+            return Err(tr("meetings-error-co-gives-talk"));
         }
         w.speaker = d.speaker;
         w.talk = d.talk;
@@ -324,10 +328,10 @@ impl Directory {
     /// What a person does that week outside this place: the weekend meeting, duties at the
     /// weekend meeting, and an outgoing talk on the meeting day.
     fn weekend_busy(&self, w: &WeekendWeek, role: WeRole, person: u32, date: &str) -> Vec<String> {
-        let mut busy: Vec<String> = w.places_with(&self.weekend_settings).into_iter().filter(|(r, p)| *p == Some(person) && *r != role).map(|(r, _)| r.label().to_string()).collect();
+        let mut busy: Vec<String> = w.places_with(&self.weekend_settings).into_iter().filter(|(r, p)| *p == Some(person) && *r != role).map(|(r, _)| r.label()).collect();
         busy.extend(self.duty_roles_of(&w.monday, crate::duties::Meeting::Weekend, person));
         if self.outgoing_talks.iter().any(|t| t.speaker == person && t.date == date) {
-            busy.push("Outgoing talk".into());
+            busy.push(tr("meetings-outgoing-talk"));
         }
         busy
     }
@@ -397,7 +401,7 @@ impl Directory {
             let roles = w.roles_with(&self.weekend_settings);
             let places = w.places_with(&self.weekend_settings).into_iter().filter_map(|(r, p)| p.map(|p| (r.key().to_string(), p))).collect();
             let date = meeting_date(monday, weekday);
-            let sent = self.send_plan(AssignmentKind::WeekendMeeting, w.id, w.sent.as_ref(), &date, w.no_meeting, roles, places, "Weekend meeting");
+            let sent = self.send_plan(AssignmentKind::WeekendMeeting, w.id, w.sent.as_ref(), &date, w.no_meeting, roles, places, &tr("common-weekend-meeting"));
             if let Some(x) = self.weekend_week_mut(monday) {
                 x.sent = Some(sent);
             }
@@ -408,15 +412,15 @@ impl Directory {
     /// One line about the public talk of a week ("Talk 12 · Sam Visitor (Lakeside)").
     pub fn weekend_talk_line(&self, w: &WeekendWeek, prefs: &Preferences) -> String {
         if w.no_meeting {
-            return "No meeting".into();
+            return tr("meetings-no-meeting");
         }
         if w.co_visit {
-            return "Circuit overseer".into();
+            return tr("meetings-circuit-overseer");
         }
-        let talk = w.talk.map(|n| format!("Talk {n}")).unwrap_or_else(|| "Talk not chosen".into());
+        let talk = w.talk.map(|n| theo_i18n::tr!("meetings-talk-number", number = n)).unwrap_or_else(|| tr("meetings-talk-not-chosen"));
         match w.speaker {
             Some(s) => format!("{talk} · {}", self.speaker_name(s, prefs)),
-            None => format!("{talk} · no speaker yet"),
+            None => theo_i18n::tr!("meetings-talk-no-speaker", talk = talk),
         }
     }
 

@@ -7,9 +7,16 @@ use crate::people::{parse_date, Directory, Person};
 use crate::privileges::Privilege;
 use crate::reports::Ym;
 use std::collections::BTreeSet;
+use theo_i18n::tr;
 
-/// English weekday names, Sunday first (as `weekday` numbers: 0 = Sunday).
+/// English weekday names, Sunday first (as `weekday` numbers: 0 = Sunday). Not for display:
+/// show a weekday with [`weekday_label`].
 pub const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// The name of a weekday number (0 = Sunday … 6 = Saturday) in the language in use.
+pub fn weekday_label(sunday_based: u8) -> String {
+    theo_i18n::weekday_name((usize::from(sunday_based) + 6) % 7)
+}
 
 /// A weekly slot: every `weekday` at `time` in `place`. Only the people in `available` (who also
 /// have the privilege) can conduct it: nobody is available until a planner ticks them.
@@ -32,13 +39,13 @@ fn on() -> bool {
 }
 
 impl ServicePreset {
-    pub fn weekday_name(&self) -> &'static str {
-        WEEKDAYS[self.weekday as usize % 7]
+    pub fn weekday_name(&self) -> String {
+        weekday_label(self.weekday % 7)
     }
 
     /// "Every Monday at 10:00".
     pub fn label(&self) -> String {
-        format!("Every {} at {}", self.weekday_name(), self.time)
+        theo_i18n::tr!("service-preset-label", weekday = self.weekday_name(), time = self.time.as_str())
     }
 }
 
@@ -123,14 +130,14 @@ pub enum Availability {
 }
 
 impl Availability {
-    pub fn label(self) -> &'static str {
-        match self {
-            Availability::Available => "Available",
-            Availability::NotForThisSlot => "Not available at this time",
-            Availability::BusyThatDay => "Already conducts that day",
-            Availability::Away => "Away",
-            Availability::NoPrivilege => "Without the privilege",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            Availability::Available => "service-fit-available",
+            Availability::NotForThisSlot => "service-fit-not-at-this-time",
+            Availability::BusyThatDay => "service-fit-already-conducts",
+            Availability::Away => "service-fit-away",
+            Availability::NoPrivilege => "service-fit-no-privilege",
+        })
     }
 }
 
@@ -202,18 +209,18 @@ impl Directory {
     ) -> Result<u32, Vec<(&'static str, String)>> {
         let mut e = Vec::new();
         if weekday > 6 {
-            e.push(("weekday", "Choose a day.".to_string()));
+            e.push(("weekday", tr("service-error-choose-day")));
         }
         if !valid_time(time) {
-            e.push(("time", "Enter the time, for example 10:00.".into()));
+            e.push(("time", tr("service-error-time")));
         }
         if place.trim().is_empty() {
-            e.push(("place", "Enter the place.".into()));
+            e.push(("place", tr("service-error-place")));
         }
         if e.is_empty()
             && self.service_presets.iter().any(|p| Some(p.id) != id && p.weekday == weekday && p.time == time && p.place.trim().eq_ignore_ascii_case(place.trim()))
         {
-            e.push(("time", "There is already a preset for this day, time and place.".into()));
+            e.push(("time", tr("service-error-preset-exists")));
         }
         if !e.is_empty() {
             return Err(e);
@@ -296,16 +303,16 @@ impl Directory {
     pub fn save_service_meeting(&mut self, id: Option<u32>, d: &ServiceMeetingDraft) -> Result<u32, Vec<(&'static str, String)>> {
         let mut e = Vec::new();
         if day_number(&d.date).is_none() || d.date.len() != 10 {
-            e.push(("date", "Enter the date.".to_string()));
+            e.push(("date", tr("service-error-date")));
         }
         if !valid_time(&d.time) {
-            e.push(("time", "Enter the time, for example 10:00.".into()));
+            e.push(("time", tr("service-error-time")));
         }
         if d.place.trim().is_empty() {
-            e.push(("place", "Enter the place.".into()));
+            e.push(("place", tr("service-error-place")));
         }
         if d.conductor.is_some_and(|c| self.person(c).is_none()) {
-            e.push(("conductor", "Choose someone from the list.".into()));
+            e.push(("conductor", tr("service-error-choose-from-list")));
         }
         if !e.is_empty() {
             return Err(e);

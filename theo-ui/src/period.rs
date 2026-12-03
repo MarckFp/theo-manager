@@ -3,8 +3,8 @@
 use crate::icon::{Icon, IconSize, IconView};
 use crate::menu::{Placement, Popover};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /// A month of a year, `(year, 1..=12)`.
 pub type YearMonth = (i32, u32);
@@ -14,9 +14,9 @@ fn shift((y, m): YearMonth, by: i32) -> YearMonth {
     (idx.div_euclid(12), idx.rem_euclid(12) as u32 + 1)
 }
 
-/// Full English month name (1..=12).
-pub fn month_name(m: u32) -> &'static str {
-    MONTHS[(m.clamp(1, 12) - 1) as usize]
+/// The month's name (1..=12) in the language in use.
+pub fn month_name(m: u32) -> String {
+    theo_i18n::month_name(m)
 }
 
 /// `‹  October 2026 ▾  ›`. The label opens a year switcher and a grid of months.
@@ -40,6 +40,7 @@ pub fn MonthPicker(
     let can_prev = prev >= min;
     let can_next = next <= max;
     let shown_year = year();
+    let title = theo_i18n::tr!("dates-month-year", month = month_name(value.1), year = value.0.to_string());
     let trigger = rsx! {
         button {
             r#type: "button",
@@ -51,7 +52,7 @@ pub fn MonthPicker(
                 open.set(!open());
             },
             IconView { icon: Icon::Calendar, size: IconSize::Sm }
-            "{month_name(value.1)} {value.0}"
+            "{title}"
             IconView { icon: Icon::ChevronDown, size: IconSize::Xs }
         }
     };
@@ -60,7 +61,7 @@ pub fn MonthPicker(
             button {
                 r#type: "button",
                 class: if full_width { "btn btn-ghost btn-square" } else { "btn btn-ghost btn-square btn-sm" },
-                "aria-label": "Previous month",
+                "aria-label": tr("ui-previous-month"),
                 disabled: !can_prev,
                 onclick: move |_| onchange.call(prev),
                 IconView { icon: Icon::ArrowLeft, size: IconSize::Sm }
@@ -74,7 +75,7 @@ pub fn MonthPicker(
                     button {
                         r#type: "button",
                         class: "btn btn-ghost btn-square btn-sm",
-                        "aria-label": "Previous year",
+                        "aria-label": tr("ui-previous-year"),
                         disabled: shown_year <= min.0,
                         onclick: move |_| year.set(shown_year - 1),
                         IconView { icon: Icon::ArrowLeft, size: IconSize::Sm }
@@ -83,7 +84,7 @@ pub fn MonthPicker(
                     button {
                         r#type: "button",
                         class: "btn btn-ghost btn-square btn-sm",
-                        "aria-label": "Next year",
+                        "aria-label": tr("ui-next-year"),
                         disabled: shown_year >= max.0,
                         onclick: move |_| year.set(shown_year + 1),
                         IconView { icon: Icon::ArrowRight, size: IconSize::Sm }
@@ -106,7 +107,7 @@ pub fn MonthPicker(
                                         open.set(false);
                                         onchange.call(ym);
                                     },
-                                    "{&month_name(m)[..3]}"
+                                    "{theo_i18n::month_short(m)}"
                                 }
                             }
                         }
@@ -118,13 +119,13 @@ pub fn MonthPicker(
                     r#type: "button",
                     class: if full_width { "btn btn-ghost btn-sm" } else { "btn btn-ghost btn-xs" },
                     onclick: move |_| onchange.call(today),
-                    "Today"
+                    {tr("common-today")}
                 }
             }
             button {
                 r#type: "button",
                 class: if full_width { "btn btn-ghost btn-square" } else { "btn btn-ghost btn-square btn-sm" },
-                "aria-label": "Next month",
+                "aria-label": tr("ui-next-month"),
                 disabled: !can_next,
                 onclick: move |_| onchange.call(next),
                 IconView { icon: Icon::ArrowRight, size: IconSize::Sm }
@@ -163,7 +164,7 @@ pub fn YearPicker(
     let btn = if full_width { "btn btn-ghost btn-square" } else { "btn btn-ghost btn-square btn-sm" };
     rsx! {
         div { class: if full_width { "flex w-full items-center justify-between gap-1 rounded-box border border-base-300 bg-base-100 p-1" } else { "inline-flex items-center gap-1 rounded-box border border-base-300 bg-base-100 p-1" },
-            button { r#type: "button", class: btn, "aria-label": "Previous year", disabled: value <= min, onclick: move |_| onchange.call(value - 1),
+            button { r#type: "button", class: btn, "aria-label": tr("ui-previous-year"), disabled: value <= min, onclick: move |_| onchange.call(value - 1),
                 IconView { icon: Icon::ArrowLeft, size: IconSize::Sm }
             }
             span { class: "inline-flex h-10 min-w-44 items-center justify-center gap-1.5 px-3 text-base font-semibold", "aria-live": "polite",
@@ -171,9 +172,9 @@ pub fn YearPicker(
                 "{label}"
             }
             if value != current && current >= min && current <= max {
-                button { r#type: "button", class: "btn btn-ghost btn-sm", onclick: move |_| onchange.call(current), "Today" }
+                button { r#type: "button", class: "btn btn-ghost btn-sm", onclick: move |_| onchange.call(current), {tr("common-today")} }
             }
-            button { r#type: "button", class: btn, "aria-label": "Next year", disabled: value >= max, onclick: move |_| onchange.call(value + 1),
+            button { r#type: "button", class: btn, "aria-label": tr("ui-next-year"), disabled: value >= max, onclick: move |_| onchange.call(value + 1),
                 IconView { icon: Icon::ArrowRight, size: IconSize::Sm }
             }
         }
@@ -191,13 +192,16 @@ pub fn StepPicker(
     /// Shows "Today" (back to the current one).
     #[props(default)]
     on_today: Option<EventHandler<()>>,
-    /// Name of the step for screen readers ("week").
-    #[props(default = "week".to_string())]
-    step: String,
+    /// What the arrows say to screen readers (default: "Previous week" and "Next week").
+    #[props(default)]
+    prev_label: Option<String>,
+    #[props(default)] next_label: Option<String>,
 ) -> Element {
+    let prev_label = prev_label.unwrap_or_else(|| tr("ui-previous-week"));
+    let next_label = next_label.unwrap_or_else(|| tr("ui-next-week"));
     rsx! {
         div { class: "flex w-full items-center justify-between gap-1 rounded-box border border-base-300 bg-base-100 p-1",
-            button { r#type: "button", class: "btn btn-ghost btn-square", "aria-label": "Previous {step}", onclick: move |_| on_prev.call(()),
+            button { r#type: "button", class: "btn btn-ghost btn-square", "aria-label": "{prev_label}", onclick: move |_| on_prev.call(()),
                 IconView { icon: Icon::ArrowLeft, size: IconSize::Sm }
             }
             span { class: "flex min-w-0 items-center gap-1.5 truncate px-2 text-base font-semibold",
@@ -205,9 +209,9 @@ pub fn StepPicker(
                 "{label}"
             }
             if let Some(t) = on_today {
-                button { r#type: "button", class: "btn btn-ghost btn-sm", onclick: move |_| t.call(()), "Today" }
+                button { r#type: "button", class: "btn btn-ghost btn-sm", onclick: move |_| t.call(()), {tr("common-today")} }
             }
-            button { r#type: "button", class: "btn btn-ghost btn-square", "aria-label": "Next {step}", onclick: move |_| on_next.call(()),
+            button { r#type: "button", class: "btn btn-ghost btn-square", "aria-label": "{next_label}", onclick: move |_| on_next.call(()),
                 IconView { icon: Icon::ArrowRight, size: IconSize::Sm }
             }
         }

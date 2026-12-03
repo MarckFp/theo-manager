@@ -2,6 +2,7 @@
 //! has no page of its own, with the people who do it. Scheduling comes with the other departments.
 
 use crate::people::{fold, Directory};
+use theo_i18n::tr;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CustomTask {
@@ -21,10 +22,10 @@ impl Directory {
     pub fn save_custom_task(&mut self, id: Option<u32>, name: &str, description: &str, people: Vec<u32>) -> Result<u32, String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("Enter a name for the task.".into());
+            return Err(tr("territories-tasks-error-name"));
         }
         if self.custom_tasks.iter().any(|t| Some(t.id) != id && fold(&t.name) == fold(name)) {
-            return Err("There is already a task with this name.".into());
+            return Err(tr("territories-tasks-error-taken"));
         }
         let people: Vec<u32> = people.into_iter().filter(|p| self.person(*p).is_some_and(|x| x.moved_away.is_none())).collect();
         let description = Some(description.trim().to_string()).filter(|d| !d.is_empty());

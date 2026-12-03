@@ -13,6 +13,7 @@ use crate::{platform, Route};
 use dioxus::prelude::*;
 use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_i18n::tr;
 
 // ---------------------------------------------------------------------------------------------
 // List
@@ -23,21 +24,24 @@ fn tags(dir: &Directory, p: &Person) -> Vec<Tag> {
     let ty = p.publisher_type;
     let mut t = vec![Tag::new(ty.label(), if ty.is_pioneer() { Tone::Info } else { Tone::Neutral })];
     if p.moved_away.is_some() {
-        t.push(Tag::new("Moved away", Tone::Neutral).with_icon(Icon::MovedAway));
+        t.push(Tag::new(tr("common-moved-away"), Tone::Neutral).with_icon(Icon::MovedAway));
         return t;
     }
     if let Some(a) = p.appointment {
         t.push(Tag::new(a.label(), Tone::Success).with_icon(Icon::Privilege));
     }
+    if dir.family_of(p.id).is_some_and(|f| f.head == p.id) {
+        t.push(Tag::new(tr("common-family-head"), Tone::Info).with_icon(Icon::FamilyHead));
+    }
     if p.anointed {
-        t.push(Tag::new("Anointed", Tone::Neutral).with_icon(Icon::Sparkles));
+        t.push(Tag::new(tr("common-anointed"), Tone::Neutral).with_icon(Icon::Sparkles));
     }
     if p.infirm {
-        t.push(Tag::new("Infirm", Tone::Neutral).with_icon(Icon::Infirm));
+        t.push(Tag::new(tr("common-infirm"), Tone::Neutral).with_icon(Icon::Infirm));
     }
     match dir.activity(p) {
-        Some(Activity::Irregular) => t.push(Tag::new("Irregular", Tone::Warning).with_icon(Icon::Warning)),
-        Some(Activity::Inactive) => t.push(Tag::new("Inactive", Tone::Error).with_icon(Icon::Error)),
+        Some(Activity::Irregular) => t.push(Tag::new(Activity::Irregular.label(), Tone::Warning).with_icon(Icon::Warning)),
+        Some(Activity::Inactive) => t.push(Tag::new(Activity::Inactive.label(), Tone::Error).with_icon(Icon::Error)),
         _ => {}
     }
     t.extend(label_tags(dir, p));
@@ -49,10 +53,15 @@ fn label_tags(dir: &Directory, p: &Person) -> Vec<Tag> {
     p.labels.iter().filter_map(|id| dir.label(*id)).map(|l| Tag::new(l.name.clone(), l.color.tone()).with_icon(Icon::Tag)).collect()
 }
 
-/// "Age: 23.5 years" for a date field, or nothing when the date is empty or invalid.
-fn years_text(iso: &str, label: &str) -> Option<String> {
+/// "Age: 23.5 years" for a date field (`id`: the text, with `$years`), or nothing when the date
+/// is empty or invalid.
+fn years_text(iso: &str, id: &str) -> Option<String> {
     let years = people::parse_date(iso).and_then(crate::prefs::years_since)?;
-    Some(format!("{label}: {years:.1} years"))
+    let mut shown = format!("{years:.1}");
+    if theo_i18n::language() != "en" {
+        shown = shown.replace('.', ",");
+    }
+    Some(theo_i18n::tr!(id, years = shown))
 }
 
 /// A stored `YYYY-MM-DD` date in the user's date format.
@@ -60,23 +69,20 @@ fn show_date(prefs: &Preferences, iso: &str) -> String {
     people::parse_date(iso).map(|d| prefs.format_date(d)).unwrap_or_else(|| iso.to_string())
 }
 
-/// "North · Overseer", "Family head"… under the name.
+/// "North · Overseer"… under the name (family head is a tag).
 fn card_subtitle(dir: &Directory, p: &Person, prefs: &Preferences) -> Option<String> {
     if let Some(d) = &p.moved_away {
-        return Some(format!("Moved {} · removed {}", show_date(prefs, d), show_date(prefs, &people::removal_date(d))));
+        return Some(theo_i18n::tr!("users-card-moved", moved = show_date(prefs, d), removed = show_date(prefs, &people::removal_date(d))));
     }
-    let mut parts: Vec<String> = dir
+    let parts: Vec<String> = dir
         .groups_of(p.id)
         .into_iter()
         .map(|(g, role)| match role {
-            GroupRole::Overseer => format!("{} · Overseer", g.name),
-            GroupRole::Assistant => format!("{} · Assistant", g.name),
+            GroupRole::Overseer => format!("{} · {}", g.name, tr("common-group-overseer")),
+            GroupRole::Assistant => format!("{} · {}", g.name, tr("common-group-assistant")),
             GroupRole::Member => g.name.clone(),
         })
         .collect();
-    if dir.family_of(p.id).is_some_and(|f| f.head == p.id) {
-        parts.push("Family head".into());
-    }
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
@@ -87,13 +93,15 @@ fn group_names(dir: &Directory, n: u32) -> String {
 /// The export table. CSV gets every field; DOCX and PDF a printable list.
 fn export_table(dir: &Directory, list: &[Person], prefs: &Preferences, format: Format, filters: String, congregation: &str) -> Table {
     let s = |o: &Option<String>| o.clone().unwrap_or_default();
-    let yes = |b: bool| if b { "Yes" } else { "No" }.to_string();
-    let title = format!("{congregation} · All users");
+    let yes = |b: bool| tr(if b { "common-yes" } else { "common-no" });
+    let title = format!("{congregation} · {}", tr("users-all-users"));
     if format == Format::Csv {
         let columns = [
-            "First name", "Last name", "Gender", "Birthday", "E-mail", "Telephone", "Mobile phone", "Baptism date",
-            "Type", "Infirm", "Pioneer number", "Appointment", "Anointed", "Address line 1", "Address line 2",
-            "Postal code", "City", "Consent date", "Notes", "Field service group", "Family head", "Activity", "Moved away", "Labels", "Emergency contacts",
+            "common-first-name", "common-last-name", "common-gender", "users-birthday", "common-email", "common-telephone",
+            "common-mobile-phone", "users-baptism-date", "common-type", "common-infirm", "users-pioneer-number", "common-appointment",
+            "common-anointed", "users-address-line-1", "users-address-line-2", "users-postal-code", "users-city", "users-consent-date",
+            "common-notes", "common-field-service-group", "common-family-head", "common-activity", "common-moved-away", "common-labels",
+            "users-emergency-contacts",
         ];
         let rows = list
             .iter()
@@ -102,16 +110,16 @@ fn export_table(dir: &Directory, list: &[Person], prefs: &Preferences, format: F
                 vec![
                     p.first_name.clone(),
                     p.last_name.clone(),
-                    p.gender.label().into(),
+                    p.gender.label(),
                     s(&p.birthday),
                     s(&p.email),
                     s(&p.telephone),
                     s(&p.mobile_phone),
                     s(&p.baptism_date),
-                    p.publisher_type.label().into(),
+                    p.publisher_type.label(),
                     yes(p.infirm),
                     s(&p.pioneer_number),
-                    p.appointment.map(|a| a.label().to_string()).unwrap_or_default(),
+                    p.appointment.map(|a| a.label()).unwrap_or_default(),
                     yes(p.anointed),
                     s(&p.address_line_1),
                     s(&p.address_line_2),
@@ -121,7 +129,7 @@ fn export_table(dir: &Directory, list: &[Person], prefs: &Preferences, format: F
                     s(&p.notes),
                     group_names(dir, p.id),
                     head,
-                    dir.activity(p).map(|a| a.label().to_string()).unwrap_or_default(),
+                    dir.activity(p).map(|a| a.label()).unwrap_or_default(),
                     s(&p.moved_away),
                     p.labels.iter().filter_map(|id| dir.label(*id)).map(|l| l.name.clone()).collect::<Vec<_>>().join(", "),
                     p.emergency_contacts
@@ -135,15 +143,15 @@ fn export_table(dir: &Directory, list: &[Person], prefs: &Preferences, format: F
                 ]
             })
             .collect();
-        return Table { title, subtitle: filters, columns: columns.iter().map(|c| c.to_string()).collect(), widths: vec![1.0; columns.len()], rows };
+        return Table { title, subtitle: filters, columns: columns.iter().map(|c| tr(c)).collect(), widths: vec![1.0; columns.len()], rows };
     }
     let rows = list
         .iter()
         .map(|p| {
             vec![
                 p.display_name(prefs),
-                p.publisher_type.label().into(),
-                p.appointment.map(|a| a.label().to_string()).unwrap_or_default(),
+                p.publisher_type.label(),
+                p.appointment.map(|a| a.label()).unwrap_or_default(),
                 group_names(dir, p.id),
                 s(&p.mobile_phone),
                 s(&p.email),
@@ -153,8 +161,8 @@ fn export_table(dir: &Directory, list: &[Person], prefs: &Preferences, format: F
     let (y, m, d) = prefs::today();
     Table {
         title,
-        subtitle: format!("{filters} · {} users · {}", list.len(), prefs.format_date((y, m, d))),
-        columns: ["Name", "Type", "Appointment", "Group", "Mobile phone", "E-mail"].iter().map(|c| c.to_string()).collect(),
+        subtitle: theo_i18n::tr!("users-export-subtitle", filters = filters, count = list.len(), date = prefs.format_date((y, m, d))),
+        columns: ["common-name", "common-type", "common-appointment", "common-group", "common-mobile-phone", "common-email"].iter().map(|c| tr(c)).collect(),
         widths: vec![2.2, 2.1, 1.5, 1.0, 1.7, 2.6],
         rows,
     }
@@ -167,10 +175,10 @@ pub(super) fn ExportMenu(csv_description: String, onselect: EventHandler<String>
         MenuButton {
             label: Action::Export.label(),
             icon: Icon::Download,
-            note: "Exported files are not encrypted. Keep them safe and delete them when you no longer need them.",
+            note: tr("users-export-note"),
             items: vec![
-                MenuItem::new("pdf", "PDF", Icon::FilePdf).with_description("To print or share"),
-                MenuItem::new("docx", "Word (DOCX)", Icon::FileDocx).with_description("To edit before printing"),
+                MenuItem::new("pdf", "PDF", Icon::FilePdf).with_description(tr("users-export-pdf-help")),
+                MenuItem::new("docx", "Word (DOCX)", Icon::FileDocx).with_description(tr("users-export-docx-help")),
                 MenuItem::new("csv", "CSV", Icon::FileCsv).with_description(csv_description),
             ],
             onselect: move |id| onselect.call(id),
@@ -196,8 +204,8 @@ pub(super) fn UsersTabs() -> Element {
         Segmented {
             value: (state.users_tab)(),
             options: vec![
-                Segment { value: "people".into(), label: "People".into(), icon: Some(Icon::Users) },
-                Segment { value: "families".into(), label: "Families".into(), icon: Some(Icon::Family) },
+                Segment { value: "people".into(), label: tr("common-people"), icon: Some(Icon::Users) },
+                Segment { value: "families".into(), label: tr("common-families"), icon: Some(Icon::Family) },
             ],
             onchange: move |v: String| state.users_tab.set(v),
         }
@@ -228,14 +236,14 @@ fn PeopleTab() -> Element {
     let list: Vec<Person> = people::filtered(&dir, &query, &sel, &prefs).into_iter().cloned().collect();
     let facets = people::facets(&dir, &query, &sel);
     let total = dir.people.len();
-    let summary = format!("{} of {total} users", list.len());
+    let summary = theo_i18n::tr!("users-count", shown = list.len(), total = total);
     let me = state.me();
     let cards: Vec<(u32, String, Option<String>, Vec<Tag>)> = list
         .iter()
         .map(|p| {
             let mut t = tags(&dir, p);
             if Some(p.id) == me {
-                t.insert(0, Tag::new("You", Tone::Info).with_icon(Icon::User));
+                t.insert(0, Tag::new(tr("users-you"), Tone::Info).with_icon(Icon::User));
             }
             (p.id, p.display_name(&prefs), card_subtitle(&dir, p, &prefs), t)
         })
@@ -247,7 +255,7 @@ fn PeopleTab() -> Element {
         move |id: String| {
             let Some(format) = Format::parse(&id) else { return };
             if list.is_empty() {
-                toaster.error("There is nothing to export. Change the filters first.");
+                toaster.error(tr("users-export-nothing"));
                 return;
             }
             let filters = people::describe(&dir, &(state.user_query)(), &(state.user_filters)());
@@ -258,20 +266,20 @@ fn PeopleTab() -> Element {
 
     rsx! {
         Page {
-            title: "All users",
-            subtitle: "{congregation} · Publishers, Bible students and visitors",
+            title: tr("users-all-users"),
+            subtitle: theo_i18n::tr!("users-all-users-subtitle", congregation = &congregation),
             actions: rsx! {
                 ActionButton { action: Action::ManageLabels, onclick: move |_| managing.set(true) }
-                ExportMenu { csv_description: "Every field, for spreadsheets", onselect: on_export }
-                ActionButton { action: Action::Add, label: "Add user", onclick: move |_| { navigator.push(Route::UserNew {}); } }
+                ExportMenu { csv_description: tr("users-export-csv-help"), onselect: on_export }
+                ActionButton { action: Action::Add, label: tr("users-add-user"), onclick: move |_| { navigator.push(Route::UserNew {}); } }
             },
             if total == 0 {
                 StickyBar { UsersTabs {} }
                 EmptyState {
                     icon: Icon::Users,
-                    title: "No users yet",
-                    description: "Add the publishers, Bible students and visitors of {congregation}.",
-                    action: rsx! { ActionButton { action: Action::Add, label: "Add user", onclick: move |_| { navigator.push(Route::UserNew {}); } } },
+                    title: tr("users-empty-title"),
+                    description: theo_i18n::tr!("users-empty-description", congregation = &congregation),
+                    action: rsx! { ActionButton { action: Action::Add, label: tr("users-add-user"), onclick: move |_| { navigator.push(Route::UserNew {}); } } },
                 }
             } else {
                 StickyBar {
@@ -279,7 +287,7 @@ fn PeopleTab() -> Element {
                     FilterBar {
                         query,
                         on_query: move |v| state.user_query.set(v),
-                        search_placeholder: "Search by name",
+                        search_placeholder: tr("common-search-by-name"),
                         facets,
                         selected: sel,
                         on_select: move |s| state.user_filters.set(s),
@@ -290,8 +298,8 @@ fn PeopleTab() -> Element {
                 if cards.is_empty() {
                     EmptyState {
                         icon: Icon::Search,
-                        title: "No users match",
-                        description: "Try another search, or remove some filters.",
+                        title: tr("users-no-match"),
+                        description: tr("common-nothing-matches-help"),
                         action: rsx! {
                             ActionButton {
                                 action: Action::ClearFilters,
@@ -355,24 +363,24 @@ pub fn MovedAway() -> Element {
         list.iter().map(|p| (p.id, p.display_name(&prefs), card_subtitle(&dir, p, &prefs), tags(&dir, p))).collect();
     rsx! {
         Page {
-            title: "Moved away",
-            subtitle: "Kept for 1 year after they move away, then removed for good.",
+            title: tr("common-moved-away"),
+            subtitle: tr("users-moved-away-subtitle"),
             if total == 0 {
                 EmptyState {
                     icon: Icon::MovedAway,
-                    title: "Nobody has moved away",
-                    description: "When someone moves to another congregation, open their page and choose Moved away. They stay here for 1 year.",
+                    title: tr("users-moved-away-empty-title"),
+                    description: tr("users-moved-away-empty-description"),
                 }
             } else {
                 StickyBar {
                     FilterBar {
                         query: query(),
                         on_query: move |v| query.set(v),
-                        search_placeholder: "Search by name",
+                        search_placeholder: tr("common-search-by-name"),
                         facets,
                         selected: sel(),
                         on_select: move |v| sel.set(v),
-                        summary: format!("{} of {total} people", cards.len()),
+                        summary: theo_i18n::tr!("users-people-of-total", shown = cards.len(), total = total),
                     }
                 }
                 Grid { cols: 3, gap: Gap::Sm,
@@ -408,13 +416,13 @@ pub fn UserDetail(id: u32) -> Element {
     rsx! { PersonEditor { key: "{id}", id: Some(id) } }
 }
 
-fn options(pairs: &[(&str, &str)]) -> Vec<SelectOption> {
-    pairs.iter().map(|(v, l)| SelectOption::new(*v, *l)).collect()
+fn options(pairs: &[(&str, String)]) -> Vec<SelectOption> {
+    pairs.iter().map(|(v, l)| SelectOption::new(*v, l.clone())).collect()
 }
 
 /// Full access, then the permission presets (M-02).
 fn invite_options() -> Vec<SelectOption> {
-    let mut out = vec![SelectOption::new("admin", "Administrator: full access")];
+    let mut out = vec![SelectOption::new("admin", tr("users-invite-admin-option"))];
     out.extend(crate::access::PRESETS.iter().rev().map(|p| SelectOption::new(p.id, format!("{}: {}", p.label, p.description))));
     out
 }
@@ -453,8 +461,8 @@ fn leads_of(dir: &Directory, id: Option<u32>) -> Vec<String> {
             dir.groups_of(n)
                 .into_iter()
                 .filter_map(|(g, r)| match r {
-                    GroupRole::Overseer => Some(format!("overseer of {}", g.name)),
-                    GroupRole::Assistant => Some(format!("assistant of {}", g.name)),
+                    GroupRole::Overseer => Some(theo_i18n::tr!("users-lead-overseer-of", group = &g.name)),
+                    GroupRole::Assistant => Some(theo_i18n::tr!("users-lead-assistant-of", group = &g.name)),
                     GroupRole::Member => None,
                 })
                 .collect()
@@ -469,7 +477,7 @@ fn cleanup_for(dir: &Directory, id: Option<u32>, d: &PersonDraft) -> Vec<String>
         let lost = dir.privileges_lost(n, d.ty(), g);
         if !lost.is_empty() {
             let names: Vec<String> = lost.iter().map(|x| x.full_label()).collect();
-            cleanup.push(format!("{} privileges will be removed: {}.", lost.len(), names.join(", ")));
+            cleanup.push(theo_i18n::tr!("users-cleanup-privileges", count = lost.len(), names = names.join(", ")));
         }
     }
     cleanup
@@ -511,14 +519,14 @@ fn PersonEditor(id: Option<u32>) -> Element {
     let moved = existing.as_ref().and_then(|p| p.moved_away.clone());
 
     let back = if moved.is_some() {
-        ("Moved away".to_string(), EventHandler::new(move |_| { navigator.push(Route::MovedAway {}); }))
+        (tr("common-moved-away"), EventHandler::new(move |_| { navigator.push(Route::MovedAway {}); }))
     } else {
-        ("All users".to_string(), EventHandler::new(move |_| { navigator.push(Route::UserList {}); }))
+        (tr("users-all-users"), EventHandler::new(move |_| { navigator.push(Route::UserList {}); }))
     };
     if id.is_some() && existing.is_none() {
         return rsx! {
-            Page { title: "User not found", back,
-                EmptyState { icon: Icon::Search, title: "This user does not exist", description: "They may have been deleted." }
+            Page { title: tr("users-not-found-title"), back,
+                EmptyState { icon: Icon::Search, title: tr("users-not-found-heading"), description: tr("users-not-found-description") }
             }
         };
     }
@@ -558,14 +566,14 @@ fn PersonEditor(id: Option<u32>) -> Element {
     let leads = leads_of(&dir, id);
     let unsaved_errors = id.is_some() && !errors.read().is_empty();
     let name = existing.as_ref().map(|p| p.display_name(&prefs));
-    let title = name.clone().unwrap_or_else(|| "New user".into());
+    let title = name.clone().unwrap_or_else(|| tr("users-new-title"));
     let subtitle = match &existing {
-        Some(p) => p.publisher_type.label().to_string(),
-        None => "Add a publisher, Bible student or visitor.".into(),
+        Some(p) => p.publisher_type.label(),
+        None => tr("users-new-subtitle"),
     };
 
     let type_options: Vec<SelectOption> = PublisherType::ALL.iter().map(|t| SelectOption::new(t.value(), t.label())).collect();
-    let mut group_options = vec![SelectOption::new("", "No group")];
+    let mut group_options = vec![SelectOption::new("", tr("common-no-group"))];
     group_options.extend(dir.groups.iter().map(|g| SelectOption::new(g.id.to_string(), g.name.clone())));
 
     let mut save = move |_: ()| {
@@ -574,10 +582,10 @@ fn PersonEditor(id: Option<u32>) -> Element {
             Ok(n) => {
                 errors.set(Vec::new());
                 if id.is_none() {
-                    toaster.success("User added.");
+                    toaster.success(tr("users-added"));
                     navigator.replace(Route::UserDetail { id: n });
                 } else {
-                    toaster.success("Changes saved.");
+                    toaster.success(tr("common-changes-saved"));
                     let dir = state.directory();
                     if let Some(p) = dir.person(n) {
                         let fresh = PersonDraft::from_person(p, &dir);
@@ -588,7 +596,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
             }
             Err(e) => {
                 errors.set(e);
-                toaster.error("Check the fields marked in red.");
+                toaster.error(tr("users-check-fields"));
             }
         }
     };
@@ -600,7 +608,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
         }
     } else {
         rsx! {
-            Text { tone: TextTone::Small, "Changes are saved automatically." }
+            Text { tone: TextTone::Small, {tr("users-autosave")} }
         }
     };
     let delete_consequences = id.map(|n| dir.delete_consequences(n, &prefs)).unwrap_or_default();
@@ -609,12 +617,12 @@ fn PersonEditor(id: Option<u32>) -> Element {
     let is_me = id.is_some() && id == state.me();
     let local = state.active_congregation().is_some_and(|c| matches!(c.mode, StorageMode::Local));
     let admins = dir.accounts().iter().filter(|p| dir.access(p.id).admin).count();
-    let self_block: Option<&'static str> = if !is_me {
+    let self_block: Option<String> = if !is_me {
         None
     } else if local {
-        Some("This is a Local congregation: you are its only user, so you cannot delete yourself from it.")
+        Some(tr("users-delete-self-local"))
     } else if state.i_am_admin() && admins <= 1 {
-        Some("You are the only administrator. Make someone else an administrator first (Users › Permissions), then you can leave.")
+        Some(tr("users-delete-self-only-admin"))
     } else {
         None
     };
@@ -644,7 +652,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                             onclick: move |_| {
                                 if let Some(n) = id {
                                     state.update_directory(|d| d.move_back(n));
-                                    toaster.success(format!("{back_name} is a current user again. Choose their field service group."));
+                                    toaster.success(theo_i18n::tr!("users-moved-back", name = &back_name));
                                 }
                             },
                         }
@@ -655,8 +663,8 @@ fn PersonEditor(id: Option<u32>) -> Element {
                 }
             },
             if let Some((on, removed)) = moved_banner {
-                Alert { tone: Tone::Info, title: "Moved away on {on}",
-                    "Theo Manager removes this person and their history for good on {removed}. Until then you can still edit them, or move them back."
+                Alert { tone: Tone::Info, title: theo_i18n::tr!("users-moved-banner-title", date = &on),
+                    {theo_i18n::tr!("users-moved-banner-text", date = &removed)}
                 }
             }
             Split {
@@ -665,66 +673,66 @@ fn PersonEditor(id: Option<u32>) -> Element {
                         onsubmit: move |_| if id.is_none() { save(()) },
                         floating_save: id.is_none(),
                         actions: form_actions,
-                        Card { title: "Personal", icon: Icon::User,
+                        Card { title: tr("users-card-personal"), icon: Icon::User,
                             Grid { cols: 2,
-                                Field { label: "First name", required: true, error: err("first_name"),
+                                Field { label: tr("common-first-name"), required: true, error: err("first_name"),
                                     TextInput { value: d.first_name.clone(), autocomplete: "off", invalid: err("first_name").is_some(), oninput: move |v| draft.write().first_name = v }
                                 }
-                                Field { label: "Last name", required: true, error: err("last_name"),
+                                Field { label: tr("common-last-name"), required: true, error: err("last_name"),
                                     TextInput { value: d.last_name.clone(), autocomplete: "off", invalid: err("last_name").is_some(), oninput: move |v| draft.write().last_name = v }
                                 }
-                                Field { label: "Gender", required: true, error: err("gender"),
+                                Field { label: tr("common-gender"), required: true, error: err("gender"),
                                     Select {
                                         value: d.gender.clone(),
                                         invalid: err("gender").is_some(),
-                                        options: options(&[("", "Choose…"), (Gender::Male.value(), "Male"), (Gender::Female.value(), "Female")]),
+                                        options: options(&[("", tr("users-choose")), (Gender::Male.value(), Gender::Male.label()), (Gender::Female.value(), Gender::Female.label())]),
                                         onchange: move |v| draft.write().gender = v,
                                     }
                                 }
-                                Field { label: "Birthday", error: err("birthday"), help: years_text(&d.birthday, "Age"),
+                                Field { label: tr("users-birthday"), error: err("birthday"), help: years_text(&d.birthday, "users-age-years"),
                                     TextInput { kind: InputKind::Date, value: d.birthday.clone(), invalid: err("birthday").is_some(), oninput: move |v| draft.write().birthday = v }
                                 }
                             }
                         }
-                        Card { title: "Contact", icon: Icon::Phone,
+                        Card { title: tr("users-card-contact"), icon: Icon::Phone,
                             Grid { cols: 2,
-                                Field { label: "Mobile phone",
+                                Field { label: tr("common-mobile-phone"),
                                     TextInput { kind: InputKind::Tel, value: d.mobile_phone.clone(), autocomplete: "off", oninput: move |v| draft.write().mobile_phone = v }
                                 }
-                                Field { label: "Telephone",
+                                Field { label: tr("common-telephone"),
                                     TextInput { kind: InputKind::Tel, value: d.telephone.clone(), autocomplete: "off", oninput: move |v| draft.write().telephone = v }
                                 }
-                                Field { label: "E-mail", error: err("email"),
+                                Field { label: tr("common-email"), error: err("email"),
                                     TextInput { kind: InputKind::Email, value: d.email.clone(), autocomplete: "off", invalid: err("email").is_some(), oninput: move |v| draft.write().email = v }
                                 }
                             }
                         }
-                        Card { title: "Address", icon: Icon::Address,
+                        Card { title: tr("common-address"), icon: Icon::Address,
                             Grid { cols: 2,
-                                Field { label: "Address",
+                                Field { label: tr("common-address"),
                                     TextInput { value: d.address_line_1.clone(), autocomplete: "off", oninput: move |v| draft.write().address_line_1 = v }
                                 }
-                                Field { label: "Address line 2",
+                                Field { label: tr("users-address-line-2"),
                                     TextInput { value: d.address_line_2.clone(), autocomplete: "off", oninput: move |v| draft.write().address_line_2 = v }
                                 }
-                                Field { label: "Postal code",
+                                Field { label: tr("users-postal-code"),
                                     TextInput { value: d.postal_code.clone(), autocomplete: "off", oninput: move |v| draft.write().postal_code = v }
                                 }
-                                Field { label: "City",
+                                Field { label: tr("users-city"),
                                     TextInput { value: d.city.clone(), autocomplete: "off", oninput: move |v| draft.write().city = v }
                                 }
                             }
                         }
-                        Card { title: "Congregation", icon: Icon::Congregation,
+                        Card { title: tr("common-congregation"), icon: Icon::Congregation,
                             Grid { cols: 2,
-                                Field { label: "Type", required: true,
+                                Field { label: tr("common-type"), required: true,
                                     Select { value: d.publisher_type.clone(), options: type_options, onchange: move |v| draft.write().publisher_type = v }
                                 }
                                 // Since when (existing people whose type changed): field service
                                 // reports of the months before follow the previous type (D-52).
                                 if let Some((previous, since)) = type_since_view(existing.as_ref(), &d) {
-                                    Field { label: "Type since", error: err("type_since"),
-                                        help: format!("Reports before this month follow the previous type: {previous}."),
+                                    Field { label: tr("users-type-since"), error: err("type_since"),
+                                        help: theo_i18n::tr!("users-type-since-help", previous = &previous),
                                         MonthPicker {
                                             value: since,
                                             min: crate::reports::shift(this_month(), -12 * 10),
@@ -736,60 +744,60 @@ fn PersonEditor(id: Option<u32>) -> Element {
                                     }
                                 }
                                 if ty.is_baptised() {
-                                    Field { label: "Baptism date", error: err("baptism_date"), help: years_text(&d.baptism_date, "Baptised"),
+                                    Field { label: tr("users-baptism-date"), error: err("baptism_date"), help: years_text(&d.baptism_date, "users-baptised-years"),
                                         TextInput { kind: InputKind::Date, value: d.baptism_date.clone(), invalid: err("baptism_date").is_some(), oninput: move |v| draft.write().baptism_date = v }
                                     }
                                 }
                                 if ty.has_pioneer_number() {
-                                    Field { label: "Pioneer number",
+                                    Field { label: tr("users-pioneer-number"),
                                         TextInput { value: d.pioneer_number.clone(), autocomplete: "off", oninput: move |v| draft.write().pioneer_number = v }
                                     }
                                 }
                                 if d.may_be_appointed() {
-                                    Field { label: "Appointment",
+                                    Field { label: tr("common-appointment"),
                                         Select {
                                             value: d.appointment.clone(),
-                                            options: options(&[("", "None"), (Appointment::Elder.value(), "Elder"), (Appointment::MinisterialServant.value(), "Ministerial servant")]),
+                                            options: options(&[("", tr("common-none")), (Appointment::Elder.value(), Appointment::Elder.label()), (Appointment::MinisterialServant.value(), Appointment::MinisterialServant.label())]),
                                             onchange: move |v| draft.write().appointment = v,
                                         }
                                     }
                                 }
                                 if ty.is_publisher() && moved.is_none() {
                                     Field {
-                                        label: "Field service group",
-                                        help: if leads.is_empty() { None } else { Some(format!("Also {}, and so a member of that group.", leads.join(" and "))) },
+                                        label: tr("common-field-service-group"),
+                                        help: if leads.is_empty() { None } else { Some(theo_i18n::tr!("users-group-help-leads", roles = leads.join(&tr("users-list-and")))) },
                                         Select { value: d.group.clone(), options: group_options, onchange: move |v| draft.write().group = v }
                                     }
                                 }
                             }
                             if !ty.is_publisher() {
-                                Text { tone: TextTone::Small, "Only publishers can be in a field service group." }
+                                Text { tone: TextTone::Small, {tr("users-group-only-publishers")} }
                             }
                             if ty.is_baptised() {
-                                Switch { checked: d.anointed, label: "Anointed", onchange: move |v| draft.write().anointed = v }
+                                Switch { checked: d.anointed, label: tr("common-anointed"), onchange: move |v| draft.write().anointed = v }
                             }
                             // Only for those with a yearly hour goal: it frees them from it.
                             if ty.has_pioneer_number() {
                                 Switch {
                                     checked: d.infirm,
-                                    label: "Infirm",
-                                    description: "Cannot go out in the ministry as usual, for example because of age or illness. Their hour goal then counts as met.",
+                                    label: tr("common-infirm"),
+                                    description: tr("users-infirm-help"),
                                     onchange: move |v| draft.write().infirm = v,
                                 }
                             }
                         }
-                        Card { title: "Data protection and notes", icon: Icon::Shield,
+                        Card { title: tr("users-card-data-protection"), icon: Icon::Shield,
                             Grid { cols: 2,
-                                Field { label: "Personal consent date", error: err("consent_date"), help: "The date this person agreed that the congregation keeps their data.",
+                                Field { label: tr("users-consent-date-field"), error: err("consent_date"), help: tr("users-consent-date-help"),
                                     TextInput { kind: InputKind::Date, value: d.consent_date.clone(), invalid: err("consent_date").is_some(), oninput: move |v| draft.write().consent_date = v }
                                 }
                             }
-                            Field { label: "Notes", error: err("notes"), help: "Only what the congregation needs. At most 2,000 characters.",
+                            Field { label: tr("common-notes"), error: err("notes"), help: tr("users-notes-help"),
                                 TextArea { value: d.notes.clone(), invalid: err("notes").is_some(), oninput: move |v| draft.write().notes = v }
                             }
                         }
                         if !cleanup.is_empty() {
-                            Alert { tone: Tone::Warning, title: if id.is_some() { "Not saved yet: this change also" } else { "When you save" },
+                            Alert { tone: Tone::Warning, title: if id.is_some() { tr("users-cleanup-title-existing") } else { tr("users-cleanup-title-new") },
                                 Stack { gap: Gap::Xs,
                                     for (i, c) in cleanup.iter().enumerate() {
                                         Text { key: "{i}", "{c}" }
@@ -804,8 +812,8 @@ fn PersonEditor(id: Option<u32>) -> Element {
                             }
                         }
                         if unsaved_errors {
-                            Alert { tone: Tone::Error, title: "Not saved",
-                                "Fix the fields marked in red to save your changes."
+                            Alert { tone: Tone::Error, title: tr("users-not-saved-title"),
+                                {tr("users-not-saved-text")}
                             }
                         }
                     }
@@ -822,8 +830,8 @@ fn PersonEditor(id: Option<u32>) -> Element {
                         FamilyCard { id: p.id }
                         super::person_extras::EmergencyContactsCard { person: p.id }
                         if is_me {
-                            Card { title: "This is you", icon: Icon::User,
-                                Text { tone: TextTone::Muted, "Your account is linked to this person: your assignments and reports are the ones of this person." }
+                            Card { title: tr("users-this-is-you"), icon: Icon::User,
+                                Text { tone: TextTone::Muted, {tr("users-this-is-you-text")} }
                             }
                         }
                         if cloud && p.moved_away.is_none() {
@@ -856,7 +864,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                                         let result = state.revoke_invite(n).await;
                                         revoke_busy.set(false);
                                         match result {
-                                            Ok(()) => toaster.success("The invite was cancelled. Its link no longer works."),
+                                            Ok(()) => toaster.success(tr("users-invite-cancelled")),
                                             Err(e) => toaster.error(e),
                                         }
                                     });
@@ -864,9 +872,9 @@ fn PersonEditor(id: Option<u32>) -> Element {
                             }
                         }
                     } else {
-                        Card { title: "After saving", icon: Icon::Info,
+                        Card { title: tr("users-after-saving"), icon: Icon::Info,
                             Text { tone: TextTone::Muted,
-                                if cloud { "You can add labels, family relationships and emergency contacts, and invite this person so they can use the app." } else { "You can add labels, family relationships and emergency contacts." }
+                                if cloud { {tr("users-after-saving-cloud")} } else { {tr("users-after-saving-local")} }
                             }
                         }
                     }
@@ -876,8 +884,8 @@ fn PersonEditor(id: Option<u32>) -> Element {
         Dialog {
             open: move_open(),
             onclose: move |_| move_open.set(false),
-            title: "{move_name} moved away",
-            description: "They leave the current users and are kept for 1 year, then removed for good with their history.",
+            title: theo_i18n::tr!("users-move-title", name = &move_name),
+            description: tr("users-move-description"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| move_open.set(false) }
                 ActionButton {
@@ -886,7 +894,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                     onclick: move |_| {
                         let date = move_date();
                         if people::parse_date(&date).is_none() || date > people::today_iso() {
-                            move_error.set(Some("Enter a date that is not in the future.".into()));
+                            move_error.set(Some(tr("users-move-date-error")));
                             return;
                         }
                         if let Some(n) = id {
@@ -902,31 +910,31 @@ fn PersonEditor(id: Option<u32>) -> Element {
                             }
                             spawn(async move {
                                 if let Err(e) = state.cancel_invites(&leaving).await {
-                                    move_error.set(Some(format!("The invite could not be cancelled, so nothing changed: {e}")));
+                                    move_error.set(Some(theo_i18n::tr!("users-move-invite-error", error = e)));
                                     return;
                                 }
                                 state.update_directory(|d| d.move_away(n, &date, with_family));
                                 move_open.set(false);
-                                toaster.success("Marked as moved away.");
+                                toaster.success(tr("users-moved-away-done"));
                             });
                         }
                     },
                 }
             },
             Stack {
-                Field { label: "Date they moved away", required: true, error: move_error(),
+                Field { label: tr("users-move-date"), required: true, error: move_error(),
                     TextInput { kind: InputKind::Date, value: move_date(), oninput: move |v| move_date.set(v) }
                 }
                 if !family_names.is_empty() {
                     Switch {
                         checked: move_family(),
-                        label: "The family moved too",
-                        description: "{family_names.join(\", \")} move away as well, and stay a family.",
+                        label: tr("users-move-family"),
+                        description: theo_i18n::tr!("users-move-family-help", names = family_names.join(", ")),
                         onchange: move |v| move_family.set(v),
                     }
                 }
                 if !move_consequences.is_empty() {
-                    Alert { tone: Tone::Warning, title: "This also changes",
+                    Alert { tone: Tone::Warning, title: tr("users-move-consequences-title"),
                         Stack { gap: Gap::Xs,
                             for (i, c) in move_consequences.iter().enumerate() {
                                 Text { key: "{i}", "{c}" }
@@ -940,15 +948,15 @@ fn PersonEditor(id: Option<u32>) -> Element {
             Dialog {
                 open: confirm_delete(),
                 onclose: move |_| confirm_delete.set(false),
-                title: "You cannot delete yourself",
+                title: tr("users-delete-self-title"),
                 actions: rsx! { ActionButton { action: Action::Done, onclick: move |_| confirm_delete.set(false) } },
                 Alert { tone: Tone::Warning, "{reason}" }
             }
         } else if is_me {
             ConfirmDialog {
                 open: confirm_delete(),
-                title: "Delete yourself from {congregation_name}?",
-                message: "You lose your access to {congregation_name}: it is removed from your congregations. An administrator can invite you again.",
+                title: theo_i18n::tr!("users-delete-self-confirm-title", congregation = &congregation_name),
+                message: theo_i18n::tr!("users-delete-self-message", congregation = &congregation_name),
                 confirm: Action::Delete,
                 consequences: delete_consequences,
                 oncancel: move |_| confirm_delete.set(false),
@@ -956,7 +964,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                     if let Some(n) = id {
                         state.update_directory(|d| d.delete(n));
                         state.leave_congregation();
-                        toaster.success("You left the congregation.");
+                        toaster.success(tr("users-left-congregation"));
                         navigator.replace(Route::Unlock {});
                     }
                 },
@@ -965,15 +973,15 @@ fn PersonEditor(id: Option<u32>) -> Element {
             Dialog {
                 open: confirm_delete(),
                 onclose: move |_| confirm_delete.set(false),
-                title: "Remove the account first",
+                title: tr("users-remove-account-first"),
                 actions: rsx! { ActionButton { action: Action::Done, onclick: move |_| confirm_delete.set(false) } },
                 Alert { tone: Tone::Warning, "{reason}" }
             }
         } else {
             ConfirmDialog {
                 open: confirm_delete(),
-                title: "Delete {delete_name}?",
-                message: "They disappear from lists, filters and exports. Past assignments and reports keep their name. An open invite stops working.",
+                title: theo_i18n::tr!("users-delete-title", name = &delete_name),
+                message: tr("users-delete-message"),
                 confirm: Action::Delete,
                 consequences: delete_consequences,
                 oncancel: move |_| confirm_delete.set(false),
@@ -982,11 +990,11 @@ fn PersonEditor(id: Option<u32>) -> Element {
                         let name = delete_name.clone();
                         spawn(async move {
                             if let Err(e) = state.cancel_invites(&[n]).await {
-                                toaster.error(format!("The invite could not be cancelled, so nothing was deleted: {e}"));
+                                toaster.error(theo_i18n::tr!("users-delete-invite-error", error = e));
                                 return;
                             }
                             state.update_directory(|d| d.delete(n));
-                            toaster.success(format!("{name} was deleted."));
+                            toaster.success(theo_i18n::tr!("users-deleted", name = name));
                             navigator.replace(Route::UserList {});
                         });
                     }
@@ -996,13 +1004,13 @@ fn PersonEditor(id: Option<u32>) -> Element {
         Dialog {
             open: remove_open(),
             onclose: move |_| remove_open.set(false),
-            title: "Remove the account of {invite_name}?",
-            description: "They can no longer open this congregation. Their person stays in All users.",
+            title: theo_i18n::tr!("users-remove-account-title", name = &invite_name),
+            description: tr("users-remove-account-description"),
             actions: rsx! {
                 ActionButton { action: Action::Cancel, onclick: move |_| remove_open.set(false) }
                 ActionButton {
                     action: Action::Remove,
-                    label: "Remove account",
+                    label: tr("users-remove-account"),
                     loading: remove_busy() || remove_role().is_none(),
                     onclick: move |_| {
                         let Some(n) = id else { return };
@@ -1016,7 +1024,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                             match result {
                                 Ok(()) => {
                                     remove_open.set(false);
-                                    toaster.success(if full { "Account removed. Tell the new congregation password in person to the other full-access members." } else { "Account removed. Their keys were replaced." });
+                                    toaster.success(if full { tr("users-account-removed-full") } else { tr("users-account-removed") });
                                 }
                                 Err(e) => remove_error.set(Some(e)),
                             }
@@ -1028,14 +1036,14 @@ fn PersonEditor(id: Option<u32>) -> Element {
                 if let Some(e) = remove_error() {
                     Alert { tone: Tone::Error, "{e}" }
                 }
-                Text { tone: TextTone::Muted, "The server refuses them at once. The keys they held are replaced: new data uses new keys that only the remaining members get. What is already on their devices cannot be called back." }
+                Text { tone: TextTone::Muted, {tr("users-remove-account-keys")} }
                 match remove_role() {
-                    None => rsx! { Text { tone: TextTone::Muted, "Checking their access…" } },
+                    None => rsx! { Text { tone: TextTone::Muted, {tr("users-checking-access")} } },
                     Some(r) if r != "member" => rsx! {
-                        Alert { tone: Tone::Warning, title: "They have full access",
-                            "They know the congregation password, so it is replaced too. Note the new one now and tell it in person to the other full-access members; they keep opening the congregation with their account password."
+                        Alert { tone: Tone::Warning, title: tr("users-full-access-title"),
+                            {tr("users-full-access-text")}
                         }
-                        Field { label: "New congregation password",
+                        Field { label: tr("users-new-congregation-password"),
                             Code { "{new_password}" }
                         }
                         Cluster { gap: Gap::Sm,
@@ -1050,8 +1058,8 @@ fn PersonEditor(id: Option<u32>) -> Element {
         Dialog {
             open: invite_open(),
             onclose: move |_| invite_open.set(false),
-            title: "Invite {invite_name}",
-            description: "They get their own account, linked to this person.",
+            title: theo_i18n::tr!("users-invite-title", name = &invite_name),
+            description: tr("users-invite-description"),
             actions: rsx! {
                 if let Some(link) = invite_link() {
                     ActionButton {
@@ -1061,9 +1069,9 @@ fn PersonEditor(id: Option<u32>) -> Element {
                             let link = link.clone();
                             spawn(async move {
                                 if crate::platform::copy_text(&link).await {
-                                    toaster.success("Link copied.");
+                                    toaster.success(tr("users-link-copied"));
                                 } else {
-                                    toaster.error("The link could not be copied. Select it and copy it.");
+                                    toaster.error(tr("users-link-copy-failed"));
                                 }
                             });
                         },
@@ -1073,7 +1081,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                     ActionButton { action: Action::Cancel, onclick: move |_| invite_open.set(false) }
                     ActionButton {
                         action: Action::Invite,
-                        label: "Create invitation",
+                        label: tr("users-create-invitation"),
                         loading: invite_busy(),
                         onclick: move |_| {
                             let Some(n) = id else { return };
@@ -1081,7 +1089,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                                 let link = format!("https://app.example.org/join#t={}", crate::mock::token());
                                 state.update_directory(|d| d.set_account(n, AccountLink::Invited { link, invite: String::new() }));
                                 invite_open.set(false);
-                                toaster.success("Invitation created. Send the link privately.");
+                                toaster.success(tr("users-invitation-created"));
                                 return;
                             }
                             invite_busy.set(true);
@@ -1100,8 +1108,8 @@ fn PersonEditor(id: Option<u32>) -> Element {
             },
             if let Some(link) = invite_link() {
                 Stack {
-                    Alert { tone: Tone::Success, title: "Send this link to {invite_name} privately",
-                        "In person or in a private message. It is shown only now: copy it before you close this window. It works once and expires after 7 days."
+                    Alert { tone: Tone::Success, title: theo_i18n::tr!("users-invite-send-title", name = &invite_name),
+                        {tr("users-invite-send-text")}
                     }
                     Code { "{link}" }
                 }
@@ -1110,15 +1118,15 @@ fn PersonEditor(id: Option<u32>) -> Element {
                     if let Some(e) = invite_error() {
                         Alert { tone: Tone::Error, "{e}" }
                     }
-                    Field { label: "What they may do", help: "A starting point: you can change their permissions after they join, in Users › Permissions.",
+                    Field { label: tr("users-invite-preset"), help: tr("users-invite-preset-help"),
                         Select { value: invite_preset(), options: invite_options(), onchange: move |v| invite_preset.set(v) }
                     }
                     if invite_preset() == "admin" {
-                        Alert { tone: Tone::Warning, "Full access: after joining, they also type the congregation password. Tell it to them in person, never in the link or a message." }
+                        Alert { tone: Tone::Warning, {tr("users-invite-admin-warning")} }
                     } else {
-                        Text { tone: TextTone::Small, "They open the congregation with their own account password; they never need the congregation password. The link gives them only the keys of what they may read." }
+                        Text { tone: TextTone::Small, {tr("users-invite-member-note")} }
                     }
-                    Text { tone: TextTone::Small, "The link works once and expires after 7 days. It never contains the congregation password." }
+                    Text { tone: TextTone::Small, {tr("users-invite-link-note")} }
                 }
             }
         }
@@ -1148,8 +1156,8 @@ fn FamilyCard(id: u32) -> Element {
                 icon: if r.is_head { Icon::FamilyHead } else { Icon::User },
                 title: p.display_name(&prefs),
                 subtitle: {
-                    let kind = r.kind.map(|k| k.label()).unwrap_or("Family member");
-                    if r.is_head { format!("{kind} · Family head") } else { kind.to_string() }
+                    let kind = r.kind.map(|k| k.label()).unwrap_or_else(|| tr("users-family-member"));
+                    if r.is_head { format!("{kind} · {}", tr("common-family-head")) } else { kind }
                 },
                 meta: String::new(),
             })
@@ -1158,7 +1166,7 @@ fn FamilyCard(id: u32) -> Element {
     // Never someone in another family: nobody ends up in two families.
     let mut others: Vec<(String, String)> = dir.relative_candidates(id).into_iter().map(|p| (p.id.to_string(), p.display_name(&prefs))).collect();
     others.sort_by_key(|(_, n)| people::fold(n));
-    let mut person_options = vec![SelectOption::new("", "Choose a person…")];
+    let mut person_options = vec![SelectOption::new("", tr("users-choose-person"))];
     person_options.extend(others.into_iter().map(|(v, l)| SelectOption::new(v, l)));
     let kind_options: Vec<SelectOption> = RelationKind::ALL.iter().map(|k| SelectOption::new(k.value(), k.label())).collect();
     let new_head = dir.proposed_new_head(id).and_then(|h| dir.person(h)).map(|h| h.display_name(&prefs));
@@ -1167,14 +1175,14 @@ fn FamilyCard(id: u32) -> Element {
         let prefs = prefs.clone();
         move |_| {
             let (Ok(r), Some(k)) = (relative().parse::<u32>(), RelationKind::parse(&kind())) else {
-                error.set(Some("Choose a person and a relationship.".into()));
+                error.set(Some(tr("users-relative-error")));
                 return;
             };
             match state.update_directory(|d| d.add_relationship(id, r, k, &prefs)) {
                 Ok(()) => {
                     error.set(None);
                     relative.set(String::new());
-                    toaster.success("Relative added.");
+                    toaster.success(tr("users-relative-added"));
                 }
                 Err(e) => error.set(Some(e)),
             }
@@ -1182,24 +1190,24 @@ fn FamilyCard(id: u32) -> Element {
     };
 
     rsx! {
-        Card { title: "Family", icon: Icon::Family,
+        Card { title: tr("common-family"), icon: Icon::Family,
             if let Some(head) = head_name {
-                Text { tone: TextTone::Muted, if is_head { "Head of the family." } else { "Family of {head}." } }
+                Text { tone: TextTone::Muted, if is_head { {tr("users-family-is-head")} } else { {theo_i18n::tr!("users-family-of", head = &head)} } }
                 ItemList { items: entries }
                 Cluster { gap: Gap::Sm,
                     if !is_head {
-                        ActionButton { action: Action::MakeFamilyHead, onclick: move |_| { state.update_directory(|d| d.make_head(id)); toaster.success("Family head changed."); } }
+                        ActionButton { action: Action::MakeFamilyHead, onclick: move |_| { state.update_directory(|d| d.make_head(id)); toaster.success(tr("users-family-head-changed")); } }
                     }
                     ActionButton {
                         action: Action::Remove,
-                        label: "Leave family",
+                        label: tr("users-leave-family"),
                         onclick: {
                             let new_head = new_head.clone();
                             move |_| {
                                 state.update_directory(|d| d.remove_from_family(id));
                                 match &new_head {
-                                    Some(h) => toaster.success(format!("Removed from the family. {h} is now the family head.")),
-                                    None => toaster.success("Removed from the family."),
+                                    Some(h) => toaster.success(theo_i18n::tr!("users-left-family-new-head", name = h)),
+                                    None => toaster.success(tr("users-left-family")),
                                 }
                             }
                         },
@@ -1207,15 +1215,15 @@ fn FamilyCard(id: u32) -> Element {
                 }
                 Divider {}
             } else {
-                Text { tone: TextTone::Muted, "Not in a family. Add a relative to start one." }
+                Text { tone: TextTone::Muted, {tr("users-no-family")} }
             }
-            Field { label: "Relative", error: error(),
+            Field { label: tr("users-relative"), error: error(),
                 Select { value: relative(), options: person_options, onchange: move |v| relative.set(v) }
             }
-            Field { label: "This relative is their",
+            Field { label: tr("users-relative-kind"),
                 Select { value: kind(), options: kind_options, onchange: move |v| kind.set(v) }
             }
-            ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: "Add relative", onclick: add }
+            ActionButton { action: Action::Add, variant: ButtonVariant::Secondary, label: tr("users-add-relative"), onclick: add }
         }
     }
 }
@@ -1236,43 +1244,43 @@ fn AccountCard(
 ) -> Element {
     let navigator = navigator();
     rsx! {
-        Card { title: "Account", icon: Icon::Key,
+        Card { title: tr("users-account"), icon: Icon::Key,
             match account {
                 AccountLink::None => rsx! {
-                    Text { tone: TextTone::Muted, "No account. Invite them so they can see their assignments, add absences and submit their reports." }
+                    Text { tone: TextTone::Muted, {tr("users-account-none")} }
                     ActionButton { action: Action::Invite, variant: ButtonVariant::Secondary, onclick: move |_| on_invite.call(()) }
                 },
                 AccountLink::Invited { link, .. } => rsx! {
                     if let Some((true, date)) = invite_expires.clone() {
-                        Cluster { gap: Gap::Sm, Badge { tone: Tone::Warning, icon: Icon::Invitation, "Invite expired" } }
-                        Text { tone: TextTone::Small, "The link expired on {date} without being used. Cancel it, then make a new one." }
+                        Cluster { gap: Gap::Sm, Badge { tone: Tone::Warning, icon: Icon::Invitation, {tr("users-invite-expired")} } }
+                        Text { tone: TextTone::Small, {theo_i18n::tr!("users-invite-expired-text", date = &date)} }
                         Cluster { gap: Gap::Sm,
-                            ActionButton { action: Action::Remove, variant: ButtonVariant::Secondary, label: "Cancel invite", loading: busy, onclick: move |_| on_revoke.call(()) }
+                            ActionButton { action: Action::Remove, variant: ButtonVariant::Secondary, label: tr("users-cancel-invite"), loading: busy, onclick: move |_| on_revoke.call(()) }
                         }
                     } else if link.is_empty() {
-                        Cluster { gap: Gap::Sm, Badge { tone: Tone::Info, icon: Icon::Invitation, "Invited" } }
+                        Cluster { gap: Gap::Sm, Badge { tone: Tone::Info, icon: Icon::Invitation, {tr("users-invited")} } }
                         Text { tone: TextTone::Small,
                             match invite_expires.clone() {
-                                Some((_, date)) => format!("Waiting for them to join; the link works until {date}. It was shown once, when it was made. Lost it? Cancel the invite and make a new one."),
-                                None => "Waiting for them to join. The link was shown once, when it was made; it works once and expires after 7 days. Lost it? Cancel the invite and make a new one.".to_string(),
+                                Some((_, date)) => theo_i18n::tr!("users-invite-waiting-until", date = date),
+                                None => tr("users-invite-waiting"),
                             }
                         }
                         Cluster { gap: Gap::Sm,
-                            ActionButton { action: Action::Remove, variant: ButtonVariant::Secondary, label: "Cancel invite", loading: busy, onclick: move |_| on_revoke.call(()) }
+                            ActionButton { action: Action::Remove, variant: ButtonVariant::Secondary, label: tr("users-cancel-invite"), loading: busy, onclick: move |_| on_revoke.call(()) }
                         }
                     } else {
-                        Cluster { gap: Gap::Sm, Badge { tone: Tone::Info, icon: Icon::Invitation, "Invited" } }
-                        Text { tone: TextTone::Small, "Send this link privately, for example in person or in a private message. It works once and expires after 7 days." }
+                        Cluster { gap: Gap::Sm, Badge { tone: Tone::Info, icon: Icon::Invitation, {tr("users-invited")} } }
+                        Text { tone: TextTone::Small, {tr("users-invite-send-sample")} }
                         Code { "{link}" }
                     }
                 },
                 AccountLink::Linked { username } => rsx! {
-                    Cluster { gap: Gap::Sm, Badge { tone: Tone::Success, icon: Icon::Check, "Linked" } }
-                    Text { tone: TextTone::Muted, "Signs in as @{username}. Permissions: {permissions}." }
+                    Cluster { gap: Gap::Sm, Badge { tone: Tone::Success, icon: Icon::Check, {tr("users-linked")} } }
+                    Text { tone: TextTone::Muted, {theo_i18n::tr!("users-linked-text", username = &username, permissions = &permissions)} }
                     Cluster { gap: Gap::Sm,
-                        ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: "Edit permissions", onclick: move |_| { navigator.push(Route::PermissionsDetail { id: person }); } }
+                        ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("users-edit-permissions"), onclick: move |_| { navigator.push(Route::PermissionsDetail { id: person }); } }
                         if can_remove {
-                            ActionButton { action: Action::Remove, variant: ButtonVariant::Ghost, label: "Remove account", onclick: move |_| on_remove.call(()) }
+                            ActionButton { action: Action::Remove, variant: ButtonVariant::Ghost, label: tr("users-remove-account"), onclick: move |_| on_remove.call(()) }
                         }
                     }
                 },

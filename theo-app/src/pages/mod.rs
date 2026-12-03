@@ -66,9 +66,9 @@ pub(crate) fn CopyButton(text: String) -> Element {
                 let text = text.clone();
                 spawn(async move {
                     if crate::platform::copy_text(&text).await {
-                        toaster.success("Copied. Paste it somewhere safe.");
+                        toaster.success(theo_i18n::tr("account-copied-keep-safe"));
                     } else {
-                        toaster.error("It could not be copied. Select it and copy it.");
+                        toaster.error(theo_i18n::tr("account-copy-failed"));
                     }
                 });
             },

@@ -47,7 +47,7 @@ The demo account has invented people only (`Try the demo` on the log-in page).
 | UI | [Dioxus](https://dioxuslabs.com) 0.7: web (WebAssembly), desktop (system webview) and mobile |
 | Styles | Tailwind CSS v4 + daisyUI 5, built with the standalone CLI (no Node.js) |
 | Icons | Lucide, through `dioxus-free-icons` |
-| Translations | `dioxus-i18n` (Fluent) |
+| Translations | `theo-i18n` (Fluent): English, Spanish, French, German |
 | Storage (planned) | SQLite on devices, IndexedDB in the browser, SurrealDB for Cloud congregations, behind one wrapper |
 | Cryptography (planned) | Argon2id, HKDF, XChaCha20-Poly1305, X-Wing (ML-KEM-768 + X25519), ML-DSA-65 + Ed25519 |
 
@@ -93,6 +93,15 @@ Publishing a GitHub release with a tag like `v0.2.0` on `main` starts
 [`.github/workflows/release.yml`](.github/workflows/release.yml). It builds the app for Windows,
 macOS, Linux (x64 and ARM64), Android and iOS, attaches the packages to the release, and deploys
 the web app to GitHub Pages. Packages are not signed yet.
+
+### Android with Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs the Android app from the GitHub
+releases and keeps it up to date. With Obtainium installed on the phone, open this link there:
+
+[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MarckFp/theo-manager)
+
+Or add the app by hand in Obtainium with the address `https://github.com/MarckFp/theo-manager`.
 
 ## Contributing
 

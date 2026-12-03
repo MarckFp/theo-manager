@@ -2,6 +2,7 @@
 //! an absence (R-012). Rules: `docs/model/m01-people.md`, "Absences".
 
 use crate::people::Directory;
+use theo_i18n::tr;
 
 /// One absence of one person (or of the whole congregation), from and to a date (both included).
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -65,15 +66,15 @@ impl Directory {
     pub fn absence_errors(&self, person: Option<u32>, from: &str, to: &str) -> Vec<(&'static str, String)> {
         let mut e = Vec::new();
         if person.is_some_and(|p| self.person(p).is_none()) {
-            e.push(("person", "Choose a person.".to_string()));
+            e.push(("person", tr("people-error-person")));
         }
         if !valid(from) {
-            e.push(("from", "Enter the first day.".into()));
+            e.push(("from", tr("people-error-first-day")));
         }
         if !valid(to) {
-            e.push(("to", "Enter the last day.".into()));
+            e.push(("to", tr("people-error-last-day")));
         } else if valid(from) && to < from {
-            e.push(("to", "The last day cannot be before the first day.".into()));
+            e.push(("to", tr("people-error-last-before-first")));
         }
         e
     }

@@ -4,10 +4,11 @@
 #   theo-crypto  cryptography (vault, key domains, envelopes, PQC grants and signatures)
 #   theo-app  the app for web, desktop and mobile
 #   theo-db      storage: one Db API over SQLite, IndexedDB and memory (SurrealDB next)
+#   theo-i18n    every text in every UI language (Fluent)
 
 [workspace]
 resolver = "3"
-members = ["theo-crypto", "theo-db", "theo-core", "theo-ui", "theo-app"]
+members = ["theo-crypto", "theo-db", "theo-core", "theo-ui", "theo-app", "theo-i18n"]
 
 # Profiles live here: Cargo ignores profiles in member crates.
 [profile.release]

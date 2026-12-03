@@ -4,6 +4,7 @@
 
 use crate::absences::{Absence, When};
 use crate::people::Directory;
+use theo_i18n::tr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EventKind {
@@ -32,20 +33,21 @@ impl EventKind {
         Self::ALL.into_iter().find(|k| k.value() == s).unwrap_or(EventKind::Custom)
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            EventKind::RegionalConvention => "Regional convention",
-            EventKind::CircuitAssembly => "Circuit assembly",
-            EventKind::Memorial => "Memorial",
-            EventKind::CircuitOverseerVisit => "Circuit overseer's visit",
-            EventKind::Custom => "Custom event",
+            EventKind::RegionalConvention => tr("people-event-kind-regional-convention"),
+            EventKind::CircuitAssembly => tr("people-event-kind-circuit-assembly"),
+            EventKind::Memorial => tr("people-event-kind-memorial"),
+            EventKind::CircuitOverseerVisit => tr("people-event-kind-co-visit"),
+            EventKind::Custom => tr("people-event-kind-custom"),
         }
     }
 
-    /// The title a new event of this kind starts with (empty for a custom event).
-    pub fn default_title(self) -> &'static str {
+    /// The title a new event of this kind starts with, in the language in use (empty for a
+    /// custom event).
+    pub fn default_title(self) -> String {
         match self {
-            EventKind::Custom => "",
+            EventKind::Custom => String::new(),
             k => k.label(),
         }
     }
@@ -117,7 +119,7 @@ impl EventDraft {
         let to = add_days(from, kind.default_days() - 1).unwrap_or_else(|| from.to_string());
         EventDraft {
             kind,
-            title: kind.default_title().into(),
+            title: kind.default_title(),
             description: String::new(),
             from: from.into(),
             to,
@@ -144,7 +146,7 @@ impl EventDraft {
     /// typed is kept).
     pub fn with_kind(mut self, kind: EventKind) -> Self {
         if self.title.trim().is_empty() || self.title == self.kind.default_title() {
-            self.title = kind.default_title().into();
+            self.title = kind.default_title();
         }
         if let Some(to) = add_days(&self.from, kind.default_days() - 1) {
             self.to = to;
@@ -209,21 +211,21 @@ impl Directory {
     pub fn save_event(&mut self, id: Option<u32>, d: &EventDraft) -> Result<u32, Vec<(&'static str, String)>> {
         let mut e = Vec::new();
         if d.title.trim().is_empty() {
-            e.push(("title", "Enter a title.".to_string()));
+            e.push(("title", tr("people-error-title")));
         }
         let from_ok = day_number(&d.from).is_some() && d.from.len() == 10;
         let to_ok = day_number(&d.to).is_some() && d.to.len() == 10;
         if !from_ok {
-            e.push(("from", "Enter the first day.".into()));
+            e.push(("from", tr("people-error-first-day")));
         }
         if !to_ok {
-            e.push(("to", "Enter the last day.".into()));
+            e.push(("to", tr("people-error-last-day")));
         } else if from_ok && d.to < d.from {
-            e.push(("to", "The last day cannot be before the first day.".into()));
+            e.push(("to", tr("people-error-last-before-first")));
         }
         let people: Vec<u32> = d.people.iter().copied().filter(|p| self.person(*p).is_some()).collect();
         if !d.everyone && people.is_empty() {
-            e.push(("people", "Choose at least one person, or make it for the whole congregation.".into()));
+            e.push(("people", tr("people-error-event-people")));
         }
         if !e.is_empty() {
             return Err(e);

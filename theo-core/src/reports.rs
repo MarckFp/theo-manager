@@ -42,6 +42,16 @@ impl ReportStatus {
             ReportStatus::Late => "late",
         }
     }
+
+    /// The status, in the language in use.
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            ReportStatus::Received => "reports-status-received",
+            ReportStatus::NotYet => "reports-status-not-yet",
+            ReportStatus::Missing => "reports-status-missing",
+            ReportStatus::Late => "reports-status-late",
+        })
+    }
 }
 
 /// The status of a missing report of `ym` on day `day` of the current month.
@@ -88,11 +98,11 @@ pub fn service_year_label(start: i32) -> String {
 }
 
 pub fn month_label((y, m): Ym) -> String {
-    format!("{} {y}", crate::prefs::month_name(m))
+    theo_i18n::tr!("dates-month-year", month = crate::prefs::month_name(m), year = y.to_string())
 }
 
 pub fn short_month((_, m): Ym) -> String {
-    crate::prefs::month_name(m)[..3].to_string()
+    theo_i18n::month_short(m)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -148,6 +158,15 @@ impl Kind {
             Kind::Pioneer => "pioneer",
         }
     }
+    /// What the person reports, in the language in use.
+    pub fn label(self) -> String {
+        theo_i18n::tr(match self {
+            Kind::Publisher => "common-publisher",
+            Kind::AuxiliaryMonth => "reports-kind-auxiliary-month",
+            Kind::ContinuousAuxiliary => "common-type-aux-pioneer",
+            Kind::Pioneer => "reports-kind-pioneer",
+        })
+    }
     pub fn reports_hours(self) -> bool {
         self != Kind::Publisher
     }
@@ -196,6 +215,7 @@ impl ReportDraft {
     }
 
     pub fn validate(&self, kind: Kind) -> Vec<(&'static str, String)> {
+        use theo_i18n::tr;
         let mut e = Vec::new();
         let num = |s: &str| -> Option<Result<u32, ()>> {
             let t = s.trim();
@@ -203,28 +223,28 @@ impl ReportDraft {
         };
         if kind.reports_hours() {
             match num(&self.hours) {
-                None => e.push(("hours", "Enter the hours.".to_string())),
-                Some(Err(())) => e.push(("hours", "Enter whole hours, for example 12.".into())),
-                Some(Ok(h)) if h > 744 => e.push(("hours", "A month has at most 744 hours.".into())),
+                None => e.push(("hours", tr("reports-error-enter-hours"))),
+                Some(Err(())) => e.push(("hours", tr!("reports-error-whole-hours", example = 12))),
+                Some(Ok(h)) if h > 744 => e.push(("hours", tr!("reports-error-month-max-hours", max = 744))),
                 _ => {}
             }
         } else if self.took_part.is_empty() {
-            e.push(("took_part", "Choose whether they took part in the ministry.".into()));
+            e.push(("took_part", tr("reports-error-choose-took-part")));
         }
         if kind.has_credit() {
             match num(&self.credit) {
-                Some(Err(())) => e.push(("credit", "Enter whole hours, for example 5.".into())),
-                Some(Ok(c)) if c > CREDIT_MAX => e.push(("credit", format!("Credit hours are at most {CREDIT_MAX} per month."))),
+                Some(Err(())) => e.push(("credit", tr!("reports-error-whole-hours", example = 5))),
+                Some(Ok(c)) if c > CREDIT_MAX => e.push(("credit", tr!("reports-error-credit-max", max = CREDIT_MAX))),
                 _ => {}
             }
         }
         match num(&self.studies) {
-            None => e.push(("studies", "Enter the number of Bible studies (0 if none).".into())),
-            Some(Err(())) => e.push(("studies", "Enter a whole number.".into())),
+            None => e.push(("studies", tr("reports-error-enter-studies"))),
+            Some(Err(())) => e.push(("studies", tr("reports-error-whole-number"))),
             _ => {}
         }
         if self.notes.chars().count() > NOTES_MAX {
-            e.push(("notes", format!("Notes can have at most {NOTES_MAX} characters.")));
+            e.push(("notes", tr!("reports-error-notes-too-long", max = NOTES_MAX)));
         }
         e
     }
@@ -347,12 +367,12 @@ impl Directory {
     }
 
     pub fn save_report(&mut self, person: u32, ym: Ym, d: &ReportDraft) -> Result<(), Vec<(&'static str, String)>> {
-        let Some(p) = self.person(person) else { return Err(vec![("person", "Unknown person.".into())]) };
+        let Some(p) = self.person(person) else { return Err(vec![("person", theo_i18n::tr("reports-error-unknown-person"))]) };
         if ym > reporting_month() {
-            return Err(vec![("month", "Reports are for past months only.".into())]);
+            return Err(vec![("month", theo_i18n::tr("reports-error-future-month"))]);
         }
         if ym < earliest_report_month() {
-            return Err(vec![("month", format!("Reports can be entered or changed for the last {YEARS_BACK} years only."))]);
+            return Err(vec![("month", theo_i18n::tr!("reports-error-too-old", years = YEARS_BACK))]);
         }
         let ty = p.type_in(ym);
         let auxiliary = d.auxiliary && ty == PublisherType::BaptisedPublisher;
@@ -507,7 +527,7 @@ impl Directory {
     pub fn group_stats(&self, months: &[Ym]) -> Vec<GroupStats> {
         let reporters = self.reporters();
         let mut groups: Vec<(Option<u32>, String)> = self.groups_sorted().iter().map(|g| (Some(g.id), g.name.clone())).collect();
-        groups.push((None, "No group".into()));
+        groups.push((None, theo_i18n::tr("common-no-group")));
         groups
             .into_iter()
             .filter_map(|(gid, name)| {

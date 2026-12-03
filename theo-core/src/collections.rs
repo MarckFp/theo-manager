@@ -81,6 +81,58 @@ pub const COLLECTIONS: &[Collection] = &[
 /// field, stored next to it.
 pub const DETAILS: &str = "congregation";
 
+/// The name of a collection in words, in the language in use (the server log names them).
+/// An unknown name is shown as it is, with spaces for underscores.
+pub fn label(collection: &str) -> String {
+    use theo_i18n::tr;
+    match collection {
+        DETAILS => tr("settings-collection-congregation"),
+        "people" => tr("settings-collection-people"),
+        "families" => tr("settings-collection-families"),
+        "groups" => tr("settings-collection-groups"),
+        "labels" => tr("settings-collection-labels"),
+        "absences" => tr("settings-collection-absences"),
+        "access" => tr("settings-collection-access"),
+        "owner" => tr("settings-collection-owner"),
+        "log" => tr("settings-collection-log"),
+        "custom_tasks" => tr("settings-collection-custom-tasks"),
+        "reports" => tr("settings-collection-reports"),
+        "aux_short_months" => tr("settings-collection-aux-short-months"),
+        "aux_plans" => tr("settings-collection-aux-plans"),
+        "attendance" => tr("settings-collection-attendance"),
+        "ministry_log" => tr("settings-collection-ministry-log"),
+        "ministry_carried" => tr("settings-collection-ministry-carried"),
+        "personal_goals" => tr("settings-collection-personal-goals"),
+        "events" => tr("settings-collection-events"),
+        "service_presets" => tr("settings-collection-service-presets"),
+        "service_meetings" => tr("settings-collection-service-meetings"),
+        "notices" => tr("settings-collection-notices"),
+        "witnessing" => tr("settings-collection-witnessing"),
+        "shift_presets" => tr("settings-collection-shift-presets"),
+        "shifts" => tr("settings-collection-shifts"),
+        "midweek_weeks" => tr("settings-collection-midweek-weeks"),
+        "midweek_settings" => tr("settings-collection-midweek-settings"),
+        "weekend_weeks" => tr("settings-collection-weekend-weeks"),
+        "weekend_settings" => tr("settings-collection-weekend-settings"),
+        "talk_settings" => tr("settings-collection-talk-settings"),
+        "other_congregations" => tr("settings-collection-other-congregations"),
+        "visiting_speakers" => tr("settings-collection-visiting-speakers"),
+        "speaker_talks" => tr("settings-collection-speaker-talks"),
+        "outgoing_talks" => tr("settings-collection-outgoing-talks"),
+        "duty_types" => tr("settings-collection-duty-types"),
+        "duty_meetings" => tr("settings-collection-duty-meetings"),
+        "cleaning" => tr("settings-collection-cleaning"),
+        "maintenance_tasks" => tr("settings-collection-maintenance-tasks"),
+        "territories" => tr("settings-collection-territories"),
+        "territory_assignments" => tr("settings-collection-territory-assignments"),
+        "territory_settings" => tr("settings-collection-territory-settings"),
+        "territory_categories" => tr("settings-collection-territory-categories"),
+        "territory_labels" => tr("settings-collection-territory-labels"),
+        "assignment_labels" => tr("settings-collection-assignment-labels"),
+        other => other.replace('_', " "),
+    }
+}
+
 /// The key domain of a collection.
 pub fn domain_of(collection: &str) -> Option<DomainId> {
     COLLECTIONS.iter().find(|c| c.name == collection).map(|c| c.domain)
@@ -99,5 +151,13 @@ mod tests {
         assert_eq!(fields, named, "Directory fields and collections differ");
         assert_eq!(domain_of("weekend_weeks"), Some(DomainId::SCHEDULE));
         assert_eq!(domain_of("nope"), None);
+    }
+
+    #[test]
+    fn every_collection_has_a_name() {
+        for c in COLLECTIONS {
+            // A missing text shows its id.
+            assert!(!label(c.name).starts_with("settings-"), "{} has no name", c.name);
+        }
     }
 }

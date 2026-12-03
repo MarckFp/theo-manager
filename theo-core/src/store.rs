@@ -62,11 +62,11 @@ impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             StoreError::Db(e) => e.fmt(f),
-            StoreError::Crypto(theo_crypto::Error::WrongPasswordOrDamaged) => f.write_str("This password does not unlock the congregation."),
+            StoreError::Crypto(theo_crypto::Error::WrongPasswordOrDamaged) => f.write_str(&theo_i18n::tr("account-wrong-congregation-password")),
             StoreError::Crypto(e) => e.fmt(f),
-            StoreError::Data(e) => write!(f, "The congregation's data could not be read: {e}"),
-            StoreError::NoCongregation => f.write_str("There is no congregation here."),
-            StoreError::Exists => f.write_str("There is already a congregation here."),
+            StoreError::Data(e) => f.write_str(&theo_i18n::tr!("account-data-unreadable", error = e.as_str())),
+            StoreError::NoCongregation => f.write_str(&theo_i18n::tr("account-no-congregation-here")),
+            StoreError::Exists => f.write_str(&theo_i18n::tr("account-congregation-exists")),
         }
     }
 }

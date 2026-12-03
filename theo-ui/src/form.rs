@@ -2,6 +2,7 @@
 
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
+use theo_i18n::tr;
 
 /// A form. Enter submits; the page never reloads. `actions` is rendered in the standard
 /// place: bottom right on larger screens (wide buttons), full width on phones (R-424).
@@ -42,8 +43,8 @@ pub fn Form(
                     r#type: "submit",
                     class: "btn btn-primary btn-circle btn-lg fixed right-4 z-40 shadow-xl shadow-primary/30 transition-transform active:scale-90 md:hidden",
                     style: "bottom: calc(6.25rem + env(safe-area-inset-bottom));",
-                    "aria-label": "Save",
-                    title: "Save",
+                    "aria-label": tr("action-save"),
+                    title: tr("action-save"),
                     IconView { icon: Icon::Save, size: IconSize::Lg }
                 }
             }
@@ -185,7 +186,7 @@ pub fn PasswordInput(
                 button {
                     r#type: "button",
                     class: "btn btn-ghost btn-xs btn-square",
-                    "aria-label": if visible() { "Hide password" } else { "Show password" },
+                    "aria-label": if visible() { tr("ui-password-hide") } else { tr("ui-password-show") },
                     onclick: move |_| visible.set(!visible()),
                     IconView { icon: if visible() { Icon::Hide } else { Icon::Show }, size: IconSize::Sm }
                 }
@@ -200,11 +201,11 @@ pub fn PasswordInput(
 #[component]
 fn StrengthMeter(score: u8) -> Element {
     let (label, color) = match score {
-        0 => ("Very weak", "bg-error"),
-        1 => ("Weak", "bg-error"),
-        2 => ("Fair", "bg-warning"),
-        3 => ("Strong", "bg-success"),
-        _ => ("Very strong", "bg-success"),
+        0 => (tr("ui-password-very-weak"), "bg-error"),
+        1 => (tr("ui-password-weak"), "bg-error"),
+        2 => (tr("ui-password-fair"), "bg-warning"),
+        3 => (tr("ui-password-strong"), "bg-success"),
+        _ => (tr("ui-password-very-strong"), "bg-success"),
     };
     rsx! {
         div { class: "flex items-center gap-2",
@@ -574,8 +575,8 @@ pub fn NumberGrid(
     let aria = move |row: &GridRow, col: &GridColumn, c: usize| {
         let when = row.placeholders.get(c).filter(|p| !p.is_empty()).or(col.hint.as_ref());
         match when {
-            Some(h) => format!("{}, {} ({h})", row.label, col.label),
-            None => format!("{}, {}", row.label, col.label),
+            Some(h) => theo_i18n::tr!("ui-grid-cell-when", row = row.label.clone(), column = col.label.clone(), when = h.clone()),
+            None => theo_i18n::tr!("ui-grid-cell", row = row.label.clone(), column = col.label.clone()),
         }
     };
     rsx! {
@@ -659,8 +660,8 @@ pub fn RuleChecklist(rules: Vec<(String, bool)>) -> Element {
             for (i, (text, ok)) in rules.into_iter().enumerate() {
                 li { key: "{i}", class: if ok { "flex items-center gap-1.5 text-xs text-success" } else { "flex items-center gap-1.5 text-xs text-base-content/60" },
                     IconView { icon: if ok { Icon::Success } else { Icon::Clock }, size: IconSize::Xs }
-                    span { class: "sr-only", if ok { "Done: " } else { "Missing: " } }
-                    "{text}"
+                    span { class: "sr-only", {theo_i18n::tr!(if ok { "ui-rule-met" } else { "ui-rule-missing" }, rule = text.clone())} }
+                    span { "aria-hidden": "true", "{text}" }
                 }
             }
         }

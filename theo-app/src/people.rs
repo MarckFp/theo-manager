@@ -3,6 +3,7 @@
 
 pub use theo_core::people::*;
 use theo_core::prefs::Preferences;
+use theo_i18n::tr;
 use theo_ui::{Facet, FacetOption, FilterSelection, Icon};
 
 /// The tone a label colour is shown with.
@@ -33,8 +34,8 @@ pub const FACET_ACTIVITY: &str = "activity";
 pub const FACET_EMERGENCY: &str = "emergency";
 pub const FACET_LABELS: &str = "labels";
 
-/// (id, label, icon, values) of one filter.
-pub type FacetDef = (&'static str, &'static str, Icon, Vec<(String, String)>);
+/// (id, label, icon, values) of one filter. The label and the value names are shown (translated).
+pub type FacetDef = (&'static str, String, Icon, Vec<(String, String)>);
 
 /// The values a person has for a filter.
 pub type FacetValues<'a> = Box<dyn Fn(&Person) -> Vec<String> + 'a>;
@@ -60,22 +61,32 @@ pub fn standard_facets(dir: &Directory, ids: &[&str]) -> Vec<FacetDef> {
 
 /// Every people filter, in display order.
 fn facet_defs(dir: &Directory) -> Vec<FacetDef> {
-    let v = |a: &str, b: &str| (a.to_string(), b.to_string());
+    let v = |a: &str, id: &str| (a.to_string(), tr(id));
     let mut groups: Vec<(String, String)> = dir.groups.iter().map(|g| (g.id.to_string(), g.name.clone())).collect();
-    groups.push(v("none", "No group"));
+    groups.push(v("none", "common-no-group"));
     vec![
-        (FACET_STATUS, "Status", Icon::User, vec![v("current", "Current"), v("moved-away", "Moved away")]),
-        (FACET_TYPE, "Type", Icon::Users, PublisherType::ALL.iter().map(|t| v(t.value(), t.label())).collect()),
-        (FACET_APPOINTMENT, "Appointment", Icon::Privilege, vec![v("elder", "Elder"), v("ms", "Ministerial servant"), v("none", "No appointment")]),
-        (FACET_GROUP, "Group", Icon::Group, groups),
-        (FACET_ACTIVITY, "Activity", Icon::Report, Activity::ALL.iter().map(|a| v(a.value(), a.label())).collect()),
-        (FACET_GENDER, "Gender", Icon::User, vec![v("male", "Male"), v("female", "Female")]),
-        (FACET_ANOINTED, "Anointed", Icon::Sparkles, vec![v("yes", "Anointed"), v("no", "Not anointed")]),
-        (FACET_CONSENT, "Consent", Icon::Shield, vec![v("yes", "Consent recorded"), v("no", "No consent recorded")]),
-        (FACET_EMERGENCY, "Emergency contact", Icon::Phone, vec![v("yes", "Has emergency contacts"), v("no", "No emergency contact")]),
-        (FACET_LABELS, "Labels", Icon::Tag, {
+        (FACET_STATUS, tr("common-status"), Icon::User, vec![v("current", "users-facet-current"), v("moved-away", "common-moved-away")]),
+        (FACET_TYPE, tr("common-type"), Icon::Users, PublisherType::ALL.iter().map(|t| (t.value().to_string(), t.label())).collect()),
+        (
+            FACET_APPOINTMENT,
+            tr("common-appointment"),
+            Icon::Privilege,
+            vec![v("elder", "common-appointment-elder"), v("ms", "common-appointment-ms"), v("none", "common-no-appointment")],
+        ),
+        (FACET_GROUP, tr("common-group"), Icon::Group, groups),
+        (FACET_ACTIVITY, tr("common-activity"), Icon::Report, Activity::ALL.iter().map(|a| (a.value().to_string(), a.label())).collect()),
+        (FACET_GENDER, tr("common-gender"), Icon::User, vec![v("male", "common-gender-male"), v("female", "common-gender-female")]),
+        (FACET_ANOINTED, tr("common-anointed"), Icon::Sparkles, vec![v("yes", "common-anointed"), v("no", "users-facet-not-anointed")]),
+        (FACET_CONSENT, tr("users-facet-consent"), Icon::Shield, vec![v("yes", "users-facet-consent-yes"), v("no", "users-facet-consent-no")]),
+        (
+            FACET_EMERGENCY,
+            tr("users-facet-emergency"),
+            Icon::Phone,
+            vec![v("yes", "users-facet-emergency-yes"), v("no", "users-facet-emergency-no")],
+        ),
+        (FACET_LABELS, tr("common-labels"), Icon::Tag, {
             let mut l: Vec<(String, String)> = dir.labels.iter().map(|x| (x.id.to_string(), x.name.clone())).collect();
-            l.push(v("none", "No labels"));
+            l.push(v("none", "users-facet-no-labels"));
             l
         }),
     ]
@@ -160,7 +171,7 @@ pub fn facets_for(dir: &Directory, pool: &[&Person], query: &str, sel: &FilterSe
                     FacetOption { value, label, count }
                 })
                 .collect();
-            Facet { id: id.into(), label: label.into(), icon, options }
+            Facet { id: id.into(), label, icon, options }
         })
         .collect()
 }
@@ -199,15 +210,16 @@ pub fn moved_away(dir: &Directory) -> Vec<&Person> {
 pub fn describe(dir: &Directory, query: &str, sel: &FilterSelection) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !query.trim().is_empty() {
-        parts.push(format!("Search: \"{}\"", query.trim()));
+        parts.push(theo_i18n::tr!("users-describe-search", query = query.trim()));
     }
     for (id, label, _, opts) in facet_defs(dir) {
         if let Some(chosen) = sel.get(id).filter(|c| !c.is_empty()) {
             let names: Vec<String> = opts.iter().filter(|(v, _)| chosen.contains(v)).map(|(_, l)| l.clone()).collect();
-            parts.push(format!("{label}: {}", names.join(" or ")));
+            let values = names.join(&tr("users-describe-or"));
+            parts.push(theo_i18n::tr!("users-describe-filter", filter = label, values = values));
         }
     }
-    if parts.is_empty() { "All users".into() } else { parts.join(" · ") }
+    if parts.is_empty() { tr("users-all-users") } else { parts.join(" · ") }
 }
 
 /// Builds a selection (tests).

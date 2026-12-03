@@ -10,6 +10,7 @@
 use crate::people::Directory;
 use crate::privileges::Privilege;
 use std::collections::{BTreeMap, BTreeSet};
+use theo_i18n::tr;
 
 /// The sections of the meeting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -22,13 +23,13 @@ pub enum SectionKind {
 }
 
 impl SectionKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            SectionKind::Treasures => "Treasures from God's Word",
-            SectionKind::Ministry => "Apply yourself to the field ministry",
-            SectionKind::Living => "Living as Christians",
-            SectionKind::Other => "Other",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            SectionKind::Treasures => "meetings-section-treasures",
+            SectionKind::Ministry => "meetings-section-ministry",
+            SectionKind::Living => "meetings-section-living",
+            SectionKind::Other => "common-other",
+        })
     }
 }
 
@@ -87,21 +88,21 @@ impl PartKind {
         Self::ALL.into_iter().find(|k| k.value() == s).unwrap_or(PartKind::Other)
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            PartKind::TreasuresTalk => "Treasures talk",
-            PartKind::SpiritualGems => "Spiritual gems",
-            PartKind::BibleReading => "Bible reading",
-            PartKind::StartingConversation => "Starting a conversation",
-            PartKind::FollowingUp => "Following up",
-            PartKind::MakingDisciples => "Making disciples",
-            PartKind::ExplainingBeliefs => "Explaining your beliefs",
-            PartKind::StudentTalk => "Student talk",
-            PartKind::Discussion => "Field ministry discussion",
-            PartKind::Living => "Living as Christians part",
-            PartKind::BibleStudy => "Congregation Bible Study",
-            PartKind::Other => "Other part",
-        }
+    pub fn label(self) -> String {
+        tr(match self {
+            PartKind::TreasuresTalk => "meetings-kind-treasures-talk",
+            PartKind::SpiritualGems => "meetings-kind-spiritual-gems",
+            PartKind::BibleReading => "meetings-kind-bible-reading",
+            PartKind::StartingConversation => "meetings-kind-starting-conversation",
+            PartKind::FollowingUp => "meetings-kind-following-up",
+            PartKind::MakingDisciples => "meetings-kind-making-disciples",
+            PartKind::ExplainingBeliefs => "meetings-kind-explaining-beliefs",
+            PartKind::StudentTalk => "meetings-kind-student-talk",
+            PartKind::Discussion => "meetings-kind-discussion",
+            PartKind::Living => "meetings-kind-living",
+            PartKind::BibleStudy => "meetings-kind-bible-study",
+            PartKind::Other => "meetings-kind-other",
+        })
     }
 
     /// The privilege the person needs (M-01, privileges). None: any publisher.
@@ -121,11 +122,16 @@ impl PartKind {
         })
     }
 
+    /// Whether the part has a second person (an assistant or a reader).
+    pub fn has_second(self) -> bool {
+        matches!(self, PartKind::StartingConversation | PartKind::FollowingUp | PartKind::MakingDisciples | PartKind::ExplainingBeliefs | PartKind::BibleStudy)
+    }
+
     /// Student demonstrations have an assistant; the Congregation Bible Study has a reader.
-    pub fn second(self) -> Option<&'static str> {
+    pub fn second(self) -> Option<String> {
         match self {
-            PartKind::StartingConversation | PartKind::FollowingUp | PartKind::MakingDisciples | PartKind::ExplainingBeliefs => Some("Assistant"),
-            PartKind::BibleStudy => Some("Reader"),
+            PartKind::StartingConversation | PartKind::FollowingUp | PartKind::MakingDisciples | PartKind::ExplainingBeliefs => Some(tr("meetings-role-assistant")),
+            PartKind::BibleStudy => Some(tr("meetings-role-reader")),
             _ => None,
         }
     }
@@ -243,7 +249,8 @@ pub struct MidweekSettings {
 pub const OPENING_SONG: u32 = 4;
 pub const OPENING_PRAYER: u32 = 1;
 pub const OPENING_COMMENTS: u32 = 1;
-pub const MIDDLE_SONG: u32 = 4;
+/// The middle song, with the change of speakers around it (decided 2026-11-30).
+pub const MIDDLE_SONG: u32 = 7;
 pub const CONCLUDING_COMMENTS: u32 = 3;
 pub const CLOSING_SONG: u32 = 4;
 pub const CLOSING_PRAYER: u32 = 1;
@@ -388,12 +395,12 @@ impl MidweekWeek {
         }
         for p in self.parts() {
             v.push((MwRole::Main(p.id), p.main));
-            if p.kind.second().is_some() {
+            if p.kind.has_second() {
                 v.push((MwRole::Assistant(p.id), p.assistant));
             }
             if self.aux_on && p.kind.in_aux_classroom() {
                 v.push((MwRole::AuxMain(p.id), p.aux));
-                if p.kind.second().is_some() {
+                if p.kind.has_second() {
                     v.push((MwRole::AuxAssistant(p.id), p.aux_assistant));
                 }
             }
@@ -417,17 +424,19 @@ impl MidweekWeek {
 
     /// How a role reads ("Bible reading · auxiliary classroom").
     pub fn role_label(&self, role: MwRole) -> String {
-        let kind = |id: u32| self.part(id).map(|p| p.kind.label()).unwrap_or("Part");
-        let second = |id: u32| self.part(id).and_then(|p| p.kind.second()).unwrap_or("Assistant");
+        let kind = |id: u32| self.part(id).map(|p| p.kind.label()).unwrap_or_else(|| tr("meetings-part"));
+        // The Congregation Bible Study has a reader; the other parts an assistant.
+        let reader = |id: u32| self.part(id).is_some_and(|p| p.kind == PartKind::BibleStudy);
         match role {
-            MwRole::Chairman => "Chairman".into(),
-            MwRole::AuxCounselor => "Auxiliary classroom counselor".into(),
-            MwRole::OpeningPrayer => "Opening prayer".into(),
-            MwRole::ClosingPrayer => "Closing prayer".into(),
-            MwRole::Main(id) => kind(id).into(),
-            MwRole::Assistant(id) => format!("{} · {}", kind(id), second(id).to_lowercase()),
-            MwRole::AuxMain(id) => format!("{} · auxiliary classroom", kind(id)),
-            MwRole::AuxAssistant(id) => format!("{} · {} · auxiliary classroom", kind(id), second(id).to_lowercase()),
+            MwRole::Chairman => tr("common-chairman"),
+            MwRole::AuxCounselor => tr("meetings-role-aux-counselor"),
+            MwRole::OpeningPrayer => tr("meetings-opening-prayer"),
+            MwRole::ClosingPrayer => tr("meetings-closing-prayer"),
+            MwRole::Main(id) => kind(id),
+            MwRole::Assistant(id) if reader(id) => theo_i18n::tr!("meetings-role-part-reader", part = kind(id)),
+            MwRole::Assistant(id) => theo_i18n::tr!("meetings-role-part-assistant", part = kind(id)),
+            MwRole::AuxMain(id) => theo_i18n::tr!("meetings-role-part-aux", part = kind(id)),
+            MwRole::AuxAssistant(id) => theo_i18n::tr!("meetings-role-part-aux-assistant", part = kind(id)),
         }
     }
 
@@ -532,7 +541,7 @@ impl Directory {
                         p.title = None;
                         p.description = None;
                     }
-                    if p.kind.second().is_none() {
+                    if !p.kind.has_second() {
                         p.assistant = None;
                         p.aux_assistant = None;
                     }
@@ -588,12 +597,12 @@ impl Directory {
 
     /// Saves a part (new when `part` is None, in `section`).
     pub fn save_midweek_part(&mut self, monday: &str, section: u32, part: Option<u32>, d: &PartDraft) -> Result<u32, String> {
-        let minutes: u8 = d.minutes.trim().parse().map_err(|_| "Enter the minutes, for example 5.".to_string())?;
+        let minutes: u8 = d.minutes.trim().parse().map_err(|_| tr("meetings-error-minutes"))?;
         if minutes == 0 || minutes > 120 {
-            return Err("A part has 1 to 120 minutes.".into());
+            return Err(tr("meetings-error-minutes-range"));
         }
         let id = self.next_mw_id();
-        let w = self.midweek_week_mut(monday).ok_or("This week has no plan yet.")?;
+        let w = self.midweek_week_mut(monday).ok_or_else(|| tr("meetings-error-no-plan"))?;
         let text = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
         match part.and_then(|p| w.part_mut(p)) {
             Some(p) => {
@@ -606,9 +615,9 @@ impl Directory {
             }
             None => {
                 if d.title.trim().is_empty() {
-                    return Err("Give the part a title.".into());
+                    return Err(tr("meetings-error-part-title"));
                 }
-                let s = w.sections.iter_mut().find(|s| s.id == section).ok_or("This section does not exist any more.")?;
+                let s = w.sections.iter_mut().find(|s| s.id == section).ok_or_else(|| tr("meetings-error-section-gone"))?;
                 s.parts.push(MwPart {
                     id,
                     kind: d.kind.unwrap_or(PartKind::Other),
@@ -637,10 +646,10 @@ impl Directory {
 
     pub fn add_midweek_section(&mut self, monday: &str, title: &str) -> Result<u32, String> {
         if title.trim().is_empty() {
-            return Err("Give the section a title.".into());
+            return Err(tr("meetings-error-section-title"));
         }
         let id = self.next_mw_id();
-        let w = self.midweek_week_mut(monday).ok_or("This week has no plan yet.")?;
+        let w = self.midweek_week_mut(monday).ok_or_else(|| tr("meetings-error-no-plan"))?;
         w.sections.push(MwSection { id, kind: SectionKind::Other, title: Some(title.trim().into()), parts: Vec::new() });
         Ok(id)
     }
@@ -875,7 +884,7 @@ impl Directory {
                 };
                 if let Some(k) = kind {
                     let (d, roles) = if k == NoticeKind::Cancelled { (before.0.clone(), was) } else { (date.clone(), is) };
-                    self.notify(p, k, AssignmentKind::MidweekMeeting, w.id, &d, None, format!("Midweek meeting · {}", roles.join(", ")));
+                    self.notify(p, k, AssignmentKind::MidweekMeeting, w.id, &d, None, format!("{} · {}", tr("common-midweek-meeting"), roles.join(", ")));
                 }
             }
             if let Some(x) = self.midweek_week_mut(monday) {
@@ -1048,8 +1057,8 @@ mod tests {
         let first = w.parts().next().map(|p| p.id).unwrap_or(0);
         assert_eq!(t.part(first).map(hhmm).as_deref(), Some("19:06"));
         assert_eq!(t.middle_song.map(hhmm).as_deref(), Some("19:35"));
-        // Middle song 4, Living 15 + 30, concluding 3, song 4, prayer 1.
-        assert_eq!(hhmm(t.end), "20:32");
+        // Middle song 7, Living 15 + 30, concluding 3, song 4, prayer 1.
+        assert_eq!(hhmm(t.end), "20:35");
     }
 
     #[test]
