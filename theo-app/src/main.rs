@@ -17,6 +17,7 @@ mod platform;
 mod state;
 mod territories;
 mod territory_card;
+mod timer;
 mod widgets;
 // The domain lives in theo-core; these keep the `crate::module` paths the screens use.
 pub use theo_core::{absences, access, attendance, events, midweek, ministry, prefs, privileges, public_witnessing, reports, service_meetings, tasks};
@@ -32,15 +33,35 @@ fn main() {
     prefs::set_device_locale(&sys_locale::get_locale().unwrap_or_default());
     // Before the router starts: it drops the fragment, where invite links keep their token.
     platform::capture_location_fragment();
-    // Windows and Linux: no menu bar (Dioxus adds "Window" and "Edit"; the webview handles
-    // Ctrl+C, V, X and Z itself). macOS keeps it: its menu bar is what makes Cmd+C, V and Q work.
-    #[cfg(all(feature = "desktop", any(target_os = "windows", target_os = "linux")))]
+    #[cfg(feature = "desktop")]
     {
-        dioxus::LaunchBuilder::desktop().with_cfg(dioxus::desktop::Config::new().with_menu(None::<dioxus::desktop::muda::Menu>)).launch(App);
+        let cfg = dioxus::desktop::Config::new().with_custom_head(SPLASH_HEAD.to_string());
+        // Windows and Linux: no menu bar (Dioxus adds "Window" and "Edit"; the webview handles
+        // Ctrl+C, V, X and Z itself). macOS keeps it: its menu bar makes Cmd+C, V and Q work.
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        let cfg = cfg.with_menu(None::<dioxus::desktop::muda::Menu>);
+        dioxus::LaunchBuilder::desktop().with_cfg(cfg).launch(App);
     }
-    #[cfg(not(all(feature = "desktop", any(target_os = "windows", target_os = "linux"))))]
+    #[cfg(all(feature = "mobile", not(feature = "desktop")))]
+    dioxus::LaunchBuilder::mobile().with_cfg(dioxus::mobile::Config::new().with_custom_head(SPLASH_HEAD.to_string())).launch(App);
+    #[cfg(not(any(feature = "desktop", feature = "mobile")))]
     dioxus::launch(App);
 }
+
+/// Desktop and phone apps: the page the webview shows until the first screen is drawn. Its
+/// background is the app's (light or dark, from the system), with the app icon in the middle,
+/// so the app does not flash white while it starts. The icon goes once the app fills `#main`.
+#[cfg(any(feature = "desktop", feature = "mobile"))]
+const SPLASH_HEAD: &str = concat!(
+    "<style>html,body{margin:0;background:#ffffff}",
+    "@media (prefers-color-scheme: dark){html,body{background:#18181b}}",
+    "#main:empty{min-height:100vh;background:center/96px no-repeat url(\"data:image/svg+xml;utf8,",
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E",
+    "%3Cstop offset='0' stop-color='%233756d6'/%3E%3Cstop offset='1' stop-color='%2315ba81'/%3E%3C/linearGradient%3E%3C/defs%3E",
+    "%3Crect width='1024' height='1024' rx='184' fill='url(%23g)'/%3E",
+    "%3Cpath d='M325 379H699M512 379V699M405 699H619' fill='none' stroke='white' stroke-width='60' stroke-linecap='round'/%3E%3C/svg%3E\")}",
+    "</style>"
+);
 
 /// All routes. Logged-in screens live under `/app` inside `AppLayout`.
 #[derive(Routable, Clone, Debug, PartialEq)]
@@ -70,6 +91,12 @@ pub enum Route {
             /// My ministry (home page button): daily log and sending the report (src/ministry.rs).
             #[route("/me/ministry")]
             MyMinistryPage {},
+            /// My ministry with today's log open (a shortcut of the installed app).
+            #[route("/me/ministry/today")]
+            MyMinistryToday {},
+            /// My ministry with the timer started (a shortcut of the installed app).
+            #[route("/me/ministry/timer")]
+            MyMinistryTimer {},
             /// Settings of the open congregation (cog in the congregation switcher).
             #[route("/settings")]
             SettingsPage {},
@@ -172,7 +199,7 @@ fn App() -> Element {
     platform::set_document_language(lang);
     rsx! {
         document::Link { rel: "icon", r#type: "image/svg+xml", href: FAVICON }
-        ThemeRoot { theme: (state.theme)(),
+        ThemeRoot { theme: (state.theme)(), light: (state.light_theme)(), dark: (state.dark_theme)(),
             // *Stay unlocked* reopens the congregation after a reload before any screen decides
             // where to go (otherwise the router would send you to log in first).
             if (state.restoring)() {

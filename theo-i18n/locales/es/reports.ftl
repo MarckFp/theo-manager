@@ -309,3 +309,18 @@ reports-widget-events = Próximos eventos
 reports-widget-away = Ausentes esta semana
 reports-widget-attendance = Asistencia a las reuniones
 reports-widget-duties = Tareas de esta semana
+
+# Cronómetro de la predicación
+reports-timer = Cronómetro de la predicación
+reports-timer-today = Predicación de hoy
+reports-timer-help = Inícialo al salir a predicar; sigue contando con la app cerrada.
+reports-timer-running = Contando
+reports-timer-paused = En pausa
+reports-timer-start = Iniciar
+reports-timer-resume = Reanudar
+reports-timer-pause = Pausar
+reports-timer-add = Agregar a hoy
+reports-timer-added = { $time } agregado a hoy.
+reports-timer-reset = Reiniciar
+reports-timer-reset-title = ¿Reiniciar el cronómetro?
+reports-timer-reset-message = El tiempo contado ({ $time }) no se agrega a tu registro.

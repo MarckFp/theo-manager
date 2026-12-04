@@ -204,6 +204,9 @@ pub struct AppState {
     /// Congregation to preselect on the unlock screen.
     pub preselect: Signal<Option<String>>,
     pub theme: Signal<Theme>,
+    /// The themes of the light and the dark mode (theo-ui names; ours by default).
+    pub light_theme: Signal<String>,
+    pub dark_theme: Signal<String>,
     layouts: Signal<HashMap<String, Vec<WidgetLayout>>>,
     /// People, families and groups per congregation (MOCK of M-01 / M-09).
     directories: Signal<HashMap<String, Directory>>,
@@ -270,6 +273,8 @@ impl AppState {
             unlocked: Signal::new(None),
             preselect: Signal::new(None),
             theme: Signal::new(Theme::System),
+            light_theme: Signal::new(theo_ui::THEO_LIGHT.to_string()),
+            dark_theme: Signal::new(theo_ui::THEO_DARK.to_string()),
             layouts: Signal::new(HashMap::new()),
             directories: Signal::new(HashMap::new()),
             stores: Signal::new(HashMap::new()),
@@ -311,7 +316,26 @@ impl AppState {
     }
 
     /// The accounts and Local congregations stored on this device.
+    /// The look chosen on this device: mode, light theme, dark theme (one line each).
+    fn load_theme(&mut self) {
+        let Some(text) = crate::platform::device_get(THEME_KEY) else { return };
+        let mut lines = text.lines();
+        self.theme.set(Theme::parse(lines.next().unwrap_or("")));
+        let known = |name: &str, ours: &str, list: &[&str]| if name == ours || list.contains(&name) { name.to_string() } else { ours.to_string() };
+        self.light_theme.set(known(lines.next().unwrap_or(""), theo_ui::THEO_LIGHT, &theo_ui::LIGHT_THEMES));
+        self.dark_theme.set(known(lines.next().unwrap_or(""), theo_ui::THEO_DARK, &theo_ui::DARK_THEMES));
+    }
+
+    /// Changes the look on this device and remembers it.
+    pub fn set_look(&mut self, mode: Theme, light: &str, dark: &str) {
+        self.theme.set(mode);
+        self.light_theme.set(light.to_string());
+        self.dark_theme.set(dark.to_string());
+        crate::platform::device_set(THEME_KEY, Some(&format!("{}\n{light}\n{dark}", mode.as_str())));
+    }
+
     fn load_device(&mut self) {
+        self.load_theme();
         let reg = crate::local::Registry::load();
         for a in reg.accounts {
             self.accounts.write().push(Account {
@@ -1984,6 +2008,9 @@ fn passkey_record(key: &str) -> Option<serde_json::Value> {
     crate::platform::device_get(key).and_then(|t| serde_json::from_str(&t).ok())
 }
 
+/// The look of this device (`AppState::set_look`).
+const THEME_KEY: &str = "theo-manager.theme";
+
 /// *Stay unlocked*, in minutes (0: lock when the app is closed or reloaded).
 const STAY_KEY: &str = "theo-manager.stay-unlocked";
 
@@ -2028,9 +2055,17 @@ impl Profile {
     }
 }
 
-/// A home layout as text: `id cols rows` per widget, one per line, in order.
+/// A home layout as text: `id cols rows x y` per widget (its place on the 4-column grid), one per
+/// line, in order. Older layouts have no place: the first free one is used.
 fn layout_text(layout: &[WidgetLayout]) -> String {
-    layout.iter().map(|w| format!("{} {} {}", w.id, w.cols, w.rows)).collect::<Vec<_>>().join("\n")
+    layout
+        .iter()
+        .map(|w| match w.pos {
+            Some((x, y)) => format!("{} {} {} {x} {y}", w.id, w.cols, w.rows),
+            None => format!("{} {} {}", w.id, w.cols, w.rows),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Remembers the home widgets of a congregation on this device: `id cols rows` per line, in
@@ -2050,7 +2085,11 @@ fn load_layout(congregation: &str) -> Option<Vec<WidgetLayout>> {
             let d = crate::widgets::find(parts.next()?)?;
             let cols = parts.next().and_then(|c| c.parse().ok()).unwrap_or(d.cols);
             let rows = parts.next().and_then(|r| r.parse().ok()).unwrap_or(d.rows);
-            Some(WidgetLayout::new(d.id, d.title, d.icon, cols, rows))
+            let w = WidgetLayout::new(d.id, crate::widgets::title(d.id), d.icon, cols, rows);
+            match (parts.next().and_then(|x| x.parse::<u8>().ok()), parts.next().and_then(|y| y.parse::<u16>().ok())) {
+                (Some(x), Some(y)) => Some(w.at(x, y)),
+                _ => Some(w),
+            }
         })
         .collect();
     (!list.is_empty()).then_some(list)

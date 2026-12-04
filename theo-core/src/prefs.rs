@@ -140,6 +140,14 @@ pub fn set_device_locale(locale: &str) {
     let _ = DEVICE_LOCALE.set(locale.to_lowercase());
 }
 
+/// The device's language code (`"es"` for `"es-MX"`), whether or not the app's texts exist in
+/// it (the meeting language may be one the app is not translated into, like Italian).
+pub fn device_language_code() -> String {
+    let locale = DEVICE_LOCALE.get().map(String::as_str).unwrap_or("");
+    let code = locale.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    if code.is_empty() { "en".to_string() } else { code }
+}
+
 /// The device language, if the app offers it; otherwise English.
 pub fn detected_language() -> String {
     let locale = DEVICE_LOCALE.get().map(String::as_str).unwrap_or("");

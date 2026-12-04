@@ -305,3 +305,66 @@ fn the_tablet_rail_opens_sections_on_click_and_pages_on_hover() -> Result<(), St
     b.wait("location.pathname === '/app/users'", 10)?;
     Ok(())
 }
+
+/// On a wide screen a widget can be dropped on an empty cell: it stays there, with a gap above.
+#[test]
+fn a_widget_can_be_left_with_empty_space() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    // Tall enough that the whole drag stays in the window (events outside it are not delivered).
+    b.size(1440, 2000)?;
+    b.click("Customize")?;
+    // The first widget's place, then drag it far down (below the others).
+    let place = |b: &mut Browser| b.eval(r"(() => { const w = document.querySelector('[data-placed]:not(.theo-dash-ghost)'); return [getComputedStyle(w).getPropertyValue('--x').trim(), getComputedStyle(w).getPropertyValue('--y').trim(), w.innerText.split('\n')[0]]; })()");
+    let before = place(&mut b)?;
+    let title = before[2].as_str().unwrap_or_default().to_string();
+    let rows = b.eval("Math.max(...[...document.querySelectorAll('[data-placed]')].map(w => +getComputedStyle(w).getPropertyValue('--y') + +w.dataset.rows))")?.as_f64().unwrap_or(4.0);
+    let handle = "[data-placed] button[aria-label^='Move']";
+    b.drag(handle, 0.0, (rows + 1.0) * 176.0)?;
+    let after = b.eval(&format!("(() => {{ const w = [...document.querySelectorAll('[data-placed]')].find(w => w.innerText.startsWith({title:?})); return +getComputedStyle(w).getPropertyValue('--y'); }})()"))?.as_f64().unwrap_or(0.0);
+    if after <= rows {
+        return Err(format!("{title} is at row {after}, expected below row {rows} (an empty row between)"));
+    }
+    // A row without widgets stays between it and the others.
+    let used = b.eval("[...new Set([...document.querySelectorAll('[data-placed]')].flatMap(w => { const y = +getComputedStyle(w).getPropertyValue('--y'); return [...Array(+w.dataset.rows).keys()].map(i => y + i); }))]")?;
+    let used: Vec<f64> = used.as_array().cloned().unwrap_or_default().iter().filter_map(|v| v.as_f64()).collect();
+    if !(1..after as i64).any(|r| !used.contains(&(r as f64))) {
+        return Err(format!("no empty row: rows used {used:?}"));
+    }
+    Ok(())
+}
+
+/// Makes the screenshots of the installable web app (PWA) from the demo, into
+/// `THEO_E2E_SCREENSHOTS` (normally `theo-app/icons/screenshots`). Run it by hand when the screens
+/// change: `cargo test -p theo-e2e --test browser pwa_screenshots -- --ignored`.
+#[test]
+#[ignore]
+fn pwa_screenshots() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let Some(out) = std::env::var_os("THEO_E2E_SCREENSHOTS").map(std::path::PathBuf::from) else {
+        eprintln!("THEO_E2E_SCREENSHOTS is not set: skipped");
+        return Ok(());
+    };
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.eval("localStorage.setItem('theo-manager.theme', 'light'); true")?;
+    // Wide: the home page, the midweek meeting and the field service reports.
+    b.size(1280, 800)?;
+    for (page, name) in [("/app", "wide-home"), ("/app/meetings/midweek", "wide-midweek"), ("/app/ministry/reports", "wide-reports")] {
+        b.go(page)?;
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        b.screenshot(&out.join(format!("{name}.png")))?;
+    }
+    // Narrow: the phone layout of the home page and of My ministry.
+    b.size_phone(412, 892)?;
+    for (page, name) in [("/app", "narrow-home"), ("/app/me/ministry", "narrow-ministry")] {
+        b.go(page)?;
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        b.screenshot(&out.join(format!("{name}.png")))?;
+    }
+    Ok(())
+}

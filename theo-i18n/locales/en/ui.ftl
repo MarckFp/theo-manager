@@ -162,3 +162,6 @@ ui-colour-grey = Grey
 
 # Landing footer
 ui-landing-privacy = End-to-end encrypted · No trackers
+
+# Themes
+ui-theme-theo = Theo (default)

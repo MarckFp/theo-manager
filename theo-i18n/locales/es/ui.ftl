@@ -156,3 +156,6 @@ ui-colour-grey = Gris
 
 # Pie de la página de inicio
 ui-landing-privacy = Cifrado de extremo a extremo · Sin rastreadores
+
+# Temas
+ui-theme-theo = Theo (predeterminado)

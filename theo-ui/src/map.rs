@@ -637,9 +637,10 @@ pub fn MapView(
     let mut end3 = end.clone();
 
     // ----- drawing -----
+    // Before the size is known, the tiles of a typical size (better than an empty map).
     let tiles_shown: Vec<(String, f64, f64)> = match &tiles {
-        Some(t) if w > 0.0 => tile_grid(t, view, mw, mh),
-        _ => Vec::new(),
+        Some(t) => tile_grid(t, view, mw, mh),
+        None => Vec::new(),
     };
     let height = match size {
         MapSize::Sm => "h-56",
@@ -758,9 +759,17 @@ pub fn MapView(
             "data-scroll-lock": if full() { Some("true") } else { None },
             onmounted: move |e| {
                 let d = e.data();
+                // The size can still be 0 right after mounting (the Android webview lays out
+                // later), and resize events do not reach every platform: ask again for a moment.
                 spawn(async move {
-                    if let Ok(r) = d.get_client_rect().await {
-                        box_size.set((r.width(), r.height()));
+                    for _ in 0..20 {
+                        if let Ok(r) = d.get_client_rect().await
+                            && r.width() > 0.0
+                        {
+                            box_size.set((r.width(), r.height()));
+                            break;
+                        }
+                        crate::sleep(std::time::Duration::from_millis(150)).await;
                     }
                 });
             },

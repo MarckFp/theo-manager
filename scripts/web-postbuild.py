@@ -114,6 +114,28 @@ def make_pwa(public: Path, base: str, version: str, icons: Path) -> None:
             {"src": base + "icons/icon-maskable.png", "sizes": "1024x1024", "type": "image/png", "purpose": "maskable"},
         ],
     }
+    # Long-press shortcuts of the installed app: log today's ministry, start the timer.
+    manifest["shortcuts"] = [
+        {"name": "Log today's ministry", "short_name": "Log today", "url": base + "app/me/ministry/today",
+         "icons": [{"src": base + "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+        {"name": "Start the ministry timer", "short_name": "Timer", "url": base + "app/me/ministry/timer",
+         "icons": [{"src": base + "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+    ]
+    # Screenshots for the install dialog (theo-app/icons/screenshots, made from the demo by the
+    # ignored browser test `pwa_screenshots`): wide-*.png for computers, narrow-*.png for phones.
+    shots = icons.parent / "screenshots"
+    if shots.is_dir():
+        manifest["screenshots"] = []
+        for f in sorted(shots.glob("*.png")):
+            shutil.copyfile(f, out / f"screenshot-{f.name}")
+            wide = f.name.startswith("wide")
+            manifest["screenshots"].append({
+                "src": base + f"icons/screenshot-{f.name}",
+                "sizes": "1280x800" if wide else "412x892",
+                "type": "image/png",
+                "form_factor": "wide" if wide else "narrow",
+                "label": f.stem.split("-", 1)[-1].replace("-", " ").capitalize(),
+            })
     (public / "manifest.webmanifest").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     # Keep every file of the app (not source maps, not 404.html which is the same as index.html).

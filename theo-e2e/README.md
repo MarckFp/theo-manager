@@ -11,6 +11,7 @@ push (job *Browser tests*).
 | `a_local_account_creates_a_congregation` | A new account on this device creates a Local congregation (stored in the browser) and adds a person. |
 | `an_export_file_starts_a_new_congregation` | An export of the demo creates a new congregation in the wizard (*From an export file*), with all its people. |
 | `the_tablet_rail_opens_sections_on_click_and_pages_on_hover` | At tablet width, hovering a section in the icon rail shows its pages and clicking it opens the section. |
+| `a_widget_can_be_left_with_empty_space` | On a wide screen a home widget dropped on an empty cell stays there, leaving a gap. |
 | `the_home_layout_follows_a_cloud_account` | Cloud only: the home layout arranged on one device shows on a second device of the same account. |
 
 ## Run them

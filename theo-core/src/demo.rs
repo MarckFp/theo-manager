@@ -863,6 +863,7 @@ fn demo_reports(patterns: &[(u32, PublisherType, [Option<bool>; 6])]) -> (Vec<Re
                 studies,
                 auxiliary,
                 notes: (id == 16 && back == 2).then(|| "Witnessed by letter while recovering from surgery.".to_string()),
+                publisher_type: None,
             });
         }
     }

@@ -52,14 +52,30 @@ fn days_in_month((y, m): Ym) -> u32 {
     (b - a) as u32
 }
 
-/// `/app/me/ministry`
+/// `/app/me/ministry/today`: My ministry with today's log open.
 #[component]
-pub fn MyMinistryPage() -> Element {
+pub fn MyMinistryToday() -> Element {
+    rsx! { MyMinistryPage { open: "today" } }
+}
+
+/// `/app/me/ministry/timer`: My ministry with the timer started.
+#[component]
+pub fn MyMinistryTimer() -> Element {
+    rsx! { MyMinistryPage { open: "timer" } }
+}
+
+/// `/app/me/ministry`. `open`: "today" opens today's log, "timer" starts the timer (shortcuts).
+#[component]
+pub fn MyMinistryPage(#[props(default)] open: String) -> Element {
     let state = use_app_state();
     let navigator = navigator();
     let prefs = state.preferences();
     let mut month = use_signal(this_month);
-    let mut editing = use_signal(|| None::<u32>);
+    let mut editing = use_signal(|| if open == "today" { Some(crate::prefs::today().2) } else { None });
+    if open == "timer" {
+        // Once, when the page opens from the shortcut.
+        use_hook(|| crate::timer::start(&state));
+    }
     let mut sending = use_signal(|| false);
     let mut goal_dialog = use_signal(|| false);
     // Opened from the home page (button and widget), like My assignments.
@@ -195,6 +211,9 @@ pub fn MyMinistryPage() -> Element {
                         }
                     }
                 }
+            }
+            Card { title: tr("reports-timer"), icon: Icon::Timer,
+                TimerCard { person: me }
             }
             Card { title: tr("reports-days"), icon: Icon::Calendar,
                 Text { tone: TextTone::Small, {tr("reports-days-help")} }
@@ -436,5 +455,114 @@ fn GoalDialog(person: u32, onclose: EventHandler<()>) -> Element {
                 TextInput { kind: InputKind::Count, value: hours(), placeholder: "10", oninput: move |v| hours.set(v) }
             }
         }
+    }
+}
+
+/// The ministry timer (My ministry and its home widget): start, pause, add the counted time to
+/// today's log, or reset. It keeps counting while the app is closed (`crate::timer`).
+#[component]
+pub(super) fn TimerCard(person: u32, #[props(default)] compact: bool) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let mut timer = use_signal(|| crate::timer::load(&state));
+    let mut now = use_signal(crate::platform::now_secs);
+    let mut confirm_reset = use_signal(|| false);
+    use_future(move || async move {
+        loop {
+            theo_ui::sleep(std::time::Duration::from_secs(1)).await;
+            now.set(crate::platform::now_secs());
+        }
+    });
+    let t = timer();
+    let seconds = t.seconds(now());
+    let status = if t.running() { tr("reports-timer-running") } else if seconds > 0 { tr("reports-timer-paused") } else { tr("reports-timer-help") };
+    let start = move |_| {
+        crate::timer::start(&state);
+        timer.set(crate::timer::load(&state));
+        now.set(crate::platform::now_secs());
+    };
+    let pause = move |_| {
+        crate::timer::pause(&state);
+        timer.set(crate::timer::load(&state));
+    };
+    let add = move |_| {
+        match crate::timer::add_to_today(&mut state, person) {
+            Ok(minutes) => toaster.success(tr!("reports-timer-added", time = hm(minutes))),
+            Err(e) => toaster.error(e),
+        }
+        timer.set(crate::timer::load(&state));
+    };
+    let reset_dialog = rsx! {
+        ConfirmDialog {
+            open: confirm_reset(),
+            title: tr("reports-timer-reset-title"),
+            message: tr!("reports-timer-reset-message", time = crate::timer::clock(seconds)),
+            confirm: Action::Delete,
+            oncancel: move |_| confirm_reset.set(false),
+            onconfirm: move |_| {
+                crate::timer::save(&state, crate::timer::Timer::default());
+                timer.set(crate::timer::Timer::default());
+                confirm_reset.set(false);
+            },
+        }
+    };
+    // The home widget: the clock and icon buttons, so it fits one cell.
+    if compact {
+        return rsx! {
+            Stack { gap: Gap::Xs,
+                Cluster { justify: Justify::Between,
+                    Heading { level: HeadingLevel::H2, "{crate::timer::clock(seconds)}" }
+                    Cluster { gap: Gap::Xs,
+                        if t.running() {
+                            IconButton { icon: Icon::Pause, label: tr("reports-timer-pause"), onclick: pause }
+                        } else {
+                            IconButton { icon: Icon::Play, label: if seconds > 0 { tr("reports-timer-resume") } else { tr("reports-timer-start") }, active: true, onclick: start }
+                        }
+                        if seconds >= 60 {
+                            IconButton { icon: Icon::Check, label: tr("reports-timer-add"), onclick: add }
+                        }
+                        if seconds > 0 {
+                            IconButton { icon: Icon::Undo, label: tr("reports-timer-reset"), onclick: move |_| confirm_reset.set(true) }
+                        }
+                    }
+                }
+                Text { tone: TextTone::Small, "{status}" }
+            }
+            {reset_dialog}
+        };
+    }
+    rsx! {
+        Stack { gap: Gap::Sm,
+            StatTile { label: tr("reports-timer-today"), value: crate::timer::clock(seconds), icon: Icon::Timer, delta: status }
+            Cluster { gap: Gap::Sm,
+                if t.running() {
+                    Button {
+                        icon: Icon::Pause,
+                        variant: ButtonVariant::Secondary,
+                        onclick: pause,
+                        {tr("reports-timer-pause")}
+                    }
+                } else {
+                    Button {
+                        icon: Icon::Play,
+                        variant: ButtonVariant::Primary,
+                        onclick: start,
+                        if seconds > 0 { {tr("reports-timer-resume")} } else { {tr("reports-timer-start")} }
+                    }
+                }
+                if seconds >= 60 {
+                    Button {
+                        icon: Icon::Check,
+                        variant: ButtonVariant::Secondary,
+                        onclick: add,
+                        {tr("reports-timer-add")}
+                    }
+                }
+                if seconds > 0 {
+                    Button { icon: Icon::Undo, variant: ButtonVariant::Ghost, onclick: move |_| confirm_reset.set(true), {tr("reports-timer-reset")} }
+                }
+            }
+        }
+        {reset_dialog}
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: the system splash screen in the app's colours, with the app icon. -->
+<resources>
+    <color name="theo_background">#FFFFFF</color>
+    <style name="AppTheme" parent="@style/Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/theo_background</item>
+        <item name="android:statusBarColor">@color/theo_background</item>
+        <item name="android:navigationBarColor">@color/theo_background</item>
+        <item name="android:windowSplashScreenBackground">@color/theo_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+    </style>
+</resources>

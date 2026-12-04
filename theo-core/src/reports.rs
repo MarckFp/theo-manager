@@ -105,6 +105,10 @@ pub fn short_month((_, m): Ym) -> String {
     theo_i18n::month_short(m)
 }
 
+/// From this day of the month a missing report of the reporting month makes the person irregular
+/// or inactive (before it, the report may still come).
+pub const MISSING_FROM_DAY: u32 = 15;
+
 // ---------------------------------------------------------------------------------------------
 // Report
 // ---------------------------------------------------------------------------------------------
@@ -119,6 +123,10 @@ pub struct Report {
     pub studies: u32,
     pub auxiliary: bool,
     pub notes: Option<String>,
+    /// The person's publisher type in that month, when the report was saved (M-10). Reports
+    /// from before 2026-12-04 do not have it.
+    #[serde(default)]
+    pub publisher_type: Option<crate::people::PublisherType>,
 }
 
 impl Report {
@@ -321,7 +329,29 @@ impl Directory {
     /// What the person reports for `ym`: from their publisher type **in that month** (a
     /// publisher who became a pioneer later keeps reporting "took part" for the months before).
     pub fn kind_for(&self, p: &Person, ym: Ym) -> Kind {
-        Kind::of(p.type_in(ym), self.is_aux(p.id, ym))
+        Kind::of(self.type_for_month(p, ym), self.is_aux(p.id, ym))
+    }
+
+    /// The person's publisher type for the report of `ym`: the type saved with the report, else
+    /// their type in that month. A report from before types were saved that has hours while that
+    /// type reports none (a past pioneer whose type changed without a "Type since"): a regular
+    /// pioneer with credit hours, else a continuous auxiliary pioneer (or a monthly auxiliary
+    /// pioneer when marked so), so its hours stay shown and kept.
+    pub fn type_for_month(&self, p: &Person, ym: Ym) -> PublisherType {
+        let now = p.type_in(ym);
+        match self.report(p.id, ym) {
+            Some(Report { publisher_type: Some(t), .. }) => *t,
+            Some(r) if r.hours.is_some() && !Kind::of(now, r.auxiliary).reports_hours() => {
+                if r.credit.is_some() {
+                    PublisherType::RegularPioneer
+                } else if r.auxiliary {
+                    PublisherType::BaptisedPublisher
+                } else {
+                    PublisherType::ContinuousAuxiliaryPioneer
+                }
+            }
+            _ => now,
+        }
     }
 
     /// Plans (or removes) monthly auxiliary pioneering. Baptised publishers only.
@@ -374,7 +404,7 @@ impl Directory {
         if ym < earliest_report_month() {
             return Err(vec![("month", theo_i18n::tr!("reports-error-too-old", years = YEARS_BACK))]);
         }
-        let ty = p.type_in(ym);
+        let ty = self.type_for_month(p, ym);
         let auxiliary = d.auxiliary && ty == PublisherType::BaptisedPublisher;
         let kind = Kind::of(ty, auxiliary);
         let errors = d.validate(kind);
@@ -393,6 +423,7 @@ impl Directory {
             studies: n(&d.studies).unwrap_or(0),
             auxiliary,
             notes: (!d.notes.trim().is_empty()).then(|| d.notes.trim().to_string()),
+            publisher_type: Some(ty),
         };
         if report.hours.is_some() {
             report.took_part = report.total() > 0;
@@ -480,10 +511,15 @@ impl Directory {
     /// Activity over the last 6 complete months. `None` for non-publishers, people who moved
     /// away, and publishers without any report yet.
     pub fn activity(&self, p: &Person) -> Option<Activity> {
+        self.activity_on(p, crate::prefs::today().2)
+    }
+
+    /// [`Directory::activity`] on day `day` of the current month.
+    pub fn activity_on(&self, p: &Person, day: u32) -> Option<Activity> {
         if !p.publisher_type.is_publisher() || p.moved_away.is_some() {
             return None;
         }
-        let counted: Vec<bool> = self.last_six(p.id).into_iter().flatten().collect();
+        let counted: Vec<bool> = self.last_six_on(p.id, day).into_iter().flatten().collect();
         if counted.is_empty() {
             None
         } else if counted.iter().all(|x| *x) {
@@ -496,14 +532,23 @@ impl Directory {
     }
 
     /// The last 6 complete months, oldest first: `Some(true)` took part, `Some(false)` no report
-    /// or did not take part, `None` before the first report.
+    /// or did not take part, `None` before the first report. The reporting month without a
+    /// report does not count before the 15th (the report may still come); a report saying the
+    /// person did not take part counts at once.
     pub fn last_six(&self, person: u32) -> [Option<bool>; 6] {
+        self.last_six_on(person, crate::prefs::today().2)
+    }
+
+    /// [`Directory::last_six`] on day `day` of the current month.
+    pub fn last_six_on(&self, person: u32, day: u32) -> [Option<bool>; 6] {
         let last = reporting_month();
         let first = self.first_report(person);
         std::array::from_fn(|i| {
             let ym = shift(last, i as i32 - 5);
+            let report = self.report(person, ym);
             match first {
-                Some(f) if ym >= f => Some(self.report(person, ym).is_some_and(Report::participated)),
+                Some(_) if ym == last && report.is_none() && day < MISSING_FROM_DAY => None,
+                Some(f) if ym >= f => Some(report.is_some_and(Report::participated)),
                 _ => None,
             }
         })
@@ -620,6 +665,55 @@ mod tests {
         for ty in [PublisherType::RegularPioneer, PublisherType::SpecialPioneer, PublisherType::Missionary] {
             assert!(Kind::of(ty, false).has_credit());
         }
+    }
+
+    #[test]
+    fn a_past_pioneer_keeps_the_hours_of_old_reports() {
+        let mut d = crate::demo::demo_directory(12);
+        let last = reporting_month();
+        let old = shift(last, -3);
+        let Some(p) = d.people.iter().find(|p| p.publisher_type == PublisherType::RegularPioneer).cloned() else { panic!("a pioneer") };
+        let pioneer = ReportDraft { hours: "52".into(), credit: "5".into(), ..Default::default() };
+        assert!(d.save_report(p.id, old, &pioneer).is_ok());
+        assert_eq!(d.report(p.id, old).and_then(|r| r.publisher_type), Some(PublisherType::RegularPioneer));
+        // Now a baptised publisher, from this month, without a type history (as before histories).
+        if let Some(x) = d.people.iter_mut().find(|x| x.id == p.id) {
+            x.publisher_type = PublisherType::BaptisedPublisher;
+            x.type_history.clear();
+        }
+        let q = d.person(p.id).cloned().unwrap_or(p.clone());
+        assert_eq!(d.kind_for(&q, old), Kind::Pioneer);
+        // A month with no report follows the current type.
+        d.reports.retain(|r| !(r.person == p.id && r.month == last));
+        assert_eq!(d.kind_for(&q, last), Kind::Publisher);
+        // An old report without a saved type, with hours and no credit.
+        if let Some(r) = d.reports.iter_mut().find(|r| r.person == p.id && r.month == old) {
+            r.publisher_type = None;
+            r.credit = None;
+        }
+        assert_eq!(d.kind_for(&q, old), Kind::ContinuousAuxiliary);
+        // Saving it again keeps its hours.
+        assert!(d.save_report(p.id, old, &ReportDraft { hours: "40".into(), ..Default::default() }).is_ok());
+        assert_eq!(d.report(p.id, old).and_then(|r| r.hours), Some(40));
+    }
+
+    #[test]
+    fn a_missing_report_counts_from_the_15th_and_not_taking_part_at_once() {
+        let mut d = crate::demo::demo_directory(12);
+        let last = reporting_month();
+        let Some(p) = d.people.iter().find(|p| p.publisher_type == PublisherType::BaptisedPublisher && d.report(p.id, last).is_some()).cloned() else { panic!("a publisher with a report") };
+        // Took part in every month before; the reporting month's report is not in yet.
+        for i in 1..6 {
+            let ym = shift(last, -i);
+            assert!(d.save_report(p.id, ym, &ReportDraft::default()).is_ok());
+        }
+        d.reports.retain(|r| !(r.person == p.id && r.month == last));
+        assert_eq!(d.activity_on(&p, 10), Some(Activity::Active));
+        assert_eq!(d.activity_on(&p, 15), Some(Activity::Irregular));
+        // A report saying "did not take part" counts at once.
+        let no = ReportDraft { took_part: "no".into(), ..Default::default() };
+        assert!(d.save_report(p.id, last, &no).is_ok());
+        assert_eq!(d.activity_on(&p, 1), Some(Activity::Irregular));
     }
 
     #[test]

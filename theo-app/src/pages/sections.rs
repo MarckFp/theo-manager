@@ -813,7 +813,30 @@ pub fn Me() -> Element {
                                 Segment { value: "dark".into(), label: tr("settings-theme-dark"), icon: Some(Icon::Dark) },
                                 Segment { value: "system".into(), label: tr("settings-theme-system"), icon: Some(Icon::System) },
                             ],
-                            onchange: move |v: String| state.theme.set(Theme::parse(&v)),
+                            onchange: move |v: String| state.set_look(Theme::parse(&v), &(state.light_theme)(), &(state.dark_theme)()),
+                        }
+                    }
+                    {
+                        let theme_options = |ours: &str, list: &[&str]| -> Vec<SelectOption> {
+                            std::iter::once(ours).chain(list.iter().copied()).map(|t| SelectOption::new(t, theo_ui::theme_label(t))).collect()
+                        };
+                        rsx! {
+                            Grid { cols: 2,
+                                Field { label: tr("settings-light-theme"),
+                                    Select {
+                                        value: (state.light_theme)(),
+                                        options: theme_options(theo_ui::THEO_LIGHT, &theo_ui::LIGHT_THEMES),
+                                        onchange: move |v: String| state.set_look((state.theme)(), &v, &(state.dark_theme)()),
+                                    }
+                                }
+                                Field { label: tr("settings-dark-theme"),
+                                    Select {
+                                        value: (state.dark_theme)(),
+                                        options: theme_options(theo_ui::THEO_DARK, &theo_ui::DARK_THEMES),
+                                        onchange: move |v: String| state.set_look((state.theme)(), &(state.light_theme)(), &v),
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -41,7 +41,7 @@ pub use calendar::{Calendar, CalendarEntry, Date, DayCell, DayGrid};
 pub use button::{Button, ButtonKind, ButtonSize, ButtonVariant, IconButton};
 pub use card::{Accent, AccentItem, AccentList, AssignmentRow, Avatar, BrandMark, Card, CheckList, ItemList, ListEntry, MeetingSection, RecordCard, SectionTone, SlotView, Tag};
 pub use charts::{BarChart, ChartPoint, ChartSeries, LineChart, MonthMark, MonthStrip, ProgressRow, Sparkline, StatItem, StatList, StatTile, Trend};
-pub use dashboard::{Dashboard, WidgetLayout};
+pub use dashboard::{arrange, Dashboard, WidgetLayout};
 pub use feedback::{use_toaster, Alert, Badge, EmptyState, Skeleton, Spinner, Toaster, Tone};
 pub use filter::{Facet, FacetOption, FilterBar, FilterSelection};
 pub use form::{
@@ -107,15 +107,52 @@ impl Theme {
     }
 }
 
+/// Our own light theme (the default).
+pub const THEO_LIGHT: &str = "theo-light";
+/// Our own dark theme (the default).
+pub const THEO_DARK: &str = "theo-dark";
+/// daisyUI's light themes the user may choose (all are in the stylesheet).
+pub const LIGHT_THEMES: [&str; 21] = ["acid", "autumn", "bumblebee", "caramellatte", "cmyk", "corporate", "cupcake", "cyberpunk", "emerald", "fantasy", "garden", "lemonade", "light", "lofi", "nord", "pastel", "retro", "silk", "valentine", "winter", "wireframe"];
+/// daisyUI's dark themes the user may choose.
+pub const DARK_THEMES: [&str; 14] = ["abyss", "aqua", "black", "business", "coffee", "dark", "dim", "dracula", "forest", "halloween", "luxury", "night", "sunset", "synthwave"];
+
+/// A theme's name as shown: ours translated, daisyUI's by its own name ("Cupcake").
+pub fn theme_label(name: &str) -> String {
+    match name {
+        THEO_LIGHT | THEO_DARK => theo_i18n::tr("ui-theme-theo"),
+        other => {
+            let mut c = other.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        }
+    }
+}
+
 /// Root of every app that uses theo-ui: loads the stylesheet, applies the theme and hosts
-/// the toasts. Use it once, around the router.
+/// the toasts. Use it once, around the router. `light` and `dark` are the themes used for each
+/// mode (defaults: ours); in [`Theme::System`] the operating system's setting picks one, live.
 #[component]
-pub fn ThemeRoot(#[props(default)] theme: Theme, children: Element) -> Element {
+pub fn ThemeRoot(
+    #[props(default)] theme: Theme,
+    #[props(default = THEO_LIGHT.to_string())] light: String,
+    #[props(default = THEO_DARK.to_string())] dark: String,
+    children: Element,
+) -> Element {
     feedback::provide_toaster();
+    // Does the operating system prefer dark? Asked once, then followed when it changes.
+    let mut os_dark = use_signal(|| false);
+    use_future(move || async move {
+        let mut watch = document::eval(
+            "const m = window.matchMedia('(prefers-color-scheme: dark)'); dioxus.send(m.matches); m.addEventListener('change', e => dioxus.send(e.matches)); await new Promise(() => {});",
+        );
+        while let Ok(dark) = watch.recv::<bool>().await {
+            os_dark.set(dark);
+        }
+    });
     let data_theme = match theme {
-        Theme::System => None,
-        Theme::Light => Some("theo-light"),
-        Theme::Dark => Some("theo-dark"),
+        Theme::System if os_dark() => dark,
+        Theme::System => light,
+        Theme::Light => light,
+        Theme::Dark => dark,
     };
     rsx! {
         document::Stylesheet { href: STYLESHEET }

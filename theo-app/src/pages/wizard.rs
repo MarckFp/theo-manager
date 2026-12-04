@@ -90,7 +90,11 @@ pub fn NewCongregation() -> Element {
     // Step 1
     let mut name = use_signal(String::new);
     let mut number = use_signal(String::new);
-    let mut language = use_signal(|| "en".to_string());
+    // The device's language when the list has it (the meeting language, for the workbook).
+    let mut language = use_signal(|| {
+        let device = crate::prefs::device_language_code();
+        if languages().iter().any(|o| o.value == device) { device } else { "en".to_string() }
+    });
     let mut tz = use_signal(|| "Europe/London".to_string());
     // About you: the creator becomes a person of the congregation (All users), its administrator.
     let account_name = state.account().map(|a| a.display_name).unwrap_or_default();

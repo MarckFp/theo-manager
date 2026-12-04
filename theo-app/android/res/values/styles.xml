@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces dx's template theme (copied by the release workflow): the window starts in the app's
+     background colour instead of white, light or dark like the system. -->
+<resources>
+    <color name="theo_background">#FFFFFF</color>
+    <style name="AppTheme" parent="@style/Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/theo_background</item>
+        <item name="android:statusBarColor">@color/theo_background</item>
+        <item name="android:navigationBarColor">@color/theo_background</item>
+    </style>
+</resources>

@@ -309,3 +309,18 @@ reports-widget-events = Événements à venir
 reports-widget-away = Absents cette semaine
 reports-widget-attendance = Assistance aux réunions
 reports-widget-duties = Services de la semaine
+
+# Chronomètre de prédication
+reports-timer = Chronomètre de prédication
+reports-timer-today = Prédication du jour
+reports-timer-help = Lancez-le quand vous sortez ; il continue de compter application fermée.
+reports-timer-running = En cours
+reports-timer-paused = En pause
+reports-timer-start = Démarrer
+reports-timer-resume = Reprendre
+reports-timer-pause = Pause
+reports-timer-add = Ajouter à aujourd’hui
+reports-timer-added = { $time } ajouté à aujourd’hui.
+reports-timer-reset = Remettre à zéro
+reports-timer-reset-title = Remettre le chronomètre à zéro ?
+reports-timer-reset-message = Le temps compté ({ $time }) n’est pas ajouté à votre relevé.

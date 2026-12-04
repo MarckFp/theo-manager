@@ -165,7 +165,7 @@ fn MonthTab() -> Element {
                 }
                 Some(r) => {
                     if kind != Kind::Publisher {
-                        tags.push(Tag::new(if kind == Kind::Pioneer { p.publisher_type.label() } else { theo_i18n::tr("common-auxiliary-pioneer") }, Tone::Info));
+                        tags.push(Tag::new(if kind == Kind::Pioneer { dir.type_for_month(p, ym).label() } else { theo_i18n::tr("common-auxiliary-pioneer") }, Tone::Info));
                     }
                     match r.hours {
                         Some(_) => {
@@ -531,8 +531,9 @@ pub(super) fn ReportDialog(person: u32, month: Ym, onclose: EventHandler<()>) ->
 
     let d = draft();
     let err = move |f: &str| errors.read().iter().find(|(k, _)| *k == f).map(|(_, m)| m.clone());
-    // What they report this month follows their type in that month (D-52).
-    let ty = p.type_in(month);
+    // What they report this month follows their type in that month (D-52), or the type saved
+    // with the month's report.
+    let ty = dir.type_for_month(&p, month);
     let can_aux = ty == PublisherType::BaptisedPublisher;
     let kind = Kind::of(ty, can_aux && d.auxiliary);
     let goal = match kind {
@@ -542,9 +543,9 @@ pub(super) fn ReportDialog(person: u32, month: Ym, onclose: EventHandler<()>) ->
     let n = |s: &str| s.trim().parse::<u32>().unwrap_or(0);
     let total = n(&d.hours) + if kind.has_credit() { n(&d.credit) } else { 0 };
     let description = match (kind, goal) {
-        (Kind::Pioneer, _) => tr!("reports-form-description-pioneer", publisher = p.publisher_type.label(), goal = YEARLY_GOAL),
+        (Kind::Pioneer, _) => tr!("reports-form-description-pioneer", publisher = ty.label(), goal = YEARLY_GOAL),
         (_, Some(g)) => tr!("reports-form-description-goal", kind = kind.label(), goal = g),
-        _ => p.publisher_type.label().to_string(),
+        _ => ty.label(),
     };
     let title = format!("{} · {}", p.display_name(&prefs), month_label(month));
 

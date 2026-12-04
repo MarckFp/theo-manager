@@ -7,7 +7,9 @@
 @source "../src";
 
 @plugin "./vendor/daisyui.mjs" {
-  themes: false;
+  /* daisyUI's own themes, for the user's light and dark theme (theo-ui/src/lib.rs). Ours,
+     theo-light and theo-dark below, stay the default. */
+  themes: acid, autumn, bumblebee, caramellatte, cmyk, corporate, cupcake, cyberpunk, emerald, fantasy, garden, lemonade, light, lofi, nord, pastel, retro, silk, valentine, winter, wireframe, abyss, aqua, black, business, coffee, dark, dim, dracula, forest, halloween, luxury, night, sunset, synthwave;
   logs: false;
 }
 
@@ -192,10 +194,15 @@
     .theo-dash > [data-span="3"],
     .theo-dash > [data-span="4"] { grid-column: span 2; }
   }
+  .theo-dash-ghost { display: none; }
   @container (min-width: 1000px) {
     .theo-dash { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .theo-dash > [data-span="3"] { grid-column: span 3; }
     .theo-dash > [data-span="4"] { grid-column: span 4; }
+    /* Four columns: every widget at its own place (dashboard.rs sets --x, --y, --w, --h), so
+       there can be empty cells. */
+    .theo-dash > [data-placed] { grid-column: var(--x) / span var(--w); grid-row: var(--y) / span var(--h); }
+    .theo-dash > .theo-dash-ghost { display: block; }
   }
 
   /* Page transitions (R-… animations): every page enters with a short fade + rise. */

@@ -272,6 +272,8 @@ jobs:
           rm -f "$res"/mipmap-*/ic_launcher*.webp "$res"/mipmap-*/ic_launcher*.png \
             "$res"/drawable/ic_launcher_background.xml "$res"/drawable-v24/ic_launcher_foreground.xml
           cp -R theo-app/icons/gen/android/. "$res/"
+          # Our theme: the window and the splash screen in the app's colours (no white flash).
+          cp -R theo-app/android/res/. "$res/"
 
           # Version code from the tag: 1.2.3 -> 10203 (pre-release suffixes are ignored).
           IFS=. read -r major minor patch <<< "${VERSION%%-*}"

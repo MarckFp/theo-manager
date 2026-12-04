@@ -697,6 +697,10 @@ fn widget(w: &WidgetLayout, state: &AppState) -> Element {
         "assignments" => rsx! { MyAssignments { cols, rows } },
         "my-reports" => rsx! { MyReports { cols, rows } },
         "my-goal" => rsx! { MyGoal { cols, rows } },
+        "timer" => match state.me() {
+            Some(me) => rsx! { super::ministry::TimerCard { person: me, compact: true } },
+            None => rsx! { Text { tone: TextTone::Muted, {tr("reports-not-linked-title")} } },
+        },
         "my-territories" => rsx! { super::territories::MyTerritoriesWidget { capacity: capacity(rows, COMPACT_ROW, 0) } },
         "service-meetings" => rsx! { ServiceMeetings { rows } },
         "events" => rsx! { Events { rows } },

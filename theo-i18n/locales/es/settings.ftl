@@ -330,3 +330,6 @@ settings-change-page = { $page }: { $from } → { $to }
 ## Archivos exportados (PDF)
 
 settings-pdf-footer = { $title } · página { $page } de { $pages }
+
+settings-light-theme = Tema claro
+settings-dark-theme = Tema oscuro

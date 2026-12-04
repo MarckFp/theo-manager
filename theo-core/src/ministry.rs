@@ -150,14 +150,15 @@ impl Directory {
 
     fn save_report_unchecked(&mut self, person: u32, ym: Ym, d: &ReportDraft) -> Result<(), String> {
         let p = self.person(person).ok_or_else(|| theo_i18n::tr("reports-error-unknown-person"))?;
-        let kind = Kind::of(p.type_in(ym), d.auxiliary);
+        let ty = self.type_for_month(p, ym);
+        let kind = Kind::of(ty, d.auxiliary);
         if let Some(e) = d.validate(kind).first() {
             return Err(e.1.clone());
         }
         let n = |s: &str| s.trim().parse::<u32>().ok();
         let hours = kind.reports_hours().then(|| n(&d.hours).unwrap_or(0));
         let credit = if kind.has_credit() { n(&d.credit).filter(|c| *c > 0) } else { None };
-        let mut report = Report { person, month: ym, took_part: d.took_part == "yes", hours, credit, studies: n(&d.studies).unwrap_or(0), auxiliary: d.auxiliary, notes: None };
+        let mut report = Report { person, month: ym, took_part: d.took_part == "yes", hours, credit, studies: n(&d.studies).unwrap_or(0), auxiliary: d.auxiliary, notes: None, publisher_type: Some(ty) };
         if report.hours.is_some() {
             report.took_part = report.total() > 0;
         }

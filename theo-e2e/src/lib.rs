@@ -343,6 +343,38 @@ impl Browser {
         Ok(())
     }
 
+    /// Like [`Browser::size`], as a phone (touch, mobile layout).
+    pub fn size_phone(&mut self, width: u32, height: u32) -> Result<(), String> {
+        self.call("Emulation.setDeviceMetricsOverride", json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": true }))?;
+        std::thread::sleep(Duration::from_millis(500));
+        Ok(())
+    }
+
+    /// Drags with the mouse from the middle of the first element matching `selector`, by
+    /// (`dx`, `dy`) pixels, in small steps (pointer events, like a user).
+    pub fn drag(&mut self, selector: &str, dx: f64, dy: f64) -> Result<(), String> {
+        let js = format!("(() => {{ const r = document.querySelector({selector:?}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()");
+        let at = self.eval(&js)?;
+        let (x, y) = (at[0].as_f64().unwrap_or(0.0), at[1].as_f64().unwrap_or(0.0));
+        self.call("Input.dispatchMouseEvent", json!({ "type": "mousePressed", "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1 }))?;
+        std::thread::sleep(Duration::from_millis(300));
+        for i in 1..=10 {
+            let f = f64::from(i) / 10.0;
+            self.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x + dx * f, "y": y + dy * f, "button": "left", "buttons": 1 }))?;
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        self.call("Input.dispatchMouseEvent", json!({ "type": "mouseReleased", "x": x + dx, "y": y + dy, "button": "left", "buttons": 0, "clickCount": 1 }))?;
+        std::thread::sleep(Duration::from_millis(500));
+        Ok(())
+    }
+
+    /// Saves what the page shows as a PNG.
+    pub fn screenshot(&mut self, path: &Path) -> Result<(), String> {
+        let r = self.call("Page.captureScreenshot", json!({ "format": "png" }))?;
+        let data = base64_decode(r["data"].as_str().unwrap_or_default()).ok_or("The screenshot could not be read.")?;
+        std::fs::write(path, data).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
     /// Moves the mouse to the middle of the first element matching `selector` (hover).
     pub fn hover(&mut self, selector: &str) -> Result<(), String> {
         let js = format!("(() => {{ const r = document.querySelector({selector:?}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()");
@@ -381,5 +413,39 @@ impl Drop for Browser {
         let _ = self.child.kill();
         let _ = self.child.wait();
         let _ = std::fs::remove_dir_all(&self.profile);
+    }
+}
+
+/// Standard base64 (the DevTools protocol sends images this way).
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let value = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let clean: Vec<u8> = text.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=').collect();
+    let mut out = Vec::with_capacity(clean.len() * 3 / 4);
+    for chunk in clean.chunks(4) {
+        let mut n = 0u32;
+        for (i, c) in chunk.iter().enumerate() {
+            n |= value(*c)? << (18 - 6 * i);
+        }
+        let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+        out.extend_from_slice(&bytes[..chunk.len().saturating_sub(1)]);
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn base64_decodes() {
+        assert_eq!(super::base64_decode("aGVsbG8gd29ybGQ="), Some(b"hello world".to_vec()));
+        assert_eq!(super::base64_decode("YQ=="), Some(b"a".to_vec()));
     }
 }

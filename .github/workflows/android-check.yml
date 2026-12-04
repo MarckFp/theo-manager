@@ -65,6 +65,7 @@ jobs:
       - name: Release APK with a throwaway key 🔑
         run: |
           project=target/dx/theo-manager/release/android/app
+          cp -R theo-app/android/res/. "$project/app/src/main/res/"
           (cd "$project" && chmod +x gradlew && ./gradlew --no-daemon assembleRelease)
           tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
           keytool -genkeypair -keystore "$RUNNER_TEMP/check.jks" -alias check -keyalg RSA -keysize 2048 \

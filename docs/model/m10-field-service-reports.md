@@ -47,6 +47,7 @@ Collection `fs_report`, key domain `reports`, `scope_id` = the person's home gro
 | `bible_studies` | `u32` | Required. |
 | `auxiliary_pioneer` | bool | Only for baptised publishers; makes `hours` required. |
 | `notes` | `Option<text>` | At most 1,000 characters. |
+| `publisher_type` | `Option<PublisherType>` | The person's type in that month when the report was saved (2026-12-04). The report is shown and edited with it, so a past pioneer's months keep their hours. Older reports without it: their type in that month, or, when they have hours that type would not report, regular pioneer (with credit hours), monthly auxiliary pioneer (when marked) or continuous auxiliary pioneer. |
 
 What a month's report asks for follows the person's type **in that month** (D-52). When a
 type changes, the person page asks **Type since** (a month, default the current one, not in the
@@ -92,7 +93,9 @@ A missing report of any earlier month is always **Late**.
 
 The activity status of M-01 is computed from these reports, over the last 6 complete months:
 a month counts as **active** when the person reported that they took part (for pioneers: more
-than 0 hours). Months before the person's first report do not count.
+than 0 hours). Months before the person's first report do not count. The reporting month counts as missing only
+from the **15th** (before that the report may still come); a report saying the person did not take
+part counts at once (2026-12-04).
 
 ## The Field service reports screen
 
@@ -139,6 +142,11 @@ the log (`ministry_day`: `person`, `date`, `minutes`, `credit_minutes`, `studies
   be sent early; sending again replaces the report. When the log changes after sending, the page
   says "Changed since you sent it".
 - **Earlier months:** what was logged and what was sent.
+- **Timer** (2026-12-04): start it when going out; it keeps counting while the app is closed
+  (it keeps the moment it started, on this device). *Add to today* adds the whole minutes to
+  today's log; *Reset* (confirmed) drops them. Also as the home widget *Ministry timer*.
+- **Shortcuts** of the installed web app (long-press its icon): *Log today* opens today's log,
+  *Timer* opens this page with the timer started.
 
 ## Home widgets
 

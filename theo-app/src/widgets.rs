@@ -22,11 +22,12 @@ const fn def(id: &'static str, title: &'static str, icon: Icon, cols: u8, rows: 
 }
 
 /// Every widget, in the default order.
-pub const ALL: [WidgetDef; 13] = [
+pub const ALL: [WidgetDef; 14] = [
     // For you
     def("assignments", "My assignments", Icon::Assignment, 1, 2, None),
     def("my-reports", "My field service reports", Icon::Footprints, 1, 1, None),
     def("my-goal", "My goal", Icon::Sparkles, 1, 1, None),
+    def("timer", "Ministry timer", Icon::Timer, 1, 1, None),
     def("my-territories", "My territories", Icon::Map, 1, 1, None),
     def("next-meeting", "Midweek meeting", Icon::BookOpen, 2, 2, None),
     def("service-meetings", "Meetings for field service", Icon::Group, 1, 1, None),
@@ -50,6 +51,7 @@ pub fn title(id: &str) -> String {
         "assignments" => "common-my-assignments",
         "my-reports" => "reports-widget-my-reports",
         "my-goal" => "reports-my-goal",
+        "timer" => "reports-timer",
         "my-territories" => "reports-widget-my-territories",
         "next-meeting" => "common-midweek-meeting",
         "service-meetings" => "reports-widget-service-meetings",

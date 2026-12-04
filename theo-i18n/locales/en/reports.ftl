@@ -309,3 +309,18 @@ reports-widget-events = Upcoming events
 reports-widget-away = Away this week
 reports-widget-attendance = Meeting attendance
 reports-widget-duties = Duties this week
+
+# Ministry timer
+reports-timer = Ministry timer
+reports-timer-today = Today's ministry
+reports-timer-help = Start it when you go out; it keeps counting with the app closed.
+reports-timer-running = Counting
+reports-timer-paused = Paused
+reports-timer-start = Start
+reports-timer-resume = Resume
+reports-timer-pause = Pause
+reports-timer-add = Add to today
+reports-timer-added = { $time } added to today.
+reports-timer-reset = Reset
+reports-timer-reset-title = Reset the timer?
+reports-timer-reset-message = The { $time } counted are not added to your log.

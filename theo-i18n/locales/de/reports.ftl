@@ -309,3 +309,18 @@ reports-widget-events = Anstehende Ereignisse
 reports-widget-away = Diese Woche abwesend
 reports-widget-attendance = Anwesenheit bei den Zusammenkünften
 reports-widget-duties = Dienste dieser Woche
+
+# Dienst-Stoppuhr
+reports-timer = Dienst-Stoppuhr
+reports-timer-today = Heutiger Dienst
+reports-timer-help = Starte sie, wenn du in den Dienst gehst; sie zählt auch bei geschlossener App weiter.
+reports-timer-running = Läuft
+reports-timer-paused = Pausiert
+reports-timer-start = Starten
+reports-timer-resume = Fortsetzen
+reports-timer-pause = Pause
+reports-timer-add = Zu heute hinzufügen
+reports-timer-added = { $time } zu heute hinzugefügt.
+reports-timer-reset = Zurücksetzen
+reports-timer-reset-title = Stoppuhr zurücksetzen?
+reports-timer-reset-message = Die gezählte Zeit ({ $time }) wird nicht in dein Protokoll übernommen.

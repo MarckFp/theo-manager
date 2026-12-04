@@ -30,13 +30,14 @@ The full design, with every decision and its reasons, is in [`REQUIREMENTS.md`](
   unlock with the congregation password or a passkey (fingerprint, face or PIN, in the browser),
   *Stay unlocked*, invites with roles and permissions, removing members, moving a congregation
   between this device and the Cloud. A Cloud account can create up to 3 congregations.
-- **Home:** widgets you arrange and resize; Cloud accounts see the same arrangement on every device.
+- **Home:** widgets you place (gaps allowed) and resize; Cloud accounts see the same arrangement on
+  every device. Light, dark or system look, with a choice of themes.
 - **Users:** all users with search and filters, the person page (family, privileges, emergency
   contacts, labels, field service reports), families, absences, people who moved away, privileges
   and permissions.
 - **Meetings:** the midweek meeting with the workbook import from jw.org, meeting attendance, events.
 - **Ministry:** field service reports with pioneers' goals and statistics, *My ministry* (a daily
-  log that becomes your report), field service groups, territories with maps, public witnessing,
+  log that becomes your report, and a timer that keeps counting with the app closed), field service groups, territories with maps, public witnessing,
   meetings for field service, custom tasks.
 - **Data:** export a whole congregation to one encrypted file and import it again; export lists
   to PDF, Word and CSV (also on phones).

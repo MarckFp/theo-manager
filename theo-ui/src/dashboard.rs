@@ -1,8 +1,13 @@
-//! Dashboard grid with widgets that users reorder and resize by dragging.
+//! Dashboard grid with widgets that users place and resize by dragging.
 //!
 //! Pointer events (not HTML drag-and-drop) are used, so it works with mouse, pen and touch.
 //! Columns follow the grid's own width (container queries in `input.css`):
 //! < 600 px → 1 column, < 1000 px → 2 columns, otherwise 4 columns. Rows are 10rem high.
+//!
+//! On 4 columns every widget has a place (column, row): it can be dropped on any cell, empty
+//! ones too, so there can be gaps; widgets in the way move down. On fewer columns the widgets
+//! follow each other in the same order (top to bottom, left to right), and dropping a widget on
+//! another swaps their places.
 
 use crate::icon::{Icon, IconSize, IconView};
 use dioxus::prelude::*;
@@ -23,13 +28,65 @@ pub struct WidgetLayout {
     pub cols: u8,
     /// Height in rows (1–3).
     pub rows: u8,
+    /// Place on the 4-column grid: column (0–3) and row of the top left cell. `None`: the first
+    /// free place (see [`arrange`]).
+    pub pos: Option<(u8, u16)>,
 }
 
 impl WidgetLayout {
-    /// Creates a widget layout.
+    /// Creates a widget layout (without a place: [`arrange`] gives it the first free one).
     pub fn new(id: impl Into<String>, title: impl Into<String>, icon: Icon, cols: u8, rows: u8) -> Self {
-        Self { id: id.into(), title: title.into(), icon, cols: cols.clamp(1, 4), rows: rows.clamp(1, 3) }
+        Self { id: id.into(), title: title.into(), icon, cols: cols.clamp(1, 4), rows: rows.clamp(1, 3), pos: None }
     }
+
+    /// The same widget at column `x`, row `y` of the 4-column grid.
+    pub fn at(mut self, x: u8, y: u16) -> Self {
+        self.pos = Some((x, y));
+        self
+    }
+}
+
+/// Columns of the wide grid, where places apply.
+const GRID_COLS: u8 = 4;
+
+fn overlaps(placed: &[WidgetLayout], x: u8, y: u16, w: &WidgetLayout) -> bool {
+    placed.iter().any(|p| match p.pos {
+        Some((px, py)) => x < px + p.cols && px < x + w.cols && y < py + u16::from(p.rows) && py < y + u16::from(w.rows),
+        None => false,
+    })
+}
+
+/// Gives every widget a place on the 4-column grid without overlaps: places are kept (`keep`, a
+/// widget just moved or resized, first), a widget in the way moves down, widgets without a place
+/// take the first free one. The result is in screen order (rows, then columns).
+pub fn arrange(list: &[WidgetLayout], keep: Option<&str>) -> Vec<WidgetLayout> {
+    let mut order: Vec<&WidgetLayout> = list.iter().collect();
+    // Stable: widgets without a place keep their order.
+    order.sort_by_key(|w| (keep != Some(w.id.as_str()), w.pos.is_none(), w.pos.map(|(x, y)| (y, x)).unwrap_or((0, 0))));
+    let mut placed: Vec<WidgetLayout> = Vec::with_capacity(list.len());
+    for w in order {
+        let mut w = w.clone();
+        w.cols = w.cols.clamp(1, GRID_COLS);
+        w.rows = w.rows.clamp(1, 3);
+        let spot = match w.pos {
+            Some((x, y)) => {
+                let x = x.min(GRID_COLS - w.cols);
+                let mut y = y;
+                while overlaps(&placed, x, y, &w) {
+                    y += 1;
+                }
+                (x, y)
+            }
+            None => (0u16..)
+                .flat_map(|y| (0..=GRID_COLS - w.cols).map(move |x| (x, y)))
+                .find(|(x, y)| !overlaps(&placed, *x, *y, &w))
+                .unwrap_or((0, 0)),
+        };
+        w.pos = Some(spot);
+        placed.push(w);
+    }
+    placed.sort_by_key(|w| w.pos.map(|(x, y)| (y, x)));
+    placed
 }
 
 const GAP_PX: f64 = 16.0;
@@ -43,6 +100,18 @@ enum Gesture {
 
 type Rect = (f64, f64, f64, f64);
 
+/// The grid's cells while a widget is moved: where they start, their size with the gap, how many
+/// columns the grid has now, and where in the widget it was grabbed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Cells {
+    left: f64,
+    top: f64,
+    col_step: f64,
+    row_step: f64,
+    max_cols: u8,
+    grab: (f64, f64),
+}
+
 /// Gesture state machine shared by all handles. Everything inside is `Copy`.
 #[derive(Clone, Copy)]
 struct Ctl {
@@ -50,6 +119,9 @@ struct Ctl {
     preview: Signal<Option<Vec<WidgetLayout>>>,
     target: Signal<Option<usize>>,
     rects: Signal<Vec<(String, Rect)>>,
+    /// The grid's cells (moving on 4 columns) and the cell the moved widget would take.
+    cells: Signal<Option<Cells>>,
+    drop_cell: Signal<Option<(u8, u16)>>,
     current: CopyValue<Vec<WidgetLayout>>,
     on_change: EventHandler<Vec<WidgetLayout>>,
 }
@@ -61,6 +133,16 @@ impl Ctl {
             Some(Gesture::Move { from, start, .. }) => {
                 self.gesture.set(Some(Gesture::Move { from, start, cur: p }));
                 let widgets = self.current.read().clone();
+                // Four columns: the cell under the widget's top left corner, empty or not.
+                let cells = *self.cells.peek();
+                if let (Some(c), Some(w)) = (cells.filter(|c| c.max_cols == GRID_COLS && c.col_step > 0.0), widgets.get(from)) {
+                    let x = ((p.0 - c.grab.0 - c.left) / c.col_step).round().clamp(0.0, f64::from(GRID_COLS - w.cols)) as u8;
+                    let y = ((p.1 - c.grab.1 - c.top) / c.row_step).round().max(0.0) as u16;
+                    if *self.drop_cell.peek() != Some((x, y)) {
+                        self.drop_cell.set(Some((x, y)));
+                    }
+                    return;
+                }
                 let hit = self
                     .rects
                     .peek()
@@ -93,23 +175,41 @@ impl Ctl {
     fn up(mut self) {
         let g = *self.gesture.peek();
         match g {
-            Some(Gesture::Move { from, .. }) => {
+            Some(Gesture::Move { from, cur, .. }) => {
                 let to = *self.target.peek();
-                if let Some(to) = to
-                    && to != from
+                // Moves can come before the grid is measured: work the cell out at the end too.
+                if self.drop_cell.peek().is_none() {
+                    self.moved(cur);
+                }
+                let cell = *self.drop_cell.peek();
+                let mut next = self.current.read().clone();
+                if let Some(cell) = cell
+                    && let Some(w) = next.get_mut(from)
                 {
-                    let mut next = self.current.read().clone();
-                    if from < next.len() && to < next.len() {
-                        let w = next.remove(from);
-                        next.insert(to, w);
-                        self.on_change.call(next);
+                    // Four columns: the widget takes that cell; widgets in the way move down.
+                    if w.pos != Some(cell) {
+                        w.pos = Some(cell);
+                        let id = w.id.clone();
+                        self.on_change.call(arrange(&next, Some(&id)));
                     }
+                } else if let Some(to) = to
+                    && to != from
+                    && from < next.len()
+                    && to < next.len()
+                {
+                    // Fewer columns: the two widgets swap places.
+                    let (a, b) = (next[from].pos, next[to].pos);
+                    next[from].pos = b;
+                    next[to].pos = a;
+                    let id = next[from].id.clone();
+                    self.on_change.call(arrange(&next, Some(&id)));
                 }
             }
-            Some(Gesture::Resize { .. }) => {
+            Some(Gesture::Resize { index, .. }) => {
                 let next = self.preview.peek().clone();
                 if let Some(next) = next {
-                    self.on_change.call(next);
+                    let id = next.get(index).map(|w| w.id.clone());
+                    self.on_change.call(arrange(&next, id.as_deref()));
                 }
             }
             None => return,
@@ -117,6 +217,8 @@ impl Ctl {
         self.gesture.set(None);
         self.preview.set(None);
         self.target.set(None);
+        self.cells.set(None);
+        self.drop_cell.set(None);
     }
 }
 
@@ -136,15 +238,24 @@ pub fn Dashboard(
     let mut rects = use_signal(Vec::<(String, Rect)>::new);
     let mut nodes = use_signal(HashMap::<String, Rc<MountedData>>::new);
     let mut grid = use_signal(|| None::<Rc<MountedData>>);
+    let mut cells = use_signal(|| None::<Cells>);
+    let drop_cell = use_signal(|| None::<(u8, u16)>);
 
-    // Latest props, readable from event handlers without re-rendering.
+    // Latest widgets, with their places, readable from event handlers without re-rendering.
+    // Gestures keep indexes into it, so it does not change while one runs.
     let current = use_hook(|| CopyValue::new(Vec::<WidgetLayout>::new()));
     let mut writer = current;
-    writer.set(widgets.clone());
-
-    let list = preview().unwrap_or_else(|| widgets.clone());
     let active = gesture();
-    let ctl = Ctl { gesture, preview, target, rects, current, on_change };
+    if active.is_none() {
+        writer.set(arrange(&widgets, None));
+    }
+
+    let list = arrange(&preview().unwrap_or_else(|| current.peek().clone()), None);
+    let ctl = Ctl { gesture, preview, target, rects, cells, drop_cell, current, on_change };
+    let ghost = match (active, drop_cell()) {
+        (Some(Gesture::Move { from, .. }), Some((x, y))) => current.peek().get(from).map(|w| (x, y, w.cols, w.rows)),
+        _ => None,
+    };
     let on_move = move |p: (f64, f64)| ctl.moved(p);
     let on_up = move || ctl.up();
 
@@ -153,18 +264,31 @@ pub fn Dashboard(
             class: "theo-dash-wrap",
             onmounted: move |e| grid.set(Some(e.data())),
             div { class: "theo-dash",
+                // Where the moved widget will go (4 columns only).
+                if let Some((x, y, w, h)) = ghost {
+                    div {
+                        class: "theo-dash-ghost pointer-events-none rounded-box border-2 border-dashed border-primary/60 bg-primary/5",
+                        "data-placed": "true",
+                        style: "--x: {x + 1}; --y: {y + 1}; --w: {w}; --h: {h};",
+                    }
+                }
                 for (i, w) in list.iter().cloned().enumerate() {
                     {
                         let id_mount = w.id.clone();
-                        let (style, state_class) = match active {
+                        let id_move = w.id.clone();
+                        let resizing = matches!(active, Some(Gesture::Resize { index, .. }) if current.peek().get(index).is_some_and(|c| c.id == w.id));
+                        let (motion, state_class) = match active {
                             Some(Gesture::Move { from, start, cur }) if from == i => (
                                 format!("transform: translate({}px, {}px) scale(1.02); z-index: 30;", cur.0 - start.0, cur.1 - start.1),
                                 "shadow-2xl shadow-base-content/20 opacity-90 cursor-grabbing",
                             ),
-                            Some(Gesture::Move { .. }) if target() == Some(i) => (String::new(), "ring-2 ring-primary ring-offset-2 ring-offset-base-200"),
-                            Some(Gesture::Resize { index, .. }) if index == i => (String::new(), "ring-2 ring-primary/60"),
+                            Some(Gesture::Move { .. }) if target() == Some(i) && drop_cell().is_none() => (String::new(), "ring-2 ring-primary ring-offset-2 ring-offset-base-200"),
+                            _ if resizing => (String::new(), "ring-2 ring-primary/60"),
                             _ => (String::new(), "transition-[transform,box-shadow] duration-300"),
                         };
+                        // The place on 4 columns (input.css reads these only there).
+                        let (px, py) = w.pos.unwrap_or((0, 0));
+                        let style = format!("--x: {}; --y: {}; --w: {}; --h: {}; {motion}", px + 1, py + 1, w.cols, w.rows);
                         let edit_class = if editing { "border-dashed border-primary/40" } else { "border-base-300" };
                         let move_label = theo_i18n::tr!("ui-widget-move", name = w.title.clone());
                         let remove_label = theo_i18n::tr!("ui-widget-remove", name = w.title.clone());
@@ -175,6 +299,7 @@ pub fn Dashboard(
                                 class: "relative flex min-w-0 flex-col overflow-hidden rounded-box border bg-base-100 shadow-xs {edit_class} {state_class}",
                                 "data-span": "{w.cols}",
                                 "data-rows": "{w.rows}",
+                                "data-placed": "true",
                                 style,
                                 onmounted: move |e| {
                                     nodes.write().insert(id_mount.clone(), e.data());
@@ -191,6 +316,7 @@ pub fn Dashboard(
                                                 let p = e.client_coordinates();
                                                 gesture.set(Some(Gesture::Move { from: i, start: (p.x, p.y), cur: (p.x, p.y) }));
                                                 target.set(Some(i));
+                                                let moved_id = id_move.clone();
                                                 spawn(async move {
                                                     let snapshot: Vec<(String, Rc<MountedData>)> = nodes.peek().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
                                                     let mut out = Vec::new();
@@ -198,6 +324,24 @@ pub fn Dashboard(
                                                         if let Ok(r) = n.get_client_rect().await {
                                                             out.push((k, (r.origin.x, r.origin.y, r.size.width, r.size.height)));
                                                         }
+                                                    }
+                                                    // The grid's cells, and where the widget was grabbed.
+                                                    let own = out.iter().find(|(k, _)| *k == moved_id).map(|(_, r)| *r);
+                                                    let node = grid.peek().clone();
+                                                    if let (Some(n), Some(own)) = (node, own)
+                                                        && let Ok(r) = n.get_client_rect().await
+                                                    {
+                                                        let gw = r.size.width;
+                                                        let max_cols: u8 = if gw < 600.0 { 1 } else if gw < 1000.0 { 2 } else { 4 };
+                                                        let mc = f64::from(max_cols);
+                                                        cells.set(Some(Cells {
+                                                            left: r.origin.x,
+                                                            top: r.origin.y,
+                                                            col_step: (gw - GAP_PX * (mc - 1.0)) / mc + GAP_PX,
+                                                            row_step: ROW_PX + GAP_PX,
+                                                            max_cols,
+                                                            grab: (p.x - own.0, p.y - own.1),
+                                                        }));
                                                     }
                                                     rects.set(out);
                                                 });
@@ -277,5 +421,52 @@ pub fn Dashboard(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn w(id: &str, cols: u8, rows: u8) -> WidgetLayout {
+        WidgetLayout::new(id, id, Icon::Dashboard, cols, rows)
+    }
+
+    #[test]
+    fn widgets_without_a_place_fill_the_first_free_cells() {
+        let out = arrange(&[w("a", 2, 1), w("b", 1, 2), w("c", 1, 1), w("d", 4, 1)], None);
+        let at = |id: &str| out.iter().find(|x| x.id == id).and_then(|x| x.pos);
+        assert_eq!(at("a"), Some((0, 0)));
+        assert_eq!(at("b"), Some((2, 0)));
+        assert_eq!(at("c"), Some((3, 0)));
+        assert_eq!(at("d"), Some((0, 2)));
+    }
+
+    #[test]
+    fn a_dropped_widget_keeps_its_cell_leaves_gaps_and_pushes_others_down() {
+        let placed = arrange(&[w("a", 1, 1), w("b", 1, 1)], None);
+        // "b" dropped far away: an empty row stays between them.
+        let mut next = placed.clone();
+        if let Some(b) = next.iter_mut().find(|x| x.id == "b") {
+            b.pos = Some((3, 2));
+        }
+        let out = arrange(&next, Some("b"));
+        assert_eq!(out.iter().find(|x| x.id == "b").and_then(|x| x.pos), Some((3, 2)));
+        assert_eq!(out.iter().find(|x| x.id == "a").and_then(|x| x.pos), Some((0, 0)));
+        // "b" dropped onto "a": "b" keeps the cell, "a" moves down.
+        if let Some(b) = next.iter_mut().find(|x| x.id == "b") {
+            b.pos = Some((0, 0));
+        }
+        let out = arrange(&next, Some("b"));
+        assert_eq!(out.iter().find(|x| x.id == "b").and_then(|x| x.pos), Some((0, 0)));
+        assert_eq!(out.iter().find(|x| x.id == "a").and_then(|x| x.pos), Some((0, 1)));
+        // Screen order follows the places.
+        assert_eq!(out.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["b", "a"]);
+    }
+
+    #[test]
+    fn a_wide_widget_stays_inside_the_grid() {
+        let out = arrange(&[w("a", 3, 1).at(3, 0)], None);
+        assert_eq!(out[0].pos, Some((1, 0)));
     }
 }

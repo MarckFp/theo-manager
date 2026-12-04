@@ -156,3 +156,6 @@ ui-colour-grey = Grau
 
 # Fußzeile der Startseite
 ui-landing-privacy = Ende-zu-Ende-verschlüsselt · Keine Tracker
+
+# Designs
+ui-theme-theo = Theo (Standard)
