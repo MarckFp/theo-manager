@@ -336,6 +336,46 @@ fn a_widget_can_be_left_with_empty_space() -> Result<(), String> {
     Ok(())
 }
 
+/// Turning map images off and on again (twice) keeps the app working.
+#[test]
+fn map_images_can_be_turned_off_and_on() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    for _ in 0..2 {
+        b.go("/app/ministry/territories/settings")?;
+        b.wait("!!document.querySelector('main input[role=switch], main input[type=checkbox]')", 10)?;
+        // Off: the switch of "Show map images".
+        b.eval("(() => { const l = [...document.querySelectorAll('main label')].find(l => l.innerText.includes('map images')); l.querySelector('input').click(); return true; })()")?;
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        b.go("/app/ministry/territories")?;
+        b.go("/app/ministry/territories/1")?;
+        b.go("/app/ministry/territories/settings")?;
+        // On again: the switch, then the privacy notice.
+        b.eval("(() => { const l = [...document.querySelectorAll('main label')].find(l => l.innerText.includes('map images')); l.querySelector('input').click(); return true; })()")?;
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        b.eval("(() => { const d = document.querySelector('[role=dialog]'); if (!d) return false; [...d.querySelectorAll('button')].pop().click(); return true; })()")?;
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        b.go("/app/ministry/territories/1")?;
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+    }
+    // Quickly, on the settings page (its preview map appears and goes each time).
+    b.go("/app/ministry/territories/settings")?;
+    for _ in 0..5 {
+        b.eval("(() => { const l = [...document.querySelectorAll('main label')].find(l => l.innerText.includes('map images')); l.querySelector('input').click(); return true; })()")?;
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        b.eval("(() => { const d = document.querySelector('[role=dialog]'); if (d) [...d.querySelectorAll('button')].pop().click(); return true; })()")?;
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+    b.go("/app")?;
+    b.wait("document.querySelectorAll('[data-span]').length > 0", 10)?;
+    if !b.errors.is_empty() {
+        return Err(format!("the app stopped: {:?}", b.errors));
+    }
+    Ok(())
+}
+
 /// Makes the screenshots of the installable web app (PWA) from the demo, into
 /// `THEO_E2E_SCREENSHOTS` (normally `theo-app/icons/screenshots`). Run it by hand when the screens
 /// change: `cargo test -p theo-e2e --test browser pwa_screenshots -- --ignored`.

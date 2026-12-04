@@ -119,7 +119,8 @@ its page. *Territories* shows how many are assigned and late.
 | Export | Content |
 |---|---|
 | Territory cards (PDF) | One A4 page per territory shown (or the one open): title, category, labels, the map with the tiles and the shapes drawn on top, the provider's attribution, the do-not-calls in a red box, the description, the link, and the print date. Without map images (off, or offline) the shapes are drawn on a plain background. |
-| Registry (PDF, Word, CSV) | Per territory, newest first: publisher, assigned, completed (or "Still assigned"), days. |
+| Registry (PDF) | Per territory, newest first: publisher, assigned, completed (or "Still assigned"), days. |
+| Map (GeoJSON, KML) | The areas, lines and markers of the territories, with title, category and description, for map apps (QGIS, uMap; Google Earth, My Maps, OsmAnd). Never the do-not-calls. Since 2026-12-05 (replaces Word and CSV). |
 | GeoJSON (one territory) | Areas as polygons, lines, markers as points with their title. |
 
 The card's map image is drawn by a short canvas script (the only way to read tile pixels inside

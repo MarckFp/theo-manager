@@ -698,7 +698,7 @@ fn widget(w: &WidgetLayout, state: &AppState) -> Element {
         "my-reports" => rsx! { MyReports { cols, rows } },
         "my-goal" => rsx! { MyGoal { cols, rows } },
         "timer" => match state.me() {
-            Some(me) => rsx! { super::ministry::TimerCard { person: me, compact: true } },
+            Some(me) => rsx! { super::ministry::TimerCard { person: me, compact: rows < 2 } },
             None => rsx! { Text { tone: TextTone::Muted, {tr("reports-not-linked-title")} } },
         },
         "my-territories" => rsx! { super::territories::MyTerritoriesWidget { capacity: capacity(rows, COMPACT_ROW, 0) } },

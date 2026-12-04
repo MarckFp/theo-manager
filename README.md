@@ -97,6 +97,10 @@ One repository, one Cargo workspace:
 
 ## Run it
 
+The quickest start is a **GitHub Codespace** (or VS Code's *Dev Containers*): the repository's
+[`.devcontainer`](.devcontainer) installs Rust, the Dioxus CLI, cargo-deny, the desktop libraries,
+Chromium for the browser tests and Docker for a local SurrealDB. Otherwise, on your machine:
+
 You need Rust (the version in `rust-toolchain.toml`) and the Dioxus CLI:
 
 ```sh

@@ -1,0 +1,38 @@
+// Development container for GitHub Codespaces (or VS Code Dev Containers): everything the README's
+// "Run it" and "Checks" need. Tools are installed by setup.sh when the container is created.
+{
+  "name": "Theo Manager",
+  "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+  "features": {
+    // A local SurrealDB for the Cloud tests (docker run …, see theo-db/tests/surreal.rs).
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "8gb"
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [8080, 8000],
+  "portsAttributes": {
+    "8080": { "label": "Web app (dx serve)", "onAutoForward": "openBrowser" },
+    "8000": { "label": "SurrealDB", "onAutoForward": "silent" }
+  },
+  "containerEnv": {
+    // Browser tests (theo-e2e) use this Chromium.
+    "THEO_E2E_CHROME": "/usr/bin/chromium"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "vadimcn.vscode-lldb"
+      ],
+      "settings": {
+        "rust-analyzer.cargo.features": "all",
+        "rust-analyzer.check.command": "clippy"
+      }
+    }
+  }
+}

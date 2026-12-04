@@ -142,11 +142,11 @@ the log (`ministry_day`: `person`, `date`, `minutes`, `credit_minutes`, `studies
   be sent early; sending again replaces the report. When the log changes after sending, the page
   says "Changed since you sent it".
 - **Earlier months:** what was logged and what was sent.
-- **Timer** (2026-12-04): start it when going out; it keeps counting while the app is closed
-  (it keeps the moment it started, on this device). *Add to today* adds the whole minutes to
-  today's log; *Reset* (confirmed) drops them. Also as the home widget *Ministry timer*.
-- **Shortcuts** of the installed web app (long-press its icon): *Log today* opens today's log,
-  *Timer* opens this page with the timer started.
+- **Timer** (2026-12-04; since 2026-12-05 only the home widget *Ministry timer*): start it when
+  going out; it keeps counting while the app is closed (it keeps the moment it started, on this
+  device). *Add to today* adds the whole minutes to today's log; *Reset* (confirmed) drops them.
+- **Shortcuts** of the installed web app (long-press its icon): *Log today* opens today's log here,
+  *Timer* starts the timer and opens the home page.
 
 ## Home widgets
 

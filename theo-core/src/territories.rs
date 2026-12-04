@@ -158,7 +158,8 @@ pub const LATE_DAYS: u16 = 120;
 pub struct TerritorySettings {
     /// A territory assigned for longer than this many days is late. Default 120.
     pub late_days: u16,
-    /// Map images on (R-045: an administrator turns them on after the privacy notice).
+    /// Map images on (R-045). On by default since 2026-12-04; an administrator may turn them off
+    /// (then the territories have no map at all).
     pub maps_on: bool,
     pub provider: MapProvider,
     /// Where a new map opens when there is nothing to show yet.
@@ -167,7 +168,7 @@ pub struct TerritorySettings {
 
 impl Default for TerritorySettings {
     fn default() -> Self {
-        TerritorySettings { late_days: LATE_DAYS, maps_on: false, provider: MapProvider::OpenStreetMap, home: None }
+        TerritorySettings { late_days: LATE_DAYS, maps_on: true, provider: MapProvider::OpenStreetMap, home: None }
     }
 }
 
@@ -785,8 +786,138 @@ fn from_kml(text: &str) -> Vec<Shape> {
     out
 }
 
+// ---------------------------------------------------------------------------------------------
+// Map exports: GeoJSON and KML (for Google Earth, Google My Maps, QGIS, OsmAnd…)
+// ---------------------------------------------------------------------------------------------
+
+/// The category name of a territory, if any.
+fn category_name(dir: &Directory, t: &Territory) -> Option<String> {
+    t.category.and_then(|c| dir.territory_tag(TagKind::Category, c)).map(|l| l.name.clone())
+}
+
+fn shape_kind_value(k: ShapeKind) -> &'static str {
+    match k {
+        ShapeKind::Area => "area",
+        ShapeKind::Line => "line",
+        ShapeKind::Marker => "marker",
+    }
+}
+
+/// The territories' shapes as a GeoJSON FeatureCollection (RFC 7946): one feature per area,
+/// line or marker, with the territory's title, category and description. Do-not-calls are never
+/// included (they may hold personal data).
+pub fn territories_geojson(dir: &Directory, list: &[&Territory]) -> String {
+    let features: Vec<serde_json::Value> = list
+        .iter()
+        .flat_map(|t| {
+            t.shapes.iter().filter(|s| !s.points.is_empty()).map(move |s| {
+                let ring = |pts: &[Point]| pts.iter().map(|p| serde_json::json!([p.lon, p.lat])).collect::<Vec<_>>();
+                let geometry = match s.kind {
+                    ShapeKind::Area => {
+                        let mut r = ring(&s.points);
+                        // A polygon ring ends where it starts.
+                        if let (Some(first), Some(last)) = (s.points.first(), s.points.last())
+                            && first != last
+                        {
+                            r.push(serde_json::json!([first.lon, first.lat]));
+                        }
+                        serde_json::json!({ "type": "Polygon", "coordinates": [r] })
+                    }
+                    ShapeKind::Line => serde_json::json!({ "type": "LineString", "coordinates": ring(&s.points) }),
+                    ShapeKind::Marker => {
+                        let p = s.points[0];
+                        serde_json::json!({ "type": "Point", "coordinates": [p.lon, p.lat] })
+                    }
+                };
+                serde_json::json!({
+                    "type": "Feature",
+                    "geometry": geometry,
+                    "properties": {
+                        "territory": t.title,
+                        "category": category_name(dir, t),
+                        "kind": shape_kind_value(s.kind),
+                        "name": s.title.clone().unwrap_or_else(|| t.title.clone()),
+                        "description": t.description,
+                    },
+                })
+            })
+        })
+        .collect();
+    serde_json::to_string_pretty(&serde_json::json!({ "type": "FeatureCollection", "features": features })).unwrap_or_default()
+}
+
+fn xml(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The territories' shapes as KML 2.2: one folder per territory, one placemark per area, line or
+/// marker. Do-not-calls are never included.
+pub fn territories_kml(dir: &Directory, list: &[&Territory], document: &str) -> String {
+    let coords = |pts: &[Point], close: bool| {
+        let mut v: Vec<String> = pts.iter().map(|p| format!("{},{},0", p.lon, p.lat)).collect();
+        if close && pts.len() > 1 && pts.first() != pts.last()
+            && let Some(f) = pts.first()
+        {
+            v.push(format!("{},{},0", f.lon, f.lat));
+        }
+        v.join(" ")
+    };
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\">\n<Document>\n");
+    out.push_str(&format!("<name>{}</name>\n", xml(document)));
+    out.push_str("<Style id=\"area\"><LineStyle><color>ffd65637</color><width>2</width></LineStyle><PolyStyle><color>40d65637</color></PolyStyle></Style>\n");
+    for t in list {
+        out.push_str(&format!("<Folder>\n<name>{}</name>\n", xml(&t.title)));
+        let mut about: Vec<String> = Vec::new();
+        if let Some(c) = category_name(dir, t) {
+            about.push(c);
+        }
+        if let Some(d) = &t.description {
+            about.push(d.clone());
+        }
+        let description = about.join(" · ");
+        for s in t.shapes.iter().filter(|s| !s.points.is_empty()) {
+            let name = s.title.clone().unwrap_or_else(|| t.title.clone());
+            out.push_str(&format!("<Placemark>\n<name>{}</name>\n", xml(&name)));
+            if !description.is_empty() {
+                out.push_str(&format!("<description>{}</description>\n", xml(&description)));
+            }
+            match s.kind {
+                ShapeKind::Area => out.push_str(&format!(
+                    "<styleUrl>#area</styleUrl>\n<Polygon><outerBoundaryIs><LinearRing><coordinates>{}</coordinates></LinearRing></outerBoundaryIs></Polygon>\n",
+                    coords(&s.points, true)
+                )),
+                ShapeKind::Line => out.push_str(&format!("<LineString><coordinates>{}</coordinates></LineString>\n", coords(&s.points, false))),
+                ShapeKind::Marker => out.push_str(&format!("<Point><coordinates>{}</coordinates></Point>\n", coords(&s.points[..1], false))),
+            }
+            out.push_str("</Placemark>\n");
+        }
+        out.push_str("</Folder>\n");
+    }
+    out.push_str("</Document>\n</kml>\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn map_exports_have_the_shapes_and_no_do_not_calls() {
+        let mut d = crate::demo::demo_directory(12);
+        let Some(t) = d.territories.iter().find(|t| t.shapes.iter().any(|s| s.kind == ShapeKind::Area)).cloned() else { panic!("a territory with an area") };
+        if let Some(x) = d.territories.iter_mut().find(|x| x.id == t.id) {
+            x.do_not_calls.clear();
+        }
+        let list = [&t];
+        let geo: serde_json::Value = serde_json::from_str(&territories_geojson(&d, &list)).unwrap_or_default();
+        assert_eq!(geo["type"], "FeatureCollection");
+        let area = geo["features"].as_array().and_then(|f| f.iter().find(|x| x["geometry"]["type"] == "Polygon")).cloned().unwrap_or_default();
+        let ring = area["geometry"]["coordinates"][0].as_array().cloned().unwrap_or_default();
+        assert!(ring.len() >= 4 && ring.first() == ring.last(), "closed ring");
+        assert_eq!(area["properties"]["territory"], t.title.as_str());
+        let kml = territories_kml(&d, &list, "Riverside & co");
+        assert!(kml.contains("<Polygon>") && kml.contains("Riverside &amp; co"));
+        assert!(!kml.contains("do_not_call") && !geo.to_string().contains("do_not_call"));
+    }
+
     use super::*;
 
     fn setup() -> Directory {

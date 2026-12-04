@@ -97,6 +97,14 @@ pub fn Cluster(
     }
 }
 
+/// Takes the space left in a [`Cluster`] (for example a select next to a small preview).
+#[component]
+pub fn Grow(children: Element) -> Element {
+    rsx! {
+        div { class: "min-w-0 flex-1", {children} }
+    }
+}
+
 /// Responsive grid: 1 column on phones, up to `cols` on large screens.
 #[component]
 pub fn Grid(

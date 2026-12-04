@@ -823,17 +823,27 @@ pub fn Me() -> Element {
                         rsx! {
                             Grid { cols: 2,
                                 Field { label: tr("settings-light-theme"),
-                                    Select {
-                                        value: (state.light_theme)(),
-                                        options: theme_options(theo_ui::THEO_LIGHT, &theo_ui::LIGHT_THEMES),
-                                        onchange: move |v: String| state.set_look((state.theme)(), &v, &(state.dark_theme)()),
+                                    Cluster { gap: Gap::Sm,
+                                        Grow {
+                                            Select {
+                                                value: (state.light_theme)(),
+                                                options: theme_options(theo_ui::THEO_LIGHT, &theo_ui::LIGHT_THEMES),
+                                                onchange: move |v: String| state.set_look((state.theme)(), &v, &(state.dark_theme)()),
+                                            }
+                                        }
+                                        ThemeSwatch { theme: (state.light_theme)() }
                                     }
                                 }
                                 Field { label: tr("settings-dark-theme"),
-                                    Select {
-                                        value: (state.dark_theme)(),
-                                        options: theme_options(theo_ui::THEO_DARK, &theo_ui::DARK_THEMES),
-                                        onchange: move |v: String| state.set_look((state.theme)(), &(state.light_theme)(), &v),
+                                    Cluster { gap: Gap::Sm,
+                                        Grow {
+                                            Select {
+                                                value: (state.dark_theme)(),
+                                                options: theme_options(theo_ui::THEO_DARK, &theo_ui::DARK_THEMES),
+                                                onchange: move |v: String| state.set_look((state.theme)(), &(state.light_theme)(), &v),
+                                            }
+                                        }
+                                        ThemeSwatch { theme: (state.dark_theme)() }
                                     }
                                 }
                             }

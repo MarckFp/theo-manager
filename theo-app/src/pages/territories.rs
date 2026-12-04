@@ -335,6 +335,21 @@ pub fn TerritoriesPage() -> Element {
                 export_cards(ids.clone(), "territory-cards".into(), toaster);
                 return;
             }
+            // Maps for other apps (Google Earth, My Maps, QGIS, OsmAnd…): the shapes only.
+            if id == "geojson" || id == "kml" {
+                let list: Vec<&Territory> = ids.iter().filter_map(|i| dir.territory(*i)).collect();
+                let stem = crate::people::fold(&congregation).replace(' ', "-");
+                let (name, mime, text) = if id == "kml" {
+                    (format!("{stem}-territories.kml"), "application/vnd.google-earth.kml+xml", crate::territories::territories_kml(&dir, &list, &congregation))
+                } else {
+                    (format!("{stem}-territories.geojson"), "application/geo+json", crate::territories::territories_geojson(&dir, &list))
+                };
+                match crate::platform::save_file(&name, mime, text.as_bytes()) {
+                    Ok(msg) => toaster.success(msg),
+                    Err(msg) => toaster.error(msg),
+                }
+                return;
+            }
             let Some(format) = id.strip_prefix("registry-").and_then(crate::export::Format::parse) else { return };
             let list: Vec<&Territory> = ids.iter().filter_map(|i| dir.territory(*i)).collect();
             let table = registry_table(&dir, &prefs, &congregation, &list);
@@ -348,8 +363,8 @@ pub fn TerritoriesPage() -> Element {
             items: vec![
                 MenuItem::new("cards", tr("territories-export-cards"), Icon::FilePdf).with_description(tr("territories-export-cards-description")),
                 MenuItem::new("registry-pdf", tr("territories-export-registry-pdf"), Icon::FilePdf).with_description(tr("territories-export-registry-pdf-description")),
-                MenuItem::new("registry-docx", tr("territories-export-registry-docx"), Icon::FileDocx).with_description(tr("territories-export-registry-docx-description")),
-                MenuItem::new("registry-csv", tr("territories-export-registry-csv"), Icon::FileCsv).with_description(tr("territories-export-registry-csv-description")),
+                MenuItem::new("geojson", tr("territories-export-geojson"), Icon::Map).with_description(tr("territories-export-geojson-description")),
+                MenuItem::new("kml", tr("territories-export-kml"), Icon::Map).with_description(tr("territories-export-kml-description")),
             ],
             onselect: on_export,
         }
@@ -603,7 +618,9 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
     let prefs = state.preferences();
     let dir = state.directory();
     let today = today_iso();
-    let view = (state.terr_view)();
+    // Without map images there is no map: the list only.
+    let maps_on = dir.territory_settings.maps_on;
+    let view = if maps_on { (state.terr_view)() } else { "list".to_string() };
     let list: Vec<&Territory> = ids.iter().filter_map(|i| dir.territory(*i)).collect();
     let shapes: Vec<MapShape> = list
         .iter()
@@ -625,13 +642,15 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
         })
         .collect();
     rsx! {
-        Segmented {
-            value: view.clone(),
-            options: vec![
-                Segment { value: "list".into(), label: tr("territories-view-list"), icon: Some(Icon::Report) },
-                Segment { value: "map".into(), label: tr("territories-view-map"), icon: Some(Icon::Map) },
-            ],
-            onchange: move |v: String| state.terr_view.set(v),
+        if maps_on {
+            Segmented {
+                value: view.clone(),
+                options: vec![
+                    Segment { value: "list".into(), label: tr("territories-view-list"), icon: Some(Icon::Report) },
+                    Segment { value: "map".into(), label: tr("territories-view-map"), icon: Some(Icon::Map) },
+                ],
+                onchange: move |v: String| state.terr_view.set(v),
+            }
         }
         if list.is_empty() {
             EmptyState { icon: Icon::Search, title: tr("territories-no-match-title"), description: tr("territories-no-match-description") }
@@ -1155,9 +1174,10 @@ pub fn TerritoryDetail(id: u32) -> Element {
                     }
                 }
             }
-            if t.shapes.is_empty() {
+            if dir.territory_settings.maps_on && t.shapes.is_empty() {
                 Alert { tone: Tone::Info, title: tr("territories-no-map-title"), if writer { {tr("territories-no-map-writer")} } else { {tr("territories-no-map-reader")} } }
             }
+            if dir.territory_settings.maps_on {
             MapView {
                 tiles: dir.territory_settings.tiles(),
                 shapes: to_map_shapes(&t.shapes),
@@ -1172,6 +1192,7 @@ pub fn TerritoryDetail(id: u32) -> Element {
                 } else {
                     None
                 },
+            }
             }
             Grid { cols: 2,
                 Card { title: tr("common-details"), icon: Icon::Note,
@@ -1393,6 +1414,7 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                     TextInput { kind: InputKind::Url, value: d.url.clone(), placeholder: "https://", oninput: move |v| { draft.write().url = v; errors.write().retain(|e| e.0 != "url"); } }
                 }
             }
+            if dir.territory_settings.maps_on {
             Card { title: tr("territories-map"), icon: Icon::Area,
                 Text { tone: TextTone::Small,
                     {tr("territories-draw-help")}
@@ -1456,6 +1478,7 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                         }
                     }
                 }
+            }
             }
             Card { title: tr("territories-do-not-call"), icon: Icon::DoNotCall,
                 Text { tone: TextTone::Small, {tr("territories-dnc-help")} }

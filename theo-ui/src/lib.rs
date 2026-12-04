@@ -51,7 +51,7 @@ pub use form::{
 pub use icon::{Icon, IconSize, IconView};
 pub use illustration::{Illustration, IllustrationKind};
 pub use landing::{CompareCard, FeatureCard, Hero, PublicLayout, Section, StepCard};
-pub use layout::{Align, Cluster, Container, Divider, Gap, Grid, Justify, Spacer, Split, Stack, StickyBar};
+pub use layout::{Align, Cluster, Container, Divider, Gap, Grid, Grow, Justify, Spacer, Split, Stack, StickyBar};
 pub use map::{fit_camera, project, tile_grid, to_pixels, unproject, GeoPoint, MapCamera, MapShape, MapSize, MapTone, MapView, ShapeKind, TileSource};
 pub use menu::{
     MenuButton, MenuItem, Placement, Popover, Segment, Segmented, SwitcherItem, WorkspaceSwitcher,
@@ -123,6 +123,26 @@ pub fn theme_label(name: &str) -> String {
         other => {
             let mut c = other.chars();
             c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        }
+    }
+}
+
+/// A small preview of a theme: its background with its primary, secondary and accent colours, as
+/// the theme draws them. For next to a theme choice.
+#[component]
+pub fn ThemeSwatch(theme: String) -> Element {
+    let label = theo_i18n::tr!("ui-theme-preview", theme = theme_label(&theme));
+    rsx! {
+        div {
+            "data-theme": "{theme}",
+            class: "inline-flex h-10 shrink-0 items-center gap-1 rounded-field border border-base-300 bg-base-100 px-2",
+            role: "img",
+            "aria-label": "{label}",
+            title: "{label}",
+            span { class: "size-3 rounded-full bg-base-content" }
+            span { class: "size-3 rounded-full bg-primary" }
+            span { class: "size-3 rounded-full bg-secondary" }
+            span { class: "size-3 rounded-full bg-accent" }
         }
     }
 }

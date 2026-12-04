@@ -369,3 +369,8 @@ territories-tasks-delete-message = The task and its list of people are removed.
 territories-tasks-deleted = Task deleted.
 territories-tasks-error-name = Enter a name for the task.
 territories-tasks-error-taken = There is already a task with this name.
+
+territories-export-geojson = Map (GeoJSON)
+territories-export-geojson-description = The territories' areas, lines and markers, for QGIS, uMap or other map apps.
+territories-export-kml = Map (KML)
+territories-export-kml-description = The territories' areas, lines and markers, for Google Earth, Google My Maps or OsmAnd.

@@ -159,3 +159,4 @@ ui-landing-privacy = Ende-zu-Ende-verschlüsselt · Keine Tracker
 
 # Designs
 ui-theme-theo = Theo (Standard)
+ui-theme-preview = Farben von { $theme }

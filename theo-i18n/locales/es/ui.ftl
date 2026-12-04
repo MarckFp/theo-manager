@@ -159,3 +159,4 @@ ui-landing-privacy = Cifrado de extremo a extremo · Sin rastreadores
 
 # Temas
 ui-theme-theo = Theo (predeterminado)
+ui-theme-preview = Colores de { $theme }

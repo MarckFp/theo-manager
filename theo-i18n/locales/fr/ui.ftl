@@ -159,3 +159,4 @@ ui-landing-privacy = Chiffré de bout en bout · Aucun traceur
 
 # Thèmes
 ui-theme-theo = Theo (par défaut)
+ui-theme-preview = Couleurs de { $theme }

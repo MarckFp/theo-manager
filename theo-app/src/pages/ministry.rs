@@ -58,13 +58,16 @@ pub fn MyMinistryToday() -> Element {
     rsx! { MyMinistryPage { open: "today" } }
 }
 
-/// `/app/me/ministry/timer`: My ministry with the timer started.
+/// `/app/me/ministry/timer`: starts the ministry timer and opens the home page, where its
+/// widget is (the shortcut of the installed app).
 #[component]
 pub fn MyMinistryTimer() -> Element {
-    rsx! { MyMinistryPage { open: "timer" } }
+    let state = use_app_state();
+    use_hook(|| crate::timer::start(&state));
+    rsx! { crate::Redirect { to: crate::Route::Dashboard {} } }
 }
 
-/// `/app/me/ministry`. `open`: "today" opens today's log, "timer" starts the timer (shortcuts).
+/// `/app/me/ministry`. `open`: "today" opens today's log (a shortcut).
 #[component]
 pub fn MyMinistryPage(#[props(default)] open: String) -> Element {
     let state = use_app_state();
@@ -72,10 +75,6 @@ pub fn MyMinistryPage(#[props(default)] open: String) -> Element {
     let prefs = state.preferences();
     let mut month = use_signal(this_month);
     let mut editing = use_signal(|| if open == "today" { Some(crate::prefs::today().2) } else { None });
-    if open == "timer" {
-        // Once, when the page opens from the shortcut.
-        use_hook(|| crate::timer::start(&state));
-    }
     let mut sending = use_signal(|| false);
     let mut goal_dialog = use_signal(|| false);
     // Opened from the home page (button and widget), like My assignments.
@@ -211,9 +210,6 @@ pub fn MyMinistryPage(#[props(default)] open: String) -> Element {
                         }
                     }
                 }
-            }
-            Card { title: tr("reports-timer"), icon: Icon::Timer,
-                TimerCard { person: me }
             }
             Card { title: tr("reports-days"), icon: Icon::Calendar,
                 Text { tone: TextTone::Small, {tr("reports-days-help")} }
@@ -458,8 +454,9 @@ fn GoalDialog(person: u32, onclose: EventHandler<()>) -> Element {
     }
 }
 
-/// The ministry timer (My ministry and its home widget): start, pause, add the counted time to
-/// today's log, or reset. It keeps counting while the app is closed (`crate::timer`).
+/// The ministry timer (the home widget *Ministry timer*): start, pause, add the counted time to
+/// today's log, or reset. It keeps counting while the app is closed (`crate::timer`). `compact`:
+/// the clock and icon buttons only (one widget cell).
 #[component]
 pub(super) fn TimerCard(person: u32, #[props(default)] compact: bool) -> Element {
     let mut state = use_app_state();

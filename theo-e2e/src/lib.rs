@@ -85,8 +85,10 @@ pub struct Browser {
     profile: PathBuf,
     ws: WebSocket<TcpStream>,
     next_id: u64,
-    /// JavaScript errors the page threw (uncaught), collected while waiting for answers.
+    /// JavaScript errors the page threw (uncaught) and panics, collected while waiting for answers.
     pub errors: Vec<String>,
+    /// Requests that failed (cancelled map images, blocked addresses…): for diagnostics only.
+    pub network_errors: Vec<String>,
 }
 
 /// The browser to run: `THEO_E2E_CHROME`, else Chrome, Chromium or Edge where they usually are.
@@ -192,7 +194,7 @@ impl Browser {
         stream.set_read_timeout(Some(Duration::from_secs(60))).map_err(|e| e.to_string())?;
         let (ws, _) = tungstenite::client(ws_url.as_str(), stream).map_err(|e| e.to_string())?;
         trace("connected to the page");
-        let mut b = Browser { child, profile, ws, next_id: 0, errors: Vec::new() };
+        let mut b = Browser { child, profile, ws, next_id: 0, errors: Vec::new(), network_errors: Vec::new() };
         b.call("Runtime.enable", json!({}))?;
         b.call("Page.enable", json!({}))?;
         b.call("Network.enable", json!({}))?;
@@ -219,6 +221,12 @@ impl Browser {
                 _ => continue,
             };
             let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            if v["method"] == "Runtime.consoleAPICalled" && v["params"]["type"] == "error" {
+                let text = v["params"]["args"][0]["value"].as_str().unwrap_or("").to_string();
+                if text.contains("stopped") || text.contains("panicked") {
+                    self.errors.push(text);
+                }
+            }
             if v["method"] == "Runtime.exceptionThrown" {
                 let d = &v["params"]["exceptionDetails"];
                 self.errors.push(d["exception"]["description"].as_str().or(d["text"].as_str()).unwrap_or("error").to_string());
@@ -231,7 +239,7 @@ impl Browser {
             }
             if v["method"] == "Network.loadingFailed" && v["params"]["type"] != "Ping" {
                 let p = &v["params"];
-                self.errors.push(format!("request failed: {} {}", p["errorText"].as_str().unwrap_or(""), p["blockedReason"].as_str().unwrap_or("")));
+                self.network_errors.push(format!("request failed: {} {}", p["errorText"].as_str().unwrap_or(""), p["blockedReason"].as_str().unwrap_or("")));
             }
             if v["id"] == id {
                 if let Some(e) = v.get("error") {
@@ -274,8 +282,9 @@ impl Browser {
                 };
                 let submits = self.eval("JSON.stringify(window.__submits || [])").unwrap_or_default();
                 return Err(format!(
-                    "timed out waiting for {js} (at {at}, alert {alert}, page errors {:?}, form submissions {submits}{})",
+                    "timed out waiting for {js} (at {at}, alert {alert}, page errors {:?}, failed requests {:?}, form submissions {submits}{})",
                     self.errors,
+                    self.network_errors,
                     if probe.is_empty() { String::new() } else { format!(", probe {probe}") }
                 ));
             }

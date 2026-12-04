@@ -30,6 +30,10 @@ use theo_i18n::tr;
 use theo_ui::{AuthLayout, Cluster, Justify, Spinner, ThemeRoot};
 
 fn main() {
+    // A panic aborts the app (release profile): first say why in the browser console, which
+    // otherwise only shows "unreachable".
+    #[cfg(target_arch = "wasm32")]
+    std::panic::set_hook(Box::new(|info| web_sys::console::error_1(&format!("Theo Manager stopped: {info}").into())));
     prefs::set_device_locale(&sys_locale::get_locale().unwrap_or_default());
     // Before the router starts: it drops the fragment, where invite links keep their token.
     platform::capture_location_fragment();
