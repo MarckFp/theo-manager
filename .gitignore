@@ -31,3 +31,6 @@ secrets/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Python caches (scripts/)
+__pycache__/
