@@ -700,6 +700,44 @@ fn android_accept(accept: Option<&str>) -> String {
     }
 }
 
+/// Does the web view's own file picker open files (instead of Dioxus's native dialog)?
+///
+/// On desktop and mobile, Dioxus catches every click on a file input and opens a native dialog
+/// (`rfd`). That dialog exists only on Windows, macOS and Linux: on Android and iOS it returns no
+/// file and shows nothing. There the click is kept from Dioxus, the web view opens the system's
+/// file explorer, and the page reads the chosen file itself ([`PAGE_READS_FILE`]).
+const fn webview_picker() -> bool {
+    cfg!(any(target_os = "android", target_os = "ios"))
+}
+
+/// The page side of [`webview_picker`]: keeps clicks on the input from Dioxus's window listener
+/// (it would cancel them) and sends each chosen file as `[name, hex]`. `{id}` is the input's id.
+const PAGE_READS_FILE: &str = r#"
+const input = document.getElementById("{id}");
+if (input && !input.dataset.picker) {
+    input.dataset.picker = "1";
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("change", async () => {
+        const f = input.files && input.files[0];
+        if (!f) return;
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        let hex = "";
+        for (let i = 0; i < bytes.length; i++) hex += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+        dioxus.send([f.name, hex]);
+        input.value = "";
+    });
+}
+await new Promise(() => {});
+"#;
+
+/// Bytes from lowercase hex (`None` if it is not hex).
+fn from_hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len()).step_by(2).map(|i| text.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect()
+}
+
 /// A button that opens the file chooser and sends the chosen file's name and bytes.
 #[component]
 pub fn FileButton(
@@ -712,6 +750,7 @@ pub fn FileButton(
 ) -> Element {
     let fid = crate::form::use_field_id();
     let accept = if cfg!(target_os = "android") { Some(android_accept(accept.as_deref())) } else { accept };
+    let watch_id = fid.clone();
     rsx! {
         label { class: "btn btn-soft gap-2 border-base-300 bg-base-100 font-medium hover:bg-base-200",
             if let Some(icon) = icon {
@@ -723,7 +762,23 @@ pub fn FileButton(
                 r#type: "file",
                 class: "hidden",
                 accept,
+                onmounted: move |_| {
+                    if webview_picker() {
+                        let script = PAGE_READS_FILE.replace("{id}", &watch_id);
+                        spawn(async move {
+                            let mut page = document::eval(&script);
+                            while let Ok((name, hex)) = page.recv::<(String, String)>().await {
+                                if let Some(bytes) = from_hex(&hex) {
+                                    on_file.call((name, bytes));
+                                }
+                            }
+                        });
+                    }
+                },
                 onchange: move |e| {
+                    if webview_picker() {
+                        return; // the page reads the file (PAGE_READS_FILE)
+                    }
                     let files = e.files();
                     spawn(async move {
                         if let Some(f) = files.into_iter().next() {
@@ -741,7 +796,15 @@ pub fn FileButton(
 
 #[cfg(test)]
 mod tests {
-    use super::android_accept;
+    use super::{android_accept, from_hex};
+
+    #[test]
+    fn hex_from_the_page_is_read_back() {
+        assert_eq!(from_hex("00ff7a"), Some(vec![0, 255, 122]));
+        assert_eq!(from_hex(""), Some(vec![]));
+        assert_eq!(from_hex("abc"), None);
+        assert_eq!(from_hex("zz"), None);
+    }
 
     #[test]
     fn android_always_offers_every_file_too() {
