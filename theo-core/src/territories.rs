@@ -184,13 +184,29 @@ fn decimal(s: String) -> String {
     if theo_i18n::language() == "en" { s } else { s.replace('.', ",") }
 }
 
+/// The built-in assignment labels: id and text.
+const BUILT_IN_ASSIGNMENT_LABELS: [(u32, &str); 3] =
+    [(1, "territories-default-label-memorial"), (2, "territories-default-label-convention"), (3, "territories-default-label-special")];
+
 /// The assignment labels a new congregation starts with.
 pub fn default_assignment_labels() -> Vec<Label> {
-    vec![
-        Label { id: 1, name: tr("territories-default-label-memorial"), color: LabelColor::Blue },
-        Label { id: 2, name: tr("territories-default-label-convention"), color: LabelColor::Green },
-        Label { id: 3, name: tr("territories-default-label-special"), color: LabelColor::Yellow },
-    ]
+    let colors = [LabelColor::Blue, LabelColor::Green, LabelColor::Yellow];
+    BUILT_IN_ASSIGNMENT_LABELS.iter().zip(colors).map(|((id, text), color)| Label { id: *id, name: tr(text), color }).collect()
+}
+
+impl Directory {
+    /// Shows the built-in assignment labels in the language in use. They are stored in the
+    /// language used when the congregation was made; while one keeps its built-in name (in any
+    /// language) it follows the language. Renamed or deleted labels are left as they are.
+    pub fn localize_built_in_labels(&mut self) {
+        for label in &mut self.assignment_labels {
+            if let Some((_, text)) = BUILT_IN_ASSIGNMENT_LABELS.iter().find(|(id, _)| *id == label.id)
+                && theo_i18n::tr_all(text).contains(&label.name)
+            {
+                label.name = tr(text);
+            }
+        }
+    }
 }
 
 /// The territory form. Text as typed.
@@ -899,6 +915,23 @@ pub fn territories_kml(dir: &Directory, list: &[&Territory], document: &str) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn built_in_labels_follow_the_language_until_renamed() {
+        // Made in Spanish (index 1 of LANGUAGES), shown in the language in use; the third one renamed.
+        let spanish = |id: &str| theo_i18n::tr_all(id).get(1).cloned().unwrap_or_default();
+        let mut d = Directory { assignment_labels: default_assignment_labels(), ..Directory::default() };
+        for (l, id) in d.assignment_labels.iter_mut().zip(["territories-default-label-memorial", "territories-default-label-convention"]) {
+            l.name = spanish(id);
+        }
+        if let Some(l) = d.assignment_labels.get_mut(2) {
+            l.name = "Our own campaign".into();
+        }
+        d.localize_built_in_labels();
+        assert_eq!(d.assignment_labels[0].name, tr("territories-default-label-memorial"));
+        assert_eq!(d.assignment_labels[1].name, tr("territories-default-label-convention"));
+        assert_eq!(d.assignment_labels[2].name, "Our own campaign");
+    }
+
     #[test]
     fn map_exports_have_the_shapes_and_no_do_not_calls() {
         let mut d = crate::demo::demo_directory(12);

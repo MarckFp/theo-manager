@@ -1733,7 +1733,9 @@ impl AppState {
     /// People, families and groups of the unlocked congregation.
     pub fn directory(&self) -> Directory {
         let id = self.unlocked.read().clone().unwrap_or_default();
-        self.directories.read().get(&id).cloned().unwrap_or_default()
+        let mut dir = self.directories.read().get(&id).cloned().unwrap_or_default();
+        dir.localize_built_in_labels();
+        dir
     }
 
     pub fn update_directory<R>(&mut self, f: impl FnOnce(&mut Directory) -> R) -> R {

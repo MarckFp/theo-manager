@@ -690,6 +690,16 @@ pub fn RuleChecklist(rules: Vec<(String, bool)>) -> Element {
     }
 }
 
+/// `accept` for Android: also every file (`*/*`). Android's web view (wry) turns extensions into
+/// MIME types and takes the first one; an extension Android does not know (".theobackup") leaves
+/// none and the file explorer never opens. The app checks the chosen file anyway.
+fn android_accept(accept: Option<&str>) -> String {
+    match accept.map(str::trim).filter(|a| !a.is_empty()) {
+        Some(a) => format!("{a},*/*"),
+        None => "*/*".to_string(),
+    }
+}
+
 /// A button that opens the file chooser and sends the chosen file's name and bytes.
 #[component]
 pub fn FileButton(
@@ -701,6 +711,7 @@ pub fn FileButton(
     #[props(default)] icon: Option<Icon>,
 ) -> Element {
     let fid = crate::form::use_field_id();
+    let accept = if cfg!(target_os = "android") { Some(android_accept(accept.as_deref())) } else { accept };
     rsx! {
         label { class: "btn btn-soft gap-2 border-base-300 bg-base-100 font-medium hover:bg-base-200",
             if let Some(icon) = icon {
@@ -725,5 +736,18 @@ pub fn FileButton(
                 },
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::android_accept;
+
+    #[test]
+    fn android_always_offers_every_file_too() {
+        assert_eq!(android_accept(Some(".theobackup")), ".theobackup,*/*");
+        assert_eq!(android_accept(Some(".geojson,.json,.kml")), ".geojson,.json,.kml,*/*");
+        assert_eq!(android_accept(None), "*/*");
+        assert_eq!(android_accept(Some(" ")), "*/*");
     }
 }

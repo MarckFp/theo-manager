@@ -57,9 +57,10 @@ pub(super) fn time_zones() -> Vec<SelectOption> {
     ])
 }
 
-/// Days stored in English (`"Thursday"`), shown in the language in use.
+/// Days stored in English (`"Thursday"`), shown in the language in use (with a capital letter:
+/// "Jueves", not "jueves").
 fn days(list: &[&str]) -> Vec<SelectOption> {
-    list.iter().map(|d| SelectOption::new(*d, theo_i18n::weekday_from_english(d))).collect()
+    list.iter().map(|d| SelectOption::new(*d, theo_i18n::capitalize(&theo_i18n::weekday_from_english(d)))).collect()
 }
 
 pub(super) fn weekdays() -> Vec<SelectOption> {

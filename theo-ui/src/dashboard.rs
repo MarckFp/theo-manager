@@ -95,7 +95,25 @@ const ROW_PX: f64 = 160.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Gesture {
     Move { from: usize, start: (f64, f64), cur: (f64, f64) },
-    Resize { index: usize, start: (f64, f64), start_cols: u8, start_rows: u8, col_step: f64, max_cols: u8 },
+    Resize { index: usize, start: (f64, f64), start_cols: u8, start_rows: u8, col_step: f64, max_cols: u8, axes: Axes },
+}
+
+/// What a resize handle changes: the corner both, the right edge the width, the bottom edge the
+/// height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Axes {
+    Both,
+    Width,
+    Height,
+}
+
+impl Axes {
+    fn width(self) -> bool {
+        self != Axes::Height
+    }
+    fn height(self) -> bool {
+        self != Axes::Width
+    }
 }
 
 type Rect = (f64, f64, f64, f64);
@@ -160,18 +178,22 @@ impl Ctl {
                     .and_then(|(id, _)| widgets.iter().position(|w| &w.id == id));
                 self.target.set(hit);
             }
-            Some(Gesture::Resize { index, start, start_cols, start_rows, col_step, max_cols }) => {
-                if col_step <= 0.0 {
+            Some(Gesture::Resize { index, start, start_cols, start_rows, col_step, max_cols, axes }) => {
+                if col_step <= 0.0 && axes.width() {
                     return;
                 }
                 let mut next = self.current.read().clone();
                 if let Some(w) = next.get_mut(index) {
-                    let eff = start_cols.min(max_cols);
-                    let c = (f64::from(eff) + ((p.0 - start.0) / col_step).round())
-                        .clamp(1.0, f64::from(max_cols)) as u8;
-                    w.cols = if c == eff { start_cols } else { c };
-                    w.rows = (f64::from(start_rows) + ((p.1 - start.1) / (ROW_PX + GAP_PX)).round())
-                        .clamp(1.0, 3.0) as u8;
+                    if axes.width() {
+                        let eff = start_cols.min(max_cols);
+                        let c = (f64::from(eff) + ((p.0 - start.0) / col_step).round())
+                            .clamp(1.0, f64::from(max_cols)) as u8;
+                        w.cols = if c == eff { start_cols } else { c };
+                    }
+                    if axes.height() {
+                        w.rows = (f64::from(start_rows) + ((p.1 - start.1) / (ROW_PX + GAP_PX)).round())
+                            .clamp(1.0, 3.0) as u8;
+                    }
                 }
                 if self.preview.peek().as_ref() != Some(&next) {
                     self.preview.set(Some(next));
@@ -276,6 +298,8 @@ pub fn Dashboard(
         _ => None,
     };
     let on_move = move |p: (f64, f64)| ctl.moved(p);
+    // One column (phones): a widget's width cannot change, so no width handles.
+    let wide = columns(grid_width()).0 > 1;
     let on_up = move || ctl.up();
 
     rsx! {
@@ -320,10 +344,36 @@ pub fn Dashboard(
                         let move_label = theo_i18n::tr!("ui-widget-move", name = w.title.clone());
                         let remove_label = theo_i18n::tr!("ui-widget-remove", name = w.title.clone());
                         let resize_label = theo_i18n::tr!("ui-widget-resize", name = w.title.clone());
+                        let width_label = theo_i18n::tr!("ui-widget-resize-width", name = w.title.clone());
+                        let height_label = theo_i18n::tr!("ui-widget-resize-height", name = w.title.clone());
+                        // Starts a resize from a handle (the corner, an edge or a grip).
+                        let (cols, rows) = (w.cols, w.rows);
+                        let mut start_resize = move |e: PointerEvent, axes: Axes| {
+                            e.prevent_default();
+                            let p = e.client_coordinates();
+                            let width = *grid_width.peek();
+                            let (max_cols, col_step) = if width > 0.0 { columns(width) } else { (4, 0.0) };
+                            gesture.set(Some(Gesture::Resize { index: i, start: (p.x, p.y), start_cols: cols, start_rows: rows, col_step, max_cols, axes }));
+                            if col_step > 0.0 {
+                                return;
+                            }
+                            spawn(async move {
+                                let node = grid.peek().clone();
+                                if let Some(n) = node
+                                    && let Ok(r) = n.get_client_rect().await
+                                {
+                                    let (max_cols, step) = columns(r.size.width);
+                                    let g = *gesture.peek();
+                                    if let Some(Gesture::Resize { index, start, start_cols, start_rows, axes, .. }) = g {
+                                        gesture.set(Some(Gesture::Resize { index, start, start_cols, start_rows, col_step: step, max_cols, axes }));
+                                    }
+                                }
+                            });
+                        };
                         rsx! {
                             div {
                                 key: "{w.id}",
-                                class: "relative flex min-w-0 flex-col overflow-hidden rounded-box border bg-base-100 shadow-xs {edit_class} {state_class}",
+                                class: "group relative flex min-w-0 flex-col overflow-hidden rounded-box border bg-base-100 shadow-xs {edit_class} {state_class}",
                                 "data-span": "{w.cols}",
                                 "data-rows": "{w.rows}",
                                 "data-placed": "true",
@@ -400,34 +450,64 @@ pub fn Dashboard(
                                 }
                                 div { class: if editing { "min-h-0 flex-1 overflow-auto px-4 pb-8 pt-2 pr-8" } else { "min-h-0 flex-1 overflow-auto px-4 pb-3 pt-2" }, WidgetBody { layout: w.clone(), render } }
                                 if editing {
+                                    // With a mouse or pen, the right and bottom edges resize too. Not on
+                                    // touch screens: a scroll starting near an edge would resize by mistake.
+                                    if wide {
+                                        div {
+                                            class: "absolute inset-y-12 right-0 z-10 hidden w-2 cursor-ew-resize pointer-fine:block",
+                                            style: "touch-action: none;",
+                                            "aria-hidden": "true",
+                                            onpointerdown: move |e: PointerEvent| start_resize(e, Axes::Width),
+                                            onpointermove: move |e: PointerEvent| { let p = e.client_coordinates(); on_move((p.x, p.y)) },
+                                            onpointerup: move |_| on_up(),
+                                            onpointercancel: move |_| on_up(),
+                                        }
+                                    }
+                                    div {
+                                        class: "absolute inset-x-12 bottom-0 z-10 hidden h-2 cursor-ns-resize pointer-fine:block",
+                                        style: "touch-action: none;",
+                                        "aria-hidden": "true",
+                                        onpointerdown: move |e: PointerEvent| start_resize(e, Axes::Height),
+                                        onpointermove: move |e: PointerEvent| { let p = e.client_coordinates(); on_move((p.x, p.y)) },
+                                        onpointerup: move |_| on_up(),
+                                        onpointercancel: move |_| on_up(),
+                                    }
+                                    // Grips in the middle of the right and bottom edges: always shown on touch screens; with a
+                                    // mouse only over the widget (less clutter), or with the keyboard.
+                                    if wide {
+                                        button {
+                                            r#type: "button",
+                                            class: "absolute right-0 top-1/2 z-20 flex h-12 w-5 -translate-y-1/2 cursor-ew-resize items-center justify-center text-base-content/30 transition-opacity hover:text-primary focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100",
+                                            style: "touch-action: none;",
+                                            "aria-label": "{width_label}",
+                                            title: "{width_label}",
+                                            onpointerdown: move |e: PointerEvent| start_resize(e, Axes::Width),
+                                            onpointermove: move |e: PointerEvent| { let p = e.client_coordinates(); on_move((p.x, p.y)) },
+                                            onpointerup: move |_| on_up(),
+                                            onpointercancel: move |_| on_up(),
+                                            span { class: "h-8 w-1 rounded-full bg-current" }
+                                        }
+                                    }
                                     button {
                                         r#type: "button",
-                                        class: "absolute bottom-1 right-1 cursor-nwse-resize rounded-field p-1 text-base-content/40 hover:bg-base-200 hover:text-primary",
+                                        class: "absolute bottom-0 left-1/2 z-20 flex h-5 w-12 -translate-x-1/2 cursor-ns-resize items-center justify-center text-base-content/30 transition-opacity hover:text-primary focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100",
+                                        style: "touch-action: none;",
+                                        "aria-label": "{height_label}",
+                                        title: "{height_label}",
+                                        onpointerdown: move |e: PointerEvent| start_resize(e, Axes::Height),
+                                        onpointermove: move |e: PointerEvent| { let p = e.client_coordinates(); on_move((p.x, p.y)) },
+                                        onpointerup: move |_| on_up(),
+                                        onpointercancel: move |_| on_up(),
+                                        span { class: "h-1 w-8 rounded-full bg-current" }
+                                    }
+                                    // The corner: width and height.
+                                    button {
+                                        r#type: "button",
+                                        class: "absolute bottom-1 right-1 z-20 cursor-nwse-resize rounded-field p-1 text-base-content/40 hover:bg-base-200 hover:text-primary",
                                         style: "touch-action: none;",
                                         "aria-label": "{resize_label}",
-                                        onpointerdown: move |e: PointerEvent| {
-                                            e.prevent_default();
-                                            let p = e.client_coordinates();
-                                            let (cols, rows) = (w.cols, w.rows);
-                                            let width = *grid_width.peek();
-                                            let (max_cols, col_step) = if width > 0.0 { columns(width) } else { (4, 0.0) };
-                                            gesture.set(Some(Gesture::Resize { index: i, start: (p.x, p.y), start_cols: cols, start_rows: rows, col_step, max_cols }));
-                                            if col_step > 0.0 {
-                                                return;
-                                            }
-                                            spawn(async move {
-                                                let node = grid.peek().clone();
-                                                if let Some(n) = node
-                                                    && let Ok(r) = n.get_client_rect().await
-                                                {
-                                                    let (max_cols, step) = columns(r.size.width);
-                                                    let g = *gesture.peek();
-                                                    if let Some(Gesture::Resize { index, start, start_cols, start_rows, .. }) = g {
-                                                        gesture.set(Some(Gesture::Resize { index, start, start_cols, start_rows, col_step: step, max_cols }));
-                                                    }
-                                                }
-                                            });
-                                        },
+                                        title: "{resize_label}",
+                                        onpointerdown: move |e: PointerEvent| start_resize(e, Axes::Both),
                                         onpointermove: move |e: PointerEvent| { let p = e.client_coordinates(); on_move((p.x, p.y)) },
                                         onpointerup: move |_| on_up(),
                                         onpointercancel: move |_| on_up(),

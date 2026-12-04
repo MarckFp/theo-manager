@@ -200,8 +200,8 @@ pub fn SettingsPage() -> Element {
                     actions: if can_edit { Some(rsx! { ActionButton { action: Action::Edit, variant: ButtonVariant::Ghost, onclick: move |_| editing.set(Some(EditPart::Meetings)) } }) } else { None },
                     ItemList {
                         items: vec![
-                            ListEntry { icon: Icon::BookOpen, title: tr("common-midweek-meeting"), subtitle: theo_i18n::weekday_from_english(&c.midweek.day), meta: p.format_hhmm(&c.midweek.time) },
-                            ListEntry { icon: Icon::Talk, title: tr("common-weekend-meeting"), subtitle: theo_i18n::weekday_from_english(&c.weekend.day), meta: p.format_hhmm(&c.weekend.time) },
+                            ListEntry { icon: Icon::BookOpen, title: tr("common-midweek-meeting"), subtitle: theo_i18n::capitalize(&theo_i18n::weekday_from_english(&c.midweek.day)), meta: p.format_hhmm(&c.midweek.time) },
+                            ListEntry { icon: Icon::Talk, title: tr("common-weekend-meeting"), subtitle: theo_i18n::capitalize(&theo_i18n::weekday_from_english(&c.weekend.day)), meta: p.format_hhmm(&c.weekend.time) },
                         ],
                     }
                 }

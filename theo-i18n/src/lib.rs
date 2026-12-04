@@ -154,6 +154,29 @@ pub fn tr_with(id: &str, args: &[(&str, Arg)]) -> String {
     id.to_string()
 }
 
+/// The text `id` (no variables) in every language, in [`LANGUAGES`] order: to recognise a
+/// built-in text stored in whatever language was in use then.
+pub fn tr_all(id: &str) -> Vec<String> {
+    bundles()
+        .iter()
+        .filter_map(|bundle| {
+            let pattern = bundle.get_message(id)?.value()?;
+            let mut errors = Vec::new();
+            Some(bundle.format_pattern(pattern, None, &mut errors).into_owned())
+        })
+        .collect()
+}
+
+/// `text` with a capital first letter, for a word standing alone (a list entry, an option):
+/// weekdays and months are lowercase in Spanish and French, as they are inside a sentence.
+pub fn capitalize(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 /// A text by id, with variables: `tr!("users-count", shown = 3, total = 10)`.
 #[macro_export]
 macro_rules! tr {

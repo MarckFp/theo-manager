@@ -147,6 +147,15 @@ fn the_users_language_is_used() -> Result<(), String> {
     if !ids.is_empty() {
         return Err(format!("texts missing: {ids:?}"));
     }
+    // A weekday standing alone has a capital letter ("Jueves"; in a sentence it is "jueves").
+    b.go("/app/settings")?;
+    b.wait("document.body.innerText.includes('Jueves')", 10).map_err(|e| format!("no \"Jueves\" in the settings: {e}"))?;
+    // The built-in assignment labels follow the language (the demo was made in Spanish).
+    b.go("/app/me")?;
+    b.eval("(() => { const s = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'de') && [...s.options].some(o => o.value === '')); s.value = 'de'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
+    b.wait("document.documentElement.lang === 'de'", 10)?;
+    b.go("/app/ministry/territories/settings")?;
+    b.wait("document.body.innerText.includes('Gedächtnismahl-Aktion')", 10).map_err(|e| format!("built-in labels not in German: {e}"))?;
     Ok(())
 }
 
@@ -537,3 +546,36 @@ fn my_location_is_used_and_remembered_for_new_territories() -> Result<(), String
     }
     Ok(())
 }
+
+
+/// A widget is resized from its right edge (width) and from the grip on its bottom edge (height),
+/// not only from the corner.
+#[test]
+fn a_widget_resizes_from_its_edges() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1440, 2000)?;
+    b.click("Customize")?;
+    // A one-column, one-row widget with free room on its right is not needed: neighbours move down.
+    let found = b.eval("(() => { const w = [...document.querySelectorAll('[data-placed]:not(.theo-dash-ghost)')].find(w => w.dataset.span === '1' && w.dataset.rows === '1' && +getComputedStyle(w).getPropertyValue('--x') < 4); if (!w) return null; w.setAttribute('data-e2e', '1'); return w.innerText.split(String.fromCharCode(10))[0]; })()")?;
+    let Some(title) = found.as_str().map(str::to_string) else { return Err("no 1x1 widget".into()) };
+    let col = b.eval("(document.querySelector('.theo-dash').getBoundingClientRect().width + 16) / 4")?.as_f64().unwrap_or(300.0);
+    let size = |b: &mut Browser| -> Result<String, String> {
+        let js = format!("(() => {{ const w = [...document.querySelectorAll('[data-placed]:not(.theo-dash-ghost)')].find(w => w.innerText.startsWith({title:?})); w.setAttribute('data-e2e', '1'); return w.dataset.span + 'x' + w.dataset.rows; }})()");
+        Ok(b.eval(&js)?.as_str().unwrap_or_default().to_string())
+    };
+    b.drag("[data-e2e] div.cursor-ew-resize", col, 0.0)?;
+    let after_width = size(&mut b)?;
+    if after_width != "2x1" {
+        return Err(format!("{title}: after dragging the right edge it is {after_width}, expected 2x1"));
+    }
+    b.drag("[data-e2e] button.cursor-ns-resize", 0.0, 176.0)?;
+    let after_height = size(&mut b)?;
+    if after_height != "2x2" {
+        return Err(format!("{title}: after dragging the bottom grip it is {after_height}, expected 2x2"));
+    }
+    Ok(())
+}
+

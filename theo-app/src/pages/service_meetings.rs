@@ -618,7 +618,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut confirm = use_signal(|| false);
     let err = move |f: &str| errors.read().iter().find(|(k, _)| *k == f).map(|(_, m)| m.clone());
 
-    let days: Vec<SelectOption> = week_order(&prefs).into_iter().map(|w| SelectOption::new(w.to_string(), weekday_label(w))).collect();
+    let days: Vec<SelectOption> = week_order(&prefs).into_iter().map(|w| SelectOption::new(w.to_string(), theo_i18n::capitalize(&weekday_label(w)))).collect();
     let conductors: Vec<&Person> = dir.conductors();
     let rows: Vec<Row> = conductors
         .iter()

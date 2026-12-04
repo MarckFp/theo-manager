@@ -163,6 +163,10 @@
 
 @layer base {
   html, body { height: 100%; }
+  /* The scrollbar's room is kept even without a scrollbar, so the page's width does not change
+     when it gets one (or loses it under a dialog). Otherwise the home grid could switch between
+     4 and 2 columns at a width near 1000 px, for example while a widget is moved. */
+  html { scrollbar-gutter: stable; }
   body { @apply bg-base-100 text-base-content antialiased; }
 }
 

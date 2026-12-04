@@ -94,6 +94,8 @@ ui-progress-expected = Bis jetzt erwartet
 ui-widget-move = { $name } verschieben
 ui-widget-remove = { $name } entfernen
 ui-widget-resize = Größe von { $name } ändern
+ui-widget-resize-width = Breite von { $name } ändern
+ui-widget-resize-height = Höhe von { $name } ändern
 
 # Filter
 ui-filters-help = Wähle pro Filter einen oder mehrere Werte. Ergebnisse müssen zu allen Filtern passen.

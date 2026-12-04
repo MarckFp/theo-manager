@@ -144,3 +144,11 @@ fn falls_back_to_english_then_to_the_id_and_chooses_plurals() {
     assert_eq!(supported("it"), None);
     set_language("en");
 }
+
+#[test]
+fn capitalize_makes_the_first_letter_upper_case() {
+    assert_eq!(capitalize("jeudi"), "Jeudi");
+    assert_eq!(capitalize("élection"), "Élection");
+    assert_eq!(capitalize("Monday"), "Monday");
+    assert_eq!(capitalize(""), "");
+}
