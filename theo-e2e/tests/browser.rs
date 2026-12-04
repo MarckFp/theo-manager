@@ -50,12 +50,35 @@ fn open_demo(b: &mut Browser, url: &str) -> Result<(), String> {
 
 /// Every page of the demo opens, has a title, shows no text id instead of a text, and throws
 /// no JavaScript error.
+/// Elements a page should not have; each found one as "rule: element".
+const LINT_JS: &str = r#"(() => {
+  const out = [];
+  const roleless = new Set(['DIV', 'SPAN', 'P', 'B', 'I', 'EM', 'STRONG', 'SMALL', 'LABEL', 'rect', 'path', 'circle', 'g', 'line', 'polyline', 'polygon', 'text']);
+  for (const e of document.querySelectorAll('[aria-label], [aria-labelledby]')) {
+    if (!e.hasAttribute('role') && roleless.has(e.tagName)) {
+      out.push('aria-label without a role: <' + e.tagName.toLowerCase() + ' class="' + (e.getAttribute('class') || '').slice(0, 40) + '" aria-label="' + e.getAttribute('aria-label') + '">');
+    }
+  }
+  for (const e of document.querySelectorAll('input, select, textarea')) {
+    if (!e.id && !e.name) {
+      out.push('form field without id or name: <' + e.tagName.toLowerCase() + ' type="' + (e.getAttribute('type') || '') + '" class="' + (e.getAttribute('class') || '').slice(0, 40) + '">');
+    }
+  }
+  return [...new Set(out)];
+})()"#;
+
 #[test]
 fn every_page_opens_with_its_texts() -> Result<(), String> {
     let Some(url) = site() else { return Ok(()) };
     let url = url?;
     let mut b = Browser::launch("en-US")?;
     open_demo(&mut b, &url)?;
+    // index.html preloads the WebAssembly (scripts/web-postbuild.py): the app must use that
+    // download, not fetch it a second time.
+    let wasm = b.eval("performance.getEntriesByType('resource').filter(e => e.name.endsWith('.wasm')).length")?;
+    if wasm.as_u64().unwrap_or(0) > 1 {
+        return Err(format!("the WebAssembly was downloaded {wasm} times"));
+    }
     let pages = [
         "/app",
         "/app/me",
@@ -90,6 +113,12 @@ fn every_page_opens_with_its_texts() -> Result<(), String> {
         let ids = b.raw_ids();
         if !ids.is_empty() {
             problems.push(format!("{page}: texts missing: {ids:?}"));
+        }        // Lighthouse "Elements use prohibited ARIA attributes": a name (aria-label) on an element
+        // without a role (div, span, SVG shapes…). Chrome "A form field element should have an id
+        // or name attribute": inputs, selects and text areas.
+        let found = b.eval(LINT_JS)?;
+        if let Some(list) = found.as_array().filter(|l| !l.is_empty()) {
+            problems.push(format!("{page}: {list:?}"));
         }
     }
     if !b.errors.is_empty() {
@@ -423,3 +452,4 @@ fn pwa_screenshots() -> Result<(), String> {
     }
     Ok(())
 }
+

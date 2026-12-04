@@ -53,6 +53,7 @@ pub fn BarChart(
                                 rx: "1.5",
                                 class: if last { "theo-bar fill-primary animate-bar" } else { "theo-bar fill-primary/25 hover:fill-primary/45 animate-bar" },
                                 style: "animation-delay: {i * 40}ms;",
+                                role: "img",
                                 "aria-label": "{read}",
                             }
                         }

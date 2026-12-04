@@ -118,7 +118,8 @@ jobs:
       - name: Finish for static hosting ✨
         run: |
           python3 scripts/web-postbuild.py target/dx/theo-manager/release/web/public \
-            --base "/${{ github.event.repository.name }}/" --version "$VERSION" --icons theo-app/icons/gen
+            --base "/${{ github.event.repository.name }}/" --version "$VERSION" --icons theo-app/icons/gen \
+            --routes theo-app/src/main.rs
 
       - name: Attach to the release 📦
         run: |

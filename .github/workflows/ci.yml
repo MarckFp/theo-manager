@@ -87,6 +87,10 @@ jobs:
       - name: Optimize WebAssembly 🗜️
         run: bash scripts/optimize-wasm.sh target/dx/theo-manager/release/web/public
 
+      # As the release does (without the PWA icons): the WebAssembly preload and the route pages.
+      - name: Finish for static hosting ✨
+        run: python3 scripts/web-postbuild.py target/dx/theo-manager/release/web/public --routes theo-app/src/main.rs
+
       - name: Chrome 🧭
         id: chrome
         uses: browser-actions/setup-chrome@v1

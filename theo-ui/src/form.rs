@@ -9,6 +9,14 @@ use theo_i18n::tr;
 ///
 /// With `floating_save`, phones get a round floating Save button instead of the actions, and the
 /// page's sticky back arrow is the way to cancel (edit pages, R-424).
+/// A unique id for a form field, kept for the life of the component: browsers want an id or a
+/// name on every input (autofill; Chrome warns without), and radios of one group share a name.
+pub(crate) fn use_field_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    use_hook(|| format!("field-{}", NEXT.fetch_add(1, Ordering::Relaxed)))
+}
+
 #[component]
 pub fn Form(
     onsubmit: EventHandler<()>,
@@ -111,6 +119,7 @@ pub fn TextInput(
     #[props(default)] invalid: bool,
     #[props(default)] autofocus: bool,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let ty = match kind {
         InputKind::Text => "text",
         InputKind::Email => "email",
@@ -130,6 +139,7 @@ pub fn TextInput(
                 span { class: "text-base-content/50", IconView { icon, size: IconSize::Sm } }
             }
             input {
+                id: "{fid}",
                 class: "grow",
                 r#type: ty,
                 value,
@@ -167,6 +177,7 @@ pub fn PasswordInput(
     #[props(default)] invalid: bool,
     #[props(default)] autofocus: bool,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let mut visible = use_signal(|| false);
     let invalid_class = if invalid { "input-error" } else { "" };
     rsx! {
@@ -174,6 +185,7 @@ pub fn PasswordInput(
             div { class: "input w-full {invalid_class}",
                 span { class: "text-base-content/50", IconView { icon: Icon::Key, size: IconSize::Sm } }
                 input {
+                    id: "{fid}",
                     class: "grow",
                     r#type: if visible() { "text" } else { "password" },
                     value,
@@ -268,9 +280,11 @@ pub fn Select(
     onchange: EventHandler<String>,
     #[props(default)] invalid: bool,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let invalid_class = if invalid { "select-error" } else { "" };
     rsx! {
         select {
+            id: "{fid}",
             class: "select w-full {invalid_class}",
             onchange: move |e| onchange.call(e.value()),
             for (i, (group, list)) in sections(options).into_iter().enumerate() {
@@ -298,6 +312,7 @@ pub fn Switch(
     label: String,
     #[props(default)] description: Option<String>,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     rsx! {
         label { class: "flex cursor-pointer items-start justify-between gap-4 rounded-box border border-base-300 p-3 transition-colors hover:bg-base-200/60",
             span { class: "flex flex-col gap-0.5",
@@ -307,6 +322,7 @@ pub fn Switch(
                 }
             }
             input {
+                id: "{fid}",
                 r#type: "checkbox",
                 class: "toggle toggle-primary toggle-sm mt-0.5",
                 checked,
@@ -319,9 +335,11 @@ pub fn Switch(
 /// A checkbox with a label.
 #[component]
 pub fn Checkbox(checked: bool, onchange: EventHandler<bool>, label: String) -> Element {
+    let fid = crate::form::use_field_id();
     rsx! {
         label { class: "flex cursor-pointer items-start gap-3 text-sm",
             input {
+                id: "{fid}",
                 r#type: "checkbox",
                 class: "checkbox checkbox-primary checkbox-sm mt-0.5",
                 checked,
@@ -389,9 +407,11 @@ pub fn TextArea(
     #[props(default = 4)] rows: u8,
     #[props(default)] invalid: bool,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let invalid_class = if invalid { "textarea-error" } else { "" };
     rsx! {
         textarea {
+            id: "{fid}",
             class: "textarea w-full {invalid_class}",
             rows: "{rows}",
             value,
@@ -544,6 +564,7 @@ pub fn NumberGrid(
     onchange: EventHandler<(usize, usize, Option<u32>)>,
     #[props(default = 9999)] max: u32,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let n = columns.len().max(1);
     let parse = move |v: String| -> Option<Option<u32>> {
         let t = v.trim();
@@ -556,6 +577,7 @@ pub fn NumberGrid(
     let input = move |r: usize, c: usize, value: Option<u32>, label: String, placeholder: String| {
         rsx! {
             input {
+                id: "{fid}-{r}-{c}",
                 r#type: "number",
                 inputmode: "numeric",
                 min: "0",
@@ -678,6 +700,7 @@ pub fn FileButton(
     accept: Option<String>,
     #[props(default)] icon: Option<Icon>,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     rsx! {
         label { class: "btn btn-soft gap-2 border-base-300 bg-base-100 font-medium hover:bg-base-200",
             if let Some(icon) = icon {
@@ -685,6 +708,7 @@ pub fn FileButton(
             }
             "{label}"
             input {
+                id: "{fid}",
                 r#type: "file",
                 class: "hidden",
                 accept,

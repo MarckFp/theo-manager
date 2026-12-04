@@ -7,17 +7,24 @@ Usage: python3 scripts/web-postbuild.py <public-dir> [--base /theo-manager/] [--
 1. Makes the web app installable (a PWA), when --icons is given: copies the icons, writes
    manifest.webmanifest and a service worker (sw.js) that keeps the app's files so it opens
    offline, and adds the manifest, the touch icon and the service worker to index.html.
-2. Copies index.html to 404.html, so deep links (/app/users/all) load the app on GitHub Pages.
+2. Copies index.html to 404.html, so deep links (/app/users/all/3) load the app on GitHub Pages,
+   and, with --routes, to <route>/index.html for every route without parameters (/app/,
+   /app/users/all/…), so those answer 200 instead of 404.
 3. Writes a source map for each JavaScript file that has none. The JavaScript is generated
    glue code (wasm-bindgen) with no other source, so the map points each line at itself and
    embeds the file. Browsers and Lighthouse then have a source map for every first-party script.
 
+4. Adds to index.html the app icon (else browsers ask for /favicon.ico at the site's root, a 404)
+   and a preload of the WebAssembly, so it downloads while the JavaScript loads.
+
+--routes is theo-app/src/main.rs: its #[route]/#[nest] attributes give the routes.
 --base is the path the site is served under (GitHub Pages: /<repository>/); it must start and end
 with "/". --version names the service worker's cache, so a new release replaces the old files.
 """
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -86,6 +93,43 @@ self.addEventListener("fetch", (event) => {
   );
 });
 """
+
+
+def static_routes(main_rs: Path) -> list[str]:
+    """The routes without parameters, from the Routable enum's attributes (nests included)."""
+    nest: list[str] = []
+    out = []
+    for line in main_rs.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if m := re.match(r'#\[nest\("([^"]*)"\)\]', line):
+            nest.append(m.group(1))
+        elif line.startswith("#[end_nest]") and nest:
+            nest.pop()
+        elif m := re.match(r'#\[route\("([^"]*)"\)\]', line):
+            path = ("".join(nest) + m.group(1)).rstrip("/")
+            if path and ":" not in path:
+                out.append(path.strip("/"))
+    return out
+
+
+def finish_head(public: Path, base: str, icon: Path | None) -> None:
+    index = public / "index.html"
+    html = index.read_text(encoding="utf-8")
+    head = ""
+    if icon is not None and "rel=\"icon\"" not in html:
+        (public / "icons").mkdir(exist_ok=True)
+        shutil.copyfile(icon, public / "icons" / "icon.svg")
+        head += f'<link rel="icon" type="image/svg+xml" href="{base}icons/icon.svg">'
+    # The JavaScript fetches the WebAssembly by this address (wasm-bindgen: fetch, CORS mode).
+    wasm = sorted(public.glob("assets/*.wasm"), key=lambda f: f.stat().st_mtime)
+    if wasm and "as=\"fetch\"" not in html:
+        name = wasm[-1].name
+        js = "".join(f.read_text(encoding="utf-8", errors="replace") for f in public.glob("assets/*.js"))
+        m = re.search(r'"([^"]*' + re.escape(name) + ')"', js)
+        if m:
+            head += f'<link rel="preload" as="fetch" type="application/wasm" href="{m.group(1)}" crossorigin>'
+    if head:
+        index.write_text(html.replace("</head>", head + "</head>", 1), encoding="utf-8")
 
 
 def make_pwa(public: Path, base: str, version: str, icons: Path) -> None:
@@ -170,6 +214,7 @@ def main() -> int:
     parser.add_argument("--base", default="/")
     parser.add_argument("--version", default="dev")
     parser.add_argument("--icons", type=Path)
+    parser.add_argument("--routes", type=Path)
     args = parser.parse_args()
     public = args.public
     base = args.base if args.base.endswith("/") else args.base + "/"
@@ -189,9 +234,18 @@ def main() -> int:
         js.write_text(text.rstrip("\n") + f"\n//# sourceMappingURL={map_name}\n", encoding="utf-8")
         print(f"source map: {js.relative_to(public)}")
 
+    icon = args.icons.parent / "icon.svg" if args.icons else None
+    finish_head(public, base, icon if icon is not None and icon.is_file() else None)
     if args.icons:
         make_pwa(public, base, args.version, args.icons)
     shutil.copyfile(index, public / "404.html")
+    # Written after the service worker's list: they are the same page (navigations use index.html).
+    if args.routes:
+        routes = static_routes(args.routes)
+        for route in routes:
+            (public / route).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(index, public / route / "index.html")
+        print(f"routes: index.html for {len(routes)} pages")
     return 0
 
 

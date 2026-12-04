@@ -116,6 +116,7 @@ pub fn PickList(
     on_toggle: EventHandler<String>,
     #[props(default)] on_all: Option<EventHandler<bool>>,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let chosen = rows.iter().filter(|r| selected.contains(&r.id)).count();
     let all = !rows.is_empty() && chosen == rows.len();
     let some = chosen > 0 && !all;
@@ -126,6 +127,7 @@ pub fn PickList(
                 li {
                     label { class: "flex cursor-pointer items-center gap-3 rounded-field border-b border-base-300 px-2 py-2 transition-colors hover:bg-base-200",
                         input {
+                            id: "{fid}-all",
                             r#type: "checkbox",
                             class: "checkbox checkbox-primary checkbox-sm",
                             checked: all,
@@ -146,6 +148,7 @@ pub fn PickList(
                         li { key: "{row.id}",
                             label { class: if checked { "flex cursor-pointer items-center gap-3 rounded-field bg-primary/5 px-2 py-2 transition-colors" } else { "flex cursor-pointer items-center gap-3 rounded-field px-2 py-2 transition-colors hover:bg-base-200" },
                                 input {
+                                    id: "{fid}-{id}",
                                     r#type: "checkbox",
                                     class: "checkbox checkbox-primary checkbox-sm",
                                     checked,
@@ -181,12 +184,13 @@ pub fn ChoiceList(
     #[props(default)]
     none_label: Option<String>,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let radio = |checked: bool| if checked { "flex cursor-pointer items-center gap-3 rounded-field bg-primary/5 px-2 py-2 transition-colors" } else { "flex cursor-pointer items-center gap-3 rounded-field px-2 py-2 transition-colors hover:bg-base-200" };
     rsx! {
         div { class: "flex flex-col gap-3", role: "radiogroup",
             if let Some(label) = none_label {
                 label { class: radio(selected.is_none()),
-                    input { r#type: "radio", class: "radio radio-primary radio-sm", checked: selected.is_none(), onchange: move |_| on_choose.call(None) }
+                    input { id: "{fid}-none", name: "{fid}", r#type: "radio", class: "radio radio-primary radio-sm", checked: selected.is_none(), onchange: move |_| on_choose.call(None) }
                     span { class: "text-sm text-base-content/70", "{label}" }
                 }
             }
@@ -202,6 +206,8 @@ pub fn ChoiceList(
                                     li { key: "{row.id}",
                                         label { class: radio(checked),
                                             input {
+                                                id: "{fid}-{id}",
+                                                name: "{fid}",
                                                 r#type: "radio",
                                                 class: "radio radio-primary radio-sm",
                                                 checked,

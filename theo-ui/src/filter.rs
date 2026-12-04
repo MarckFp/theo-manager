@@ -189,6 +189,7 @@ fn FacetMenu(
     on_toggle: EventHandler<String>,
     on_clear: EventHandler<()>,
 ) -> Element {
+    let fid = crate::form::use_field_id();
     let mut open = use_signal(|| false);
     let chosen: Vec<&FacetOption> = facet.options.iter().filter(|o| selected.contains(&o.value)).collect();
     let summary = match chosen.as_slice() {
@@ -234,6 +235,7 @@ fn FacetMenu(
                             li { key: "{o.value}",
                                 label { class: "flex cursor-pointer items-center gap-3 rounded-field px-2 py-2 text-sm transition-colors hover:bg-base-200",
                                     input {
+                                        id: "{fid}-{o.value}",
                                         r#type: "checkbox",
                                         class: "checkbox checkbox-primary checkbox-sm",
                                         checked,

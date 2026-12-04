@@ -174,7 +174,12 @@ pub fn use_toaster() -> Toaster {
 }
 
 pub(crate) fn provide_toaster() -> Toaster {
-    use_context_provider(|| Toaster { items: Signal::new(Vec::new()), next: Signal::new(1) })
+    // Owned by the app root, where `show` closes toasts (`spawn_forever`): values used in a scope
+    // above the one that owns them make Dioxus warn (they could be dropped while still in use).
+    use_context_provider(|| Toaster {
+        items: Signal::new_in_scope(Vec::new(), ScopeId::ROOT),
+        next: Signal::new_in_scope(1, ScopeId::ROOT),
+    })
 }
 
 /// Renders the toasts. Always in the same corner (R-426).
