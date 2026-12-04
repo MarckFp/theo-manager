@@ -365,6 +365,61 @@ fn a_widget_can_be_left_with_empty_space() -> Result<(), String> {
     Ok(())
 }
 
+/// Places of the home widgets: title → (column, row), 1-based (the --x and --y of the grid).
+fn widget_places(b: &mut Browser) -> Result<Vec<(String, i64, i64)>, String> {
+    let v = b.eval(r"[...document.querySelectorAll('[data-placed]:not(.theo-dash-ghost)')].map(w => [w.innerText.split('\n')[0], +getComputedStyle(w).getPropertyValue('--x'), +getComputedStyle(w).getPropertyValue('--y')])")?;
+    Ok(v.as_array().cloned().unwrap_or_default().iter().map(|w| (w[0].as_str().unwrap_or_default().to_string(), w[1].as_i64().unwrap_or(0), w[2].as_i64().unwrap_or(0))).collect())
+}
+
+/// A widget dropped quickly on an empty cell lands exactly there, and nothing else moves (it used
+/// to depend on the page measuring the grid after the press: quick drops did nothing or swapped
+/// widgets).
+#[test]
+fn a_quick_drop_lands_on_the_cell_under_it() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1440, 2000)?;
+    b.click("Customize")?;
+    let before = widget_places(&mut b)?;
+    let Some((title, x0, y0)) = before.first().cloned() else { return Err("no widgets".into()) };
+    let cols = b.eval("+document.querySelector('[data-placed]:not(.theo-dash-ghost)').dataset.span")?.as_i64().unwrap_or(1);
+    let bottom = b.eval("Math.max(...[...document.querySelectorAll('[data-placed]:not(.theo-dash-ghost)')].map(w => +getComputedStyle(w).getPropertyValue('--y') + +w.dataset.rows))")?.as_i64().unwrap_or(4);
+    let step = 176.0; // a row (10rem) and the gap
+    let col_step = b.eval("(() => { const g = document.querySelector('.theo-dash'); return (g.getBoundingClientRect().width + 16) / 4; })()")?.as_f64().unwrap_or(350.0);
+    let handle = "[data-placed]:not(.theo-dash-ghost) button[aria-label^='Move']";
+    let others = |list: &[(String, i64, i64)]| list.iter().filter(|w| w.0 != title).cloned().collect::<Vec<_>>();
+    // 1. Down to an empty row below the others (one row left free between).
+    let target_y = bottom + 1;
+    b.quick_drag(handle, 0.0, (target_y - y0) as f64 * step)?;
+    let after = widget_places(&mut b)?;
+    if !after.iter().any(|w| w.0 == title && w.1 == x0 && w.2 == target_y) {
+        return Err(format!("{title}: expected at ({x0}, {target_y}), places now {after:?}"));
+    }
+    if others(&after) != others(&before) {
+        return Err(format!("other widgets moved: {before:?} → {after:?}"));
+    }
+    // 2. One column to the right, still on that empty row (if it fits).
+    if x0 + cols <= 4 {
+        let sel = handle.to_string();
+        let moved_handle = b.eval(&format!("[...document.querySelectorAll({sel:?})].findIndex(h => h.closest('[data-placed]').innerText.startsWith({title:?}))"))?.as_i64().unwrap_or(-1);
+        if moved_handle < 0 {
+            return Err("moved widget not found".into());
+        }
+        b.eval(&format!("document.querySelectorAll({sel:?}).forEach((h, i) => h.toggleAttribute('data-e2e', i === {moved_handle})); true"))?;
+        b.quick_drag("button[data-e2e]", col_step, 0.0)?;
+        let last = widget_places(&mut b)?;
+        if !last.iter().any(|w| w.0 == title && w.1 == x0 + 1 && w.2 == target_y) {
+            return Err(format!("{title}: expected at ({}, {target_y}), places now {last:?}", x0 + 1));
+        }
+        if others(&last) != others(&before) {
+            return Err(format!("other widgets moved: {before:?} → {last:?}"));
+        }
+    }
+    Ok(())
+}
+
 /// Turning map images off and on again (twice) keeps the app working.
 #[test]
 fn map_images_can_be_turned_off_and_on() -> Result<(), String> {
@@ -453,3 +508,32 @@ fn pwa_screenshots() -> Result<(), String> {
     Ok(())
 }
 
+
+/// *My location* centres the map on the user and the device remembers the spot (rounded): a new
+/// territory then starts there instead of showing every territory. The position is invented.
+#[test]
+fn my_location_is_used_and_remembered_for_new_territories() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.call("Browser.grantPermissions", serde_json::json!({ "permissions": ["geolocation"], "origin": url }))?;
+    b.call("Emulation.setGeolocationOverride", serde_json::json!({ "latitude": 40.41678, "longitude": -3.70379, "accuracy": 10 }))?;
+    b.go("/app/ministry/territories/new")?;
+    b.wait("!!document.querySelector('button[aria-label=\"My location\"]')", 15)?;
+    b.eval("document.querySelector('button[aria-label=\"My location\"]').click(); true")?;
+    b.wait("!!document.querySelector('[title=\"You are here\"]')", 15)?;
+    b.wait("[...document.querySelectorAll('main img')].some(i => i.src.includes('/16/'))", 15)?;
+    let spot = b.eval("localStorage.getItem('theo-manager.map-spot')")?;
+    if spot.as_str() != Some("40.417,-3.704") {
+        return Err(format!("remembered spot: {spot}"));
+    }
+    // A new territory again: it starts at the spot (zoom 15), not at all the demo's territories.
+    b.go("/app/ministry/territories")?;
+    b.go("/app/ministry/territories/new")?;
+    b.wait("[...document.querySelectorAll('main img')].some(i => i.src.includes('/15/'))", 15)?;
+    if !b.errors.is_empty() {
+        return Err(format!("page errors: {:?}", b.errors));
+    }
+    Ok(())
+}

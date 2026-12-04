@@ -15,6 +15,22 @@ use crate::territories::{
 };
 use crate::Route;
 use dioxus::prelude::*;
+
+/// Where *My location* last found the user, on this device only (never in the congregation's
+/// data), rounded to about 100 m: maps with nothing else to show, and new territories, start there.
+const SPOT_KEY: &str = "theo-manager.map-spot";
+
+/// The map view at the remembered spot, if any.
+fn remembered_spot() -> Option<MapCamera> {
+    let text = crate::platform::device_get(SPOT_KEY)?;
+    let (lat, lon) = text.split_once(',')?;
+    let center = GeoPoint::new(lat.trim().parse().ok()?, lon.trim().parse().ok()?);
+    Some(MapCamera { center, zoom: 15 })
+}
+
+fn remember_spot(p: GeoPoint) {
+    crate::platform::device_set(SPOT_KEY, Some(&format!("{:.3},{:.3}", p.lat, p.lon)));
+}
 use std::collections::BTreeSet;
 use theo_ui::*;
 use theo_i18n::tr;
@@ -658,8 +674,10 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
             MapView {
                 tiles: dir.territory_settings.tiles(),
                 shapes,
-                fallback: dir.territory_settings.home.map(to_camera),
+                fallback: dir.territory_settings.home.map(to_camera).or_else(remembered_spot),
                 size: MapSize::Lg,
+                on_locate: remember_spot,
+                locate_on_start: true,
                 on_select: move |id: String| {
                     if let Ok(id) = id.parse::<u32>() {
                         navigator.push(Route::TerritoryDetail { id });
@@ -1182,8 +1200,9 @@ pub fn TerritoryDetail(id: u32) -> Element {
                 tiles: dir.territory_settings.tiles(),
                 shapes: to_map_shapes(&t.shapes),
                 camera: t.view.map(to_camera),
-                fallback: dir.territory_settings.home.map(to_camera),
+                fallback: dir.territory_settings.home.map(to_camera).or_else(remembered_spot),
                 size: MapSize::Lg,
+                on_locate: remember_spot,
                 on_save_view: if writer {
                     Some(EventHandler::new(move |cam: MapCamera| {
                         state.update_directory(|d| d.set_territory_view(id, Some(from_camera(cam))));
@@ -1304,6 +1323,9 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
     let dir = state.directory();
     let existing = id.and_then(|n| dir.territory(n).cloned());
     let mut draft = use_signal(|| existing.as_ref().map(TerritoryDraft::from_territory).unwrap_or_default());
+    // Without shapes yet (a new territory), the map starts where the user last was: territories
+    // made one after another are usually close together.
+    let start_spot = use_hook(|| if draft.peek().shapes.is_empty() { remembered_spot() } else { None });
     let mut errors = use_signal(Vec::<(&'static str, String)>::new);
     let mut confirm_delete = use_signal(|| false);
     let mut managing = use_signal(|| None::<TagKind>);
@@ -1425,9 +1447,11 @@ fn TerritoryEditor(id: Option<u32>) -> Element {
                     tiles: dir.territory_settings.tiles(),
                     shapes: to_map_shapes(&d.shapes),
                     background: others,
-                    camera: d.view.map(to_camera),
-                    fallback: dir.territory_settings.home.map(to_camera),
+                    camera: d.view.map(to_camera).or(start_spot),
+                    fallback: dir.territory_settings.home.map(to_camera).or_else(remembered_spot),
                     size: MapSize::Lg,
+                    on_locate: remember_spot,
+                    locate_on_start: true,
                     on_change: move |shapes: Vec<MapShape>| draft.write().shapes = from_map_shapes(&shapes),
                     on_save_view: move |cam: MapCamera| {
                         draft.write().view = Some(from_camera(cam));
@@ -1730,7 +1754,10 @@ pub fn TerritorySettingsPage() -> Element {
                             tiles: settings.tiles(),
                             shapes: preview,
                             camera: settings.home.map(to_camera),
+                            fallback: remembered_spot(),
                             size: MapSize::Md,
+                            on_locate: remember_spot,
+                            locate_on_start: true,
                             on_save_view: move |cam: MapCamera| {
                                 state.update_directory(|d| d.territory_settings.home = Some(from_camera(cam)));
                                 toaster.success(tr("territories-settings-home-saved"));

@@ -100,16 +100,23 @@ enum Gesture {
 
 type Rect = (f64, f64, f64, f64);
 
-/// The grid's cells while a widget is moved: where they start, their size with the gap, how many
-/// columns the grid has now, and where in the widget it was grabbed.
+/// The grid's cells while a widget is moved: their size with the gap, how many columns the grid
+/// has now, and the moved widget's place when the move started. The target cell is that place
+/// plus the distance moved in cells, so it does not depend on where the grid is on the page
+/// (scrolling, headers above it) and is known from the first move.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Cells {
-    left: f64,
-    top: f64,
     col_step: f64,
     row_step: f64,
     max_cols: u8,
-    grab: (f64, f64),
+    origin: (u8, u16),
+}
+
+/// Columns of a grid `width` pixels wide (as in input.css) and the width of a column with its gap.
+fn columns(width: f64) -> (u8, f64) {
+    let max_cols: u8 = if width < 600.0 { 1 } else if width < 1000.0 { 2 } else { 4 };
+    let mc = f64::from(max_cols);
+    (max_cols, (width - GAP_PX * (mc - 1.0)) / mc + GAP_PX)
 }
 
 /// Gesture state machine shared by all handles. Everything inside is `Copy`.
@@ -133,11 +140,13 @@ impl Ctl {
             Some(Gesture::Move { from, start, .. }) => {
                 self.gesture.set(Some(Gesture::Move { from, start, cur: p }));
                 let widgets = self.current.read().clone();
-                // Four columns: the cell under the widget's top left corner, empty or not.
+                // Four columns: the widget's place moved by the distance dragged, empty cell or not.
                 let cells = *self.cells.peek();
                 if let (Some(c), Some(w)) = (cells.filter(|c| c.max_cols == GRID_COLS && c.col_step > 0.0), widgets.get(from)) {
-                    let x = ((p.0 - c.grab.0 - c.left) / c.col_step).round().clamp(0.0, f64::from(GRID_COLS - w.cols)) as u8;
-                    let y = ((p.1 - c.grab.1 - c.top) / c.row_step).round().max(0.0) as u16;
+                    let dx = ((p.0 - start.0) / c.col_step).round();
+                    let dy = ((p.1 - start.1) / c.row_step).round();
+                    let x = (f64::from(c.origin.0) + dx).clamp(0.0, f64::from(GRID_COLS - w.cols)) as u8;
+                    let y = (f64::from(c.origin.1) + dy).max(0.0) as u16;
                     if *self.drop_cell.peek() != Some((x, y)) {
                         self.drop_cell.set(Some((x, y)));
                     }
@@ -222,6 +231,14 @@ impl Ctl {
     }
 }
 
+/// A widget's contents, in a component of their own: moving a widget redraws the grid on every
+/// pointer move, and unchanged contents (charts, lists…) are then skipped. The contents still
+/// follow the data they read.
+#[component]
+fn WidgetBody(layout: WidgetLayout, render: Callback<WidgetLayout, Element>) -> Element {
+    render.call(layout)
+}
+
 /// The dashboard grid. In `editing` mode each widget shows a drag handle (top left) and a
 /// resize handle (bottom right). Changes are reported through `on_change`.
 #[component]
@@ -239,7 +256,9 @@ pub fn Dashboard(
     let mut nodes = use_signal(HashMap::<String, Rc<MountedData>>::new);
     let mut grid = use_signal(|| None::<Rc<MountedData>>);
     let mut cells = use_signal(|| None::<Cells>);
-    let drop_cell = use_signal(|| None::<(u8, u16)>);
+    let mut drop_cell = use_signal(|| None::<(u8, u16)>);
+    // The grid's width, kept up to date (resize observer), so a gesture knows the cells at once.
+    let mut grid_width = use_signal(|| 0.0f64);
 
     // Latest widgets, with their places, readable from event handlers without re-rendering.
     // Gestures keep indexes into it, so it does not change while one runs.
@@ -263,6 +282,14 @@ pub fn Dashboard(
         div {
             class: "theo-dash-wrap",
             onmounted: move |e| grid.set(Some(e.data())),
+            onresize: move |e: ResizeEvent| {
+                if let Ok(size) = e.get_content_box_size()
+                    && size.width > 0.0
+                    && size.width != *grid_width.peek()
+                {
+                    grid_width.set(size.width);
+                }
+            },
             div { class: "theo-dash",
                 // Where the moved widget will go (4 columns only).
                 if let Some((x, y, w, h)) = ghost {
@@ -316,6 +343,15 @@ pub fn Dashboard(
                                                 let p = e.client_coordinates();
                                                 gesture.set(Some(Gesture::Move { from: i, start: (p.x, p.y), cur: (p.x, p.y) }));
                                                 target.set(Some(i));
+                                                drop_cell.set(None);
+                                                let width = *grid_width.peek();
+                                                if width > 0.0 {
+                                                    let (max_cols, col_step) = columns(width);
+                                                    cells.set(Some(Cells { col_step, row_step: ROW_PX + GAP_PX, max_cols, origin: (px, py) }));
+                                                } else {
+                                                    cells.set(None);
+                                                }
+                                                // Fewer columns: where the other widgets are, to swap with the one under the pointer.
                                                 let moved_id = id_move.clone();
                                                 spawn(async move {
                                                     let snapshot: Vec<(String, Rc<MountedData>)> = nodes.peek().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -325,23 +361,14 @@ pub fn Dashboard(
                                                             out.push((k, (r.origin.x, r.origin.y, r.size.width, r.size.height)));
                                                         }
                                                     }
-                                                    // The grid's cells, and where the widget was grabbed.
-                                                    let own = out.iter().find(|(k, _)| *k == moved_id).map(|(_, r)| *r);
-                                                    let node = grid.peek().clone();
-                                                    if let (Some(n), Some(own)) = (node, own)
+                                                    // Not measured yet (no resize event so far): the grid now.
+                                                    if cells.peek().is_none()
+                                                        && out.iter().any(|(k, _)| *k == moved_id)
+                                                        && let Some(n) = grid.peek().clone()
                                                         && let Ok(r) = n.get_client_rect().await
                                                     {
-                                                        let gw = r.size.width;
-                                                        let max_cols: u8 = if gw < 600.0 { 1 } else if gw < 1000.0 { 2 } else { 4 };
-                                                        let mc = f64::from(max_cols);
-                                                        cells.set(Some(Cells {
-                                                            left: r.origin.x,
-                                                            top: r.origin.y,
-                                                            col_step: (gw - GAP_PX * (mc - 1.0)) / mc + GAP_PX,
-                                                            row_step: ROW_PX + GAP_PX,
-                                                            max_cols,
-                                                            grab: (p.x - own.0, p.y - own.1),
-                                                        }));
+                                                        let (max_cols, col_step) = columns(r.size.width);
+                                                        cells.set(Some(Cells { col_step, row_step: ROW_PX + GAP_PX, max_cols, origin: (px, py) }));
                                                     }
                                                     rects.set(out);
                                                 });
@@ -371,7 +398,7 @@ pub fn Dashboard(
                                         }
                                     }
                                 }
-                                div { class: if editing { "min-h-0 flex-1 overflow-auto px-4 pb-8 pt-2 pr-8" } else { "min-h-0 flex-1 overflow-auto px-4 pb-3 pt-2" }, {render.call(w.clone())} }
+                                div { class: if editing { "min-h-0 flex-1 overflow-auto px-4 pb-8 pt-2 pr-8" } else { "min-h-0 flex-1 overflow-auto px-4 pb-3 pt-2" }, WidgetBody { layout: w.clone(), render } }
                                 if editing {
                                     button {
                                         r#type: "button",
@@ -382,16 +409,18 @@ pub fn Dashboard(
                                             e.prevent_default();
                                             let p = e.client_coordinates();
                                             let (cols, rows) = (w.cols, w.rows);
-                                            gesture.set(Some(Gesture::Resize { index: i, start: (p.x, p.y), start_cols: cols, start_rows: rows, col_step: 0.0, max_cols: 4 }));
+                                            let width = *grid_width.peek();
+                                            let (max_cols, col_step) = if width > 0.0 { columns(width) } else { (4, 0.0) };
+                                            gesture.set(Some(Gesture::Resize { index: i, start: (p.x, p.y), start_cols: cols, start_rows: rows, col_step, max_cols }));
+                                            if col_step > 0.0 {
+                                                return;
+                                            }
                                             spawn(async move {
                                                 let node = grid.peek().clone();
                                                 if let Some(n) = node
                                                     && let Ok(r) = n.get_client_rect().await
                                                 {
-                                                    let gw = r.size.width;
-                                                    let max_cols: u8 = if gw < 600.0 { 1 } else if gw < 1000.0 { 2 } else { 4 };
-                                                    let mc = f64::from(max_cols);
-                                                    let step = (gw - GAP_PX * (mc - 1.0)) / mc + GAP_PX;
+                                                    let (max_cols, step) = columns(r.size.width);
                                                     let g = *gesture.peek();
                                                     if let Some(Gesture::Resize { index, start, start_cols, start_rows, .. }) = g {
                                                         gesture.set(Some(Gesture::Resize { index, start, start_cols, start_rows, col_step: step, max_cols }));

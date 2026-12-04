@@ -1900,27 +1900,52 @@ impl AppState {
         if congregation.is_empty() || !layout_sync(&account.username) {
             return;
         }
-        let congregation = congregation.to_string();
+        // One sharing task at a time, with the newest layouts: with a task per change, an older
+        // layout could be written after a newer one (two quick moves) and come back on the next
+        // sign-in. The queue's borrow never lasts across an await.
+        let start = LAYOUT_SHARE.with(|q| {
+            let mut q = q.borrow_mut();
+            q.pending.insert(congregation.to_string(), text);
+            !std::mem::replace(&mut q.running, true)
+        });
+        if !start {
+            return;
+        }
         dioxus::dioxus_core::spawn_forever(async move {
-            let result: Result<(), String> = async {
-                let data = account.session.account_data().await.map_err(|e| e.to_string())?;
-                let mut profile = data
-                    .profile
-                    .as_deref()
-                    .and_then(crate::local::from_hex)
-                    .and_then(|b| account.keys.open_label(&b).ok())
-                    .map(|t| Profile::parse(&t))
-                    .unwrap_or_else(|| Profile { name: account.username.clone(), layouts: Default::default() });
-                match text {
-                    Some(t) => profile.layouts.insert(congregation, t),
-                    None => profile.layouts.remove(&congregation),
-                };
-                let sealed = account.keys.seal_label(&profile.to_text()).map_err(|e| e.to_string())?;
-                account.session.set_profile(&crate::local::to_hex(&sealed)).await.map_err(|e| e.to_string())
-            }
-            .await;
-            if let Err(e) = result {
-                dioxus::logger::tracing::warn!("the home layout was not shared: {e}");
+            loop {
+                let batch = LAYOUT_SHARE.with(|q| {
+                    let mut q = q.borrow_mut();
+                    let batch = std::mem::take(&mut q.pending);
+                    if batch.is_empty() {
+                        q.running = false;
+                    }
+                    batch
+                });
+                if batch.is_empty() {
+                    break;
+                }
+                let result: Result<(), String> = async {
+                    let data = account.session.account_data().await.map_err(|e| e.to_string())?;
+                    let mut profile = data
+                        .profile
+                        .as_deref()
+                        .and_then(crate::local::from_hex)
+                        .and_then(|b| account.keys.open_label(&b).ok())
+                        .map(|t| Profile::parse(&t))
+                        .unwrap_or_else(|| Profile { name: account.username.clone(), layouts: Default::default() });
+                    for (congregation, text) in batch {
+                        match text {
+                            Some(t) => profile.layouts.insert(congregation, t),
+                            None => profile.layouts.remove(&congregation),
+                        };
+                    }
+                    let sealed = account.keys.seal_label(&profile.to_text()).map_err(|e| e.to_string())?;
+                    account.session.set_profile(&crate::local::to_hex(&sealed)).await.map_err(|e| e.to_string())
+                }
+                .await;
+                if let Err(e) = result {
+                    dioxus::logger::tracing::warn!("the home layout was not shared: {e}");
+                }
             }
         });
     }
@@ -2006,6 +2031,18 @@ fn passkey_key(congregation: &str) -> String {
 /// A passkey record (`credential`, `salt`, `sealed`) kept under `key`.
 fn passkey_record(key: &str) -> Option<serde_json::Value> {
     crate::platform::device_get(key).and_then(|t| serde_json::from_str(&t).ok())
+}
+
+/// Home layouts waiting to be shared with the Cloud account (congregation → layout text, `None`:
+/// forget it), and whether a task is sharing them (`AppState::sync_layout`).
+#[derive(Default)]
+struct LayoutShare {
+    running: bool,
+    pending: std::collections::BTreeMap<String, Option<String>>,
+}
+
+thread_local! {
+    static LAYOUT_SHARE: std::cell::RefCell<LayoutShare> = std::cell::RefCell::new(LayoutShare::default());
 }
 
 /// The look of this device (`AppState::set_look`).

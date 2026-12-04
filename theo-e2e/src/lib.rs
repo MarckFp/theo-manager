@@ -377,6 +377,21 @@ impl Browser {
         Ok(())
     }
 
+    /// Like [`Browser::drag`], but quick, as a hurried user: press, two moves and release, without
+    /// pauses (the page gets no time to measure anything in between).
+    pub fn quick_drag(&mut self, selector: &str, dx: f64, dy: f64) -> Result<(), String> {
+        let js = format!("(() => {{ const r = document.querySelector({selector:?}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()");
+        let at = self.eval(&js)?;
+        let (x, y) = (at[0].as_f64().unwrap_or(0.0), at[1].as_f64().unwrap_or(0.0));
+        self.call("Input.dispatchMouseEvent", json!({ "type": "mousePressed", "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1 }))?;
+        for f in [0.5, 1.0] {
+            self.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x + dx * f, "y": y + dy * f, "button": "left", "buttons": 1 }))?;
+        }
+        self.call("Input.dispatchMouseEvent", json!({ "type": "mouseReleased", "x": x + dx, "y": y + dy, "button": "left", "buttons": 0, "clickCount": 1 }))?;
+        std::thread::sleep(Duration::from_millis(500));
+        Ok(())
+    }
+
     /// Saves what the page shows as a PNG.
     pub fn screenshot(&mut self, path: &Path) -> Result<(), String> {
         let r = self.call("Page.captureScreenshot", json!({ "format": "png" }))?;

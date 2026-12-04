@@ -15,6 +15,11 @@ publisher = "Theo Manager"
 # workflow does). Windows uses the .ico, macOS the .icns, Linux the PNGs.
 icon = ["icons/gen/32x32.png", "icons/gen/128x128.png", "icons/gen/128x128@2x.png", "icons/gen/icon.png", "icons/gen/icon.icns", "icons/gen/icon.ico"]
 
+# *My location* on the territory maps (Android: ACCESS_FINE_LOCATION; iOS and macOS: the text
+# of the permission dialog). The position stays on the device.
+[permissions]
+location = { precision = "fine", description = "Shows where you are on the territory maps. Your location stays on this device." }
+
 # Exports are saved in the app's Documents folder; these keys show it in the Files app.
 [ios.plist]
 UIFileSharingEnabled = true

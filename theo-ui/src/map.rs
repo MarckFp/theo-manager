@@ -5,7 +5,7 @@
 use crate::icon::{Icon, IconSize, IconView};
 use crate::overlay::Dialog;
 use crate::action::{Action, ActionButton};
-use crate::feedback::Tone;
+use crate::feedback::{use_toaster, Tone};
 use crate::form::{ColorPicker, Field, TextInput};
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
@@ -297,6 +297,27 @@ fn centroid(pts: &[(f64, f64)]) -> (f64, f64) {
     (pts.iter().map(|p| p.0).sum::<f64>() / n, pts.iter().map(|p| p.1).sum::<f64>() / n)
 }
 
+/// The zoom of *My location*: streets and houses.
+const LOCATE_ZOOM: u8 = 16;
+
+/// The device's position (browser geolocation; the user is asked the first time). The error is a
+/// text for the user.
+async fn my_position() -> Result<GeoPoint, String> {
+    let js = r#"return await new Promise((done) => {
+        if (!navigator.geolocation) { done("unavailable"); return; }
+        navigator.geolocation.getCurrentPosition(
+            (p) => done([p.coords.latitude, p.coords.longitude]),
+            (e) => done(e.code === 1 ? "denied" : "unavailable"),
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    });"#;
+    let v = document::eval(js).await.map_err(|_| tr("ui-map-location-unavailable"))?;
+    match (v[0].as_f64(), v[1].as_f64()) {
+        (Some(lat), Some(lon)) => Ok(GeoPoint::new(lat, lon)),
+        _ if v.as_str() == Some("denied") => Err(tr("ui-map-location-denied")),
+        _ => Err(tr("ui-map-location-unavailable")),
+    }
+}
+
 /// Width of the pill behind a label (12 px semibold text), in pixels.
 fn label_width(s: &str) -> f64 {
     s.chars().map(|c| if c.is_ascii_digit() || c == ' ' { 7.0 } else if c.is_uppercase() { 8.0 } else { 6.6 }).sum::<f64>() + 14.0
@@ -335,6 +356,13 @@ pub fn MapView(
     /// Shows a button that saves the current view (for example as the default view).
     #[props(default)]
     on_save_view: Option<EventHandler<MapCamera>>,
+    /// Called with the user's position after *My location* (for example to start there next time).
+    #[props(default)]
+    on_locate: Option<EventHandler<GeoPoint>>,
+    /// Asks for the user's position at the start when the map would otherwise show the whole world
+    /// (nothing to fit, no `camera`, no `fallback`). Silent when the position is not available.
+    #[props(default)]
+    locate_on_start: bool,
 ) -> Element {
     let mut box_size = use_signal(|| (0.0f64, 0.0f64));
     let mut cam = use_signal(|| None::<MapCamera>);
@@ -355,6 +383,10 @@ pub fn MapView(
     // A corner of the selected shape that was tapped (it can then be deleted).
     let mut corner = use_signal(|| None::<usize>);
     let mut full = use_signal(|| false);
+    // Where the user is (after *My location*), and whether the position is being asked for.
+    let mut me = use_signal(|| None::<GeoPoint>);
+    let mut locating = use_signal(|| false);
+    let toaster = use_toaster();
 
     let editable = on_change.is_some();
     let max_zoom = tiles.as_ref().map(|t| t.max_zoom).unwrap_or(19).clamp(MIN_ZOOM, 22);
@@ -373,7 +405,35 @@ pub fn MapView(
         (Some(c), Some(f)) if has_own && c.zoom > f.zoom => Some(f),
         (c, _) => c,
     };
+    let whole_world = first_view.is_none() && fitted.is_none() && fallback.is_none();
     let view = cam().or(first_view).or(fitted).or(fallback).unwrap_or(MapCamera { center: GeoPoint::new(20.0, 0.0), zoom: MIN_ZOOM });
+    // *My location*: centre on the user. `quiet`: no message when the position is not available.
+    let mut locate = move |quiet: bool| {
+        if locating() {
+            return;
+        }
+        locating.set(true);
+        spawn(async move {
+            let found = my_position().await;
+            locating.set(false);
+            match found {
+                Ok(p) => {
+                    me.set(Some(p));
+                    cam.set(Some(MapCamera { center: p, zoom: LOCATE_ZOOM.min(max_zoom) }));
+                    if let Some(h) = on_locate {
+                        h.call(p);
+                    }
+                }
+                Err(text) if !quiet => toaster.error(text),
+                Err(_) => {}
+            }
+        });
+    };
+    use_hook(move || {
+        if locate_on_start && whole_world {
+            locate(true);
+        }
+    });
     let z = view.zoom;
     let c = project(view.center, z);
     let to_screen = move |p: GeoPoint| {
@@ -799,6 +859,13 @@ pub fn MapView(
             for (key, url, x, y) in keyed_tiles(tiles_shown) {
                 img { key: "{key}", src: "{url}", alt: "", draggable: "false", class: "pointer-events-none absolute max-w-none", style: "left: {x:.1}px; top: {y:.1}px; width: 256px; height: 256px;" }
             }
+            // Where the user is (after *My location*): a dot with a halo, under the shapes.
+            if let Some((x, y)) = me().map(to_screen) {
+                div { class: "pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-base-100 bg-info shadow ring-8 ring-info/20",
+                    style: "left: {x:.1}px; top: {y:.1}px;",
+                    title: tr("ui-map-you-are-here"),
+                }
+            }
             svg { class: "pointer-events-none absolute inset-0 h-full w-full", "aria-hidden": "true",
                 for (i, s) in background.iter().enumerate() {
                     g { key: "b{i}", {draw(s, true, false)} }
@@ -890,8 +957,9 @@ pub fn MapView(
                 {small(Icon::Fit, tr("ui-map-show-all"), EventHandler::new(move |_| {
                     if let Some(f) = fit_camera(&fit_pts, mw, mh, max_zoom) { cam.set(Some(f)); }
                 }))}
+                {small(Icon::Locate, if locating() { tr("ui-map-locating") } else { tr("ui-map-my-location") }, EventHandler::new(move |_| locate(false)))}
                 if let Some(h) = on_save_view {
-                    {small(Icon::Locate, tr("ui-map-save-view"), EventHandler::new(move |_| h.call(view)))}
+                    {small(Icon::SaveView, tr("ui-map-save-view"), EventHandler::new(move |_| h.call(view)))}
                 }
             }
             if editable {
