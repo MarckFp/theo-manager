@@ -10,6 +10,17 @@ English, Spanish, French and German.
 > has not had an independent review. Try the built-in demo (invented data). See
 > [What is missing](#what-is-missing) before you enter real personal data.
 
+## Get the app
+
+[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MarckFp/theo-manager)
+
+- **Android:** tap the badge on the phone (with [Obtainium](https://github.com/ImranR98/Obtainium)
+  installed): it installs the app from the GitHub releases and keeps it up to date. Or download
+  the `.apk` from the [latest release](https://github.com/MarckFp/theo-manager/releases/latest).
+- **Web, and iPhone or iPad:** open the [web app](https://marckfp.github.io/theo-manager/) and add
+  it to the Home Screen; for the iOS app see [`docs/ios-install.md`](docs/ios-install.md).
+- **Windows, macOS, Linux:** installers in the [latest release](https://github.com/MarckFp/theo-manager/releases/latest).
+
 ## Why it is different
 
 | | |
@@ -52,7 +63,7 @@ The full design, with every decision and its reasons, is in [`REQUIREMENTS.md`](
 | Fingerprint unlock in the desktop and phone apps | Simulated. The web app uses real passkeys; the apps need the systems' key stores. |
 | Android app | Release 0.0.10 closes on start; fixed for the next release. The CI job *Android start check* starts the app in an emulator. |
 | Security | No independent review of the cryptography and the server rules yet. |
-| Packages | Android is signed; Windows, macOS and iOS packages are not. |
+| Packages | Android is signed; Windows and macOS packages are not. iOS has no App Store version (it needs the paid Apple Developer Program): use the web app, or the `.ipa` with AltStore or SideStore ([`docs/ios-install.md`](docs/ios-install.md)). |
 
 ## Stack
 
@@ -138,6 +149,11 @@ releases and keeps it up to date. With Obtainium installed on the phone, open th
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MarckFp/theo-manager)
 
 Or add the app by hand in Obtainium with the address `https://github.com/MarckFp/theo-manager`.
+
+### iPhone and iPad
+
+Not in the App Store. Add the web app to the Home Screen from Safari, or install the release's
+`.ipa` with AltStore or SideStore: see [`docs/ios-install.md`](docs/ios-install.md).
 
 ## Contributing
 

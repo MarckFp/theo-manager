@@ -251,7 +251,9 @@ jobs:
           case "${{ matrix.platform }}" in
             desktop) dx bundle --release --platform desktop --target "${{ matrix.target }}" --out-dir "$GITHUB_WORKSPACE/dist" ;;
             android) dx bundle --release --platform android --target "${{ matrix.target }}" --out-dir "$GITHUB_WORKSPACE/dist" ;;
-            ios)     dx bundle --release --platform ios --out-dir "$GITHUB_WORKSPACE/dist" ;;
+            # Only the .app, for devices: dx's own .ipa needs an Apple-signed app (paid Apple
+            # Developer Program). The .ipa is made below from an ad-hoc signed app.
+            ios)     dx bundle --release --platform ios --target aarch64-apple-ios --package-types ios --out-dir "$GITHUB_WORKSPACE/dist" ;;
           esac
 
       # dx writes its default launcher icons into the Android project, always uses version code 1
@@ -335,13 +337,26 @@ jobs:
             /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/icon-info.plist" "$app/Info.plist"
           done
 
+      # Without the paid Apple Developer Program the app cannot be signed for the App Store or
+      # for direct install. An ad-hoc signature (no Apple account) keeps the bundle valid; people
+      # install the .ipa with AltStore or SideStore, which sign it again with their own free Apple
+      # ID (docs/ios-install.md).
+      - name: iOS ad-hoc signature 📱
+        if: matrix.platform == 'ios'
+        run: |
+          for app in dist/*.app; do
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --strict "$app"
+          done
+
       - name: Attach to the release 📦
         shell: bash
         run: |
           shopt -s nullglob
           mkdir -p upload
           cd dist
-          # iOS: an unsigned .app becomes an .ipa (Payload/<app>.app, zipped).
+          # iOS: the ad-hoc signed .app becomes an .ipa (Payload/<app>.app, zipped), for AltStore
+          # and SideStore.
           for app in *.app; do
             if [[ "${{ matrix.platform }}" == "ios" ]]; then
               mkdir -p Payload && cp -R "$app" Payload/
