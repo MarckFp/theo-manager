@@ -104,7 +104,7 @@ Chromium for the browser tests and Docker for a local SurrealDB. Otherwise, on y
 You need Rust (the version in `rust-toolchain.toml`) and the Dioxus CLI:
 
 ```sh
-cargo install dioxus-cli --version 0.7.10 --locked
+cargo install dioxus-cli --version 0.7.11 --locked
 ```
 
 Then, from `theo-app/`:

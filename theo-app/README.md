@@ -10,7 +10,7 @@ markup or styles (`REQUIREMENTS.md` 8.4). `tests/ui_rules.rs` fails the build if
 
 ## Run it
 
-Needs Rust (stable) and the Dioxus CLI 0.7: `cargo install dioxus-cli --version 0.7.10 --locked`.
+Needs Rust (stable) and the Dioxus CLI 0.7: `cargo install dioxus-cli --version 0.7.11 --locked`.
 
 ```sh
 dx serve --platform web          # http://127.0.0.1:8080

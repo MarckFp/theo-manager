@@ -67,126 +67,134 @@ const SPLASH_HEAD: &str = concat!(
     "</style>"
 );
 
-/// All routes. Logged-in screens live under `/app` inside `AppLayout`.
-#[derive(Routable, Clone, Debug, PartialEq)]
-#[rustfmt::skip]
-#[allow(unreachable_code)] // emitted inside the Routable derive (dioxus-router 0.7), not our code
-pub enum Route {
-    /// Landing page on the web; other platforms go straight to log in (R-063).
-    #[route("/")]
-    Landing {},
-    #[route("/login")]
-    Login {},
-    #[route("/signup")]
-    Signup {},
-    #[route("/unlock")]
-    Unlock {},
-    /// Join a Cloud congregation with an invite link (5.6); the invite is in the fragment.
-    #[route("/join")]
-    Join {},
-    #[route("/congregations/new")]
-    NewCongregation {},
-    #[nest("/app")]
-        #[layout(AppLayout)]
-            #[route("/")]
-            Dashboard {},
-            #[route("/me")]
-            Me {},
-            /// My ministry (home page button): daily log and sending the report (src/ministry.rs).
-            #[route("/me/ministry")]
-            MyMinistryPage {},
-            /// My ministry with today's log open (a shortcut of the installed app).
-            #[route("/me/ministry/today")]
-            MyMinistryToday {},
-            /// My ministry with the timer started (a shortcut of the installed app).
-            #[route("/me/ministry/timer")]
-            MyMinistryTimer {},
-            /// Settings of the open congregation (cog in the congregation switcher).
-            #[route("/settings")]
-            SettingsPage {},
-            /// Everything assigned to me (from the home widget "My assignments").
-            #[route("/me/assignments")]
-            MyAssignmentsPage {},
-            /// Users › All users: list, new person, one person (docs/model/m01-people.md).
-            #[route("/users/all")]
-            UserList {},
-            #[route("/users/all/new")]
-            UserNew {},
-            #[route("/users/all/:id")]
-            UserDetail { id: u32 },
-            #[route("/users/moved-away")]
-            MovedAway {},
-            /// Users › Permissions (docs/model/m02-users-and-access.md).
-            #[route("/users/permissions")]
-            PermissionsPage {},
-            #[route("/users/permissions/:id")]
-            PermissionsDetail { id: u32 },
-            /// Users › Privileges (docs/model/m01-people.md, "Privileges").
-            #[route("/users/privileges")]
-            PrivilegesPage {},
-            /// Users › Absences (docs/model/m01-people.md, "Absences").
-            #[route("/users/absences")]
-            AbsencesPage {},
-            /// A family, opened from the Families tab of All users (docs/model/m01-people.md, "Family").
-            #[route("/users/families/:id")]
-            FamilyDetail { id: u32 },
-            /// Meetings › Events (docs/model/m12-events.md).
-            #[route("/meetings/events")]
-            EventsPage {},
-            /// Meetings › Meeting attendance (docs/model/m11-meeting-attendance.md).
-            #[route("/meetings/attendance")]
-            AttendancePage {},
-            /// One month of attendance, `month` as `YYYY-MM`.
-            #[route("/meetings/attendance/:month")]
-            AttendanceMonth { month: String },
-            /// Meetings › Midweek meeting (docs/model/m03-midweek-meeting.md).
-            #[route("/meetings/midweek")]
-            MidweekPage {},
-            /// Ministry › Field service reports (docs/model/m10-field-service-reports.md).
-            #[route("/ministry/reports")]
-            ReportsPage {},
-            /// Ministry › Public witnessing (docs/model/m16-public-witnessing.md).
-            #[route("/ministry/witnessing")]
-            WitnessingPage {},
-            #[route("/ministry/witnessing/presets")]
-            WitnessingPresetsPage {},
-            /// Ministry › Meetings for field service (docs/model/m15-field-service-meetings.md).
-            #[route("/ministry/service-meetings")]
-            ServiceMeetingsPage {},
-            #[route("/ministry/service-meetings/presets")]
-            ServicePresetsPage {},
-            /// Ministry › Territories (docs/model/m07-territories.md).
-            #[route("/ministry/territories")]
-            TerritoriesPage {},
-            #[route("/ministry/territories/new")]
-            TerritoryNew {},
-            #[route("/ministry/territories/settings")]
-            TerritorySettingsPage {},
-            #[route("/ministry/territories/:id")]
-            TerritoryDetail { id: u32 },
-            #[route("/ministry/territories/:id/edit")]
-            TerritoryEdit { id: u32 },
-            /// Ministry › Field service groups (docs/model/m09-field-service-groups.md).
-            #[route("/ministry/groups")]
-            GroupList {},
-            #[route("/ministry/groups/new")]
-            GroupNew {},
-            #[route("/ministry/groups/:id")]
-            GroupDetail { id: u32 },
-            /// Departments › Custom tasks (docs/model/m01-people.md, "Custom tasks").
-            #[route("/departments/custom-tasks")]
-            CustomTasksPage {},
-            /// Section hub: big tiles for the section's pages.
-            #[route("/:section")]
-            SectionHub { section: String },
-            /// A page of a section.
-            #[route("/:section/:page")]
-            SectionPage { section: String, page: String },
-        #[end_layout]
-    #[end_nest]
-    #[route("/:..segments")]
-    NotFound { segments: Vec<String> },
+/// The routes, in a module of their own: since Rust 1.100 (`Infallible` is `!`) the code the
+/// `Routable` derive (dioxus-router 0.7) generates for text parameters warns "unreachable call",
+/// and only a module-level allow reaches the generated impls.
+mod routes {
+    #![allow(unreachable_code)]
+    use super::*;
+
+    /// All routes. Logged-in screens live under `/app` inside `AppLayout`.
+    #[derive(Routable, Clone, Debug, PartialEq)]
+    #[rustfmt::skip]
+    pub enum Route {
+        /// Landing page on the web; other platforms go straight to log in (R-063).
+        #[route("/")]
+        Landing {},
+        #[route("/login")]
+        Login {},
+        #[route("/signup")]
+        Signup {},
+        #[route("/unlock")]
+        Unlock {},
+        /// Join a Cloud congregation with an invite link (5.6); the invite is in the fragment.
+        #[route("/join")]
+        Join {},
+        #[route("/congregations/new")]
+        NewCongregation {},
+        #[nest("/app")]
+            #[layout(AppLayout)]
+                #[route("/")]
+                Dashboard {},
+                #[route("/me")]
+                Me {},
+                /// My ministry (home page button): daily log and sending the report (src/ministry.rs).
+                #[route("/me/ministry")]
+                MyMinistryPage {},
+                /// My ministry with today's log open (a shortcut of the installed app).
+                #[route("/me/ministry/today")]
+                MyMinistryToday {},
+                /// My ministry with the timer started (a shortcut of the installed app).
+                #[route("/me/ministry/timer")]
+                MyMinistryTimer {},
+                /// Settings of the open congregation (cog in the congregation switcher).
+                #[route("/settings")]
+                SettingsPage {},
+                /// Everything assigned to me (from the home widget "My assignments").
+                #[route("/me/assignments")]
+                MyAssignmentsPage {},
+                /// Users › All users: list, new person, one person (docs/model/m01-people.md).
+                #[route("/users/all")]
+                UserList {},
+                #[route("/users/all/new")]
+                UserNew {},
+                #[route("/users/all/:id")]
+                UserDetail { id: u32 },
+                #[route("/users/moved-away")]
+                MovedAway {},
+                /// Users › Permissions (docs/model/m02-users-and-access.md).
+                #[route("/users/permissions")]
+                PermissionsPage {},
+                #[route("/users/permissions/:id")]
+                PermissionsDetail { id: u32 },
+                /// Users › Privileges (docs/model/m01-people.md, "Privileges").
+                #[route("/users/privileges")]
+                PrivilegesPage {},
+                /// Users › Absences (docs/model/m01-people.md, "Absences").
+                #[route("/users/absences")]
+                AbsencesPage {},
+                /// A family, opened from the Families tab of All users (docs/model/m01-people.md, "Family").
+                #[route("/users/families/:id")]
+                FamilyDetail { id: u32 },
+                /// Meetings › Events (docs/model/m12-events.md).
+                #[route("/meetings/events")]
+                EventsPage {},
+                /// Meetings › Meeting attendance (docs/model/m11-meeting-attendance.md).
+                #[route("/meetings/attendance")]
+                AttendancePage {},
+                /// One month of attendance, `month` as `YYYY-MM`.
+                #[route("/meetings/attendance/:month")]
+                AttendanceMonth { month: String },
+                /// Meetings › Midweek meeting (docs/model/m03-midweek-meeting.md).
+                #[route("/meetings/midweek")]
+                MidweekPage {},
+                /// Ministry › Field service reports (docs/model/m10-field-service-reports.md).
+                #[route("/ministry/reports")]
+                ReportsPage {},
+                /// Ministry › Public witnessing (docs/model/m16-public-witnessing.md).
+                #[route("/ministry/witnessing")]
+                WitnessingPage {},
+                #[route("/ministry/witnessing/presets")]
+                WitnessingPresetsPage {},
+                /// Ministry › Meetings for field service (docs/model/m15-field-service-meetings.md).
+                #[route("/ministry/service-meetings")]
+                ServiceMeetingsPage {},
+                #[route("/ministry/service-meetings/presets")]
+                ServicePresetsPage {},
+                /// Ministry › Territories (docs/model/m07-territories.md).
+                #[route("/ministry/territories")]
+                TerritoriesPage {},
+                #[route("/ministry/territories/new")]
+                TerritoryNew {},
+                #[route("/ministry/territories/settings")]
+                TerritorySettingsPage {},
+                #[route("/ministry/territories/:id")]
+                TerritoryDetail { id: u32 },
+                #[route("/ministry/territories/:id/edit")]
+                TerritoryEdit { id: u32 },
+                /// Ministry › Field service groups (docs/model/m09-field-service-groups.md).
+                #[route("/ministry/groups")]
+                GroupList {},
+                #[route("/ministry/groups/new")]
+                GroupNew {},
+                #[route("/ministry/groups/:id")]
+                GroupDetail { id: u32 },
+                /// Departments › Custom tasks (docs/model/m01-people.md, "Custom tasks").
+                #[route("/departments/custom-tasks")]
+                CustomTasksPage {},
+                /// Section hub: big tiles for the section's pages.
+                #[route("/:section")]
+                SectionHub { section: String },
+                /// A page of a section.
+                #[route("/:section/:page")]
+                SectionPage { section: String, page: String },
+            #[end_layout]
+        #[end_nest]
+        #[route("/:..segments")]
+        NotFound { segments: Vec<String> },
+    }
 }
+pub use routes::Route;
 
 /// The app icon (the only icon source; platform icons are generated from it: scripts/icons.sh).
 /// Through `asset!` the link gets the base path, so the favicon also works on GitHub Pages.

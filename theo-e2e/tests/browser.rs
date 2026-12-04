@@ -343,6 +343,21 @@ fn map_images_can_be_turned_off_and_on() -> Result<(), String> {
     let url = url?;
     let mut b = Browser::launch("en-US")?;
     open_demo(&mut b, &url)?;
+    b.size(1600, 900)?;
+    // Zoomed far out the world repeats side by side, so the same map image shows more than once
+    // (their keys must still differ, or Dioxus fails with "invalid key" when the map goes).
+    b.go("/app/ministry/territories/1")?;
+    b.wait("!!document.querySelector('button[aria-label=\"Zoom out\"]')", 10)?;
+    for _ in 0..14 {
+        b.eval("document.querySelector('button[aria-label=\"Zoom out\"]').click(); true")?;
+        std::thread::sleep(std::time::Duration::from_millis(120));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    let tiles = b.eval("document.querySelectorAll('main img').length")?.as_u64().unwrap_or(0);
+    let unique = b.eval("new Set([...document.querySelectorAll('main img')].map(i => i.src)).size")?.as_u64().unwrap_or(0);
+    if unique >= tiles {
+        return Err(format!("the test needs repeated map images: {tiles} images, {unique} different"));
+    }
     for _ in 0..2 {
         b.go("/app/ministry/territories/settings")?;
         b.wait("!!document.querySelector('main input[role=switch], main input[type=checkbox]')", 10)?;

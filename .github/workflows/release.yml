@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DX_VERSION: "0.7.10"
+  DX_VERSION: "0.7.11"
   # The Cloud server the apps talk to (theo-app/src/cloud.rs)
   THEO_CLOUD_URL: ${{ secrets.THEO_CLOUD_URL }}
   # Android NDK: https://developer.android.com/ndk/downloads

@@ -13,7 +13,7 @@ and what a pull request needs.
 ## Set up
 
 ```sh
-cargo install dioxus-cli --version 0.7.10 --locked
+cargo install dioxus-cli --version 0.7.11 --locked
 cd theo-app
 dx serve --platform web --release
 ```

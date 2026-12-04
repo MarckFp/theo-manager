@@ -15,7 +15,7 @@ rustup target add wasm32-unknown-unknown
 
 # Prebuilt tools (much faster than compiling them).
 curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
-cargo binstall -y --force "dioxus-cli@0.7.10" cargo-deny
+cargo binstall -y --force "dioxus-cli@0.7.11" cargo-deny
 
 echo
 echo "Ready. Try:"

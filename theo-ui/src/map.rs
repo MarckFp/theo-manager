@@ -197,6 +197,21 @@ pub fn tile_grid(source: &TileSource, cam: MapCamera, width: f64, height: f64) -
     v
 }
 
+/// Tiles with a unique key each: the address, and which copy of it (left to right) when the
+/// world repeats.
+fn keyed_tiles(tiles: Vec<(String, f64, f64)>) -> Vec<(String, String, f64, f64)> {
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    tiles
+        .into_iter()
+        .map(|(url, x, y)| {
+            let copy = seen.entry(url.clone()).or_insert(0);
+            let key = format!("{url}#{copy}");
+            *copy += 1;
+            (key, url, x, y)
+        })
+        .collect()
+}
+
 /// Where a point is in a `width` × `height` view, in pixels from the top left.
 pub fn to_pixels(cam: MapCamera, width: f64, height: f64, p: GeoPoint) -> (f64, f64) {
     let c = project(cam.center, cam.zoom);
@@ -778,8 +793,11 @@ pub fn MapView(
                     box_size.set((s.width, s.height));
                 }
             },
-            for (url, x, y) in tiles_shown {
-                img { key: "{url}", src: "{url}", alt: "", draggable: "false", class: "pointer-events-none absolute max-w-none", style: "left: {x:.1}px; top: {y:.1}px; width: 256px; height: 256px;" }
+            // Keys must be unique: zoomed out, the world repeats side by side and the same tile is
+            // shown more than once (a duplicate key makes Dioxus fail with "invalid key"). The
+            // copy number keeps a tile's key while the map moves.
+            for (key, url, x, y) in keyed_tiles(tiles_shown) {
+                img { key: "{key}", src: "{url}", alt: "", draggable: "false", class: "pointer-events-none absolute max-w-none", style: "left: {x:.1}px; top: {y:.1}px; width: 256px; height: 256px;" }
             }
             svg { class: "pointer-events-none absolute inset-0 h-full w-full", "aria-hidden": "true",
                 for (i, s) in background.iter().enumerate() {
@@ -1031,6 +1049,18 @@ mod tests {
         let sq = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
         assert!(inside((5.0, 5.0), &sq));
         assert!(!inside((15.0, 5.0), &sq));
+    }
+
+    #[test]
+    fn zoomed_out_tiles_repeat_but_their_keys_do_not() {
+        let t = TileSource { url: "https://t.example.org/{z}/{x}/{y}.png".into(), subdomains: Vec::new(), attribution: String::new(), max_zoom: 19, dark: false };
+        // Zoom 1: the world is 512 px wide, the view 2000 px: every tile shows several times.
+        let grid = tile_grid(&t, MapCamera { center: GeoPoint::new(0.0, 0.0), zoom: 1 }, 2000.0, 600.0);
+        let urls: std::collections::HashSet<&String> = grid.iter().map(|g| &g.0).collect();
+        assert!(urls.len() < grid.len(), "the same tile repeats");
+        let keyed = keyed_tiles(grid.clone());
+        let keys: std::collections::HashSet<&String> = keyed.iter().map(|k| &k.0).collect();
+        assert_eq!(keys.len(), grid.len(), "every key is unique");
     }
 
     #[test]
