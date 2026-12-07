@@ -17,6 +17,7 @@ mod platform;
 mod state;
 mod territories;
 mod territory_card;
+mod reminders;
 mod timer;
 mod widgets;
 // The domain lives in theo-core; these keep the `crate::module` paths the screens use.

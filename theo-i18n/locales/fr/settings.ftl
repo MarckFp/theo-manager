@@ -333,3 +333,13 @@ settings-pdf-footer = { $title } · page { $page } sur { $pages }
 
 settings-light-theme = Thème clair
 settings-dark-theme = Thème sombre
+
+settings-reminders = Rappels
+settings-reminders-help = Quand vous rappeler vos attributions. Choisissez-en autant que vous voulez.
+settings-reminders-where = Sur cet appareil. Ils s’affichent quand l’application est ouverte, et à son ouverture (si l’attribution n’a pas commencé). L’application installée dans Chrome ou Edge les affiche aussi fermée, quand le navigateur la réveille (parfois en retard). Pour cela, l’appareil garde la liste de vos prochaines attributions sans chiffrement.
+settings-reminder-morning = Le jour même, à 8 h
+settings-reminder-hour = 1 heure avant
+settings-reminder-day = 24 heures avant
+settings-reminder-two-days = 2 jours avant
+settings-reminder-week = 1 semaine avant
+settings-reminder-title = Rappel : { $what }

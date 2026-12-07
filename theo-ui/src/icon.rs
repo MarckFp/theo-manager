@@ -125,6 +125,8 @@ pub enum Icon {
     Directions,
     /// Keep something for later (for example the current map view as the default).
     SaveView,
+    /// Reminders and notifications.
+    Bell,
     MoveUp,
     MoveDown,
     Song,
@@ -279,6 +281,7 @@ pub fn IconView(
         Icon::RemovePoint => rsx!(Svg { icon: ld::LdCircleMinus, width: px, height: px, title: label }),
         Icon::Directions => rsx!(Svg { icon: ld::LdNavigation, width: px, height: px, title: label }),
         Icon::SaveView => rsx!(Svg { icon: ld::LdBookmark, width: px, height: px, title: label }),
+        Icon::Bell => rsx!(Svg { icon: ld::LdBell, width: px, height: px, title: label }),
         Icon::MoveUp => rsx!(Svg { icon: ld::LdArrowUp, width: px, height: px, title: label }),
         Icon::MoveDown => rsx!(Svg { icon: ld::LdArrowDown, width: px, height: px, title: label }),
         Icon::Song => rsx!(Svg { icon: ld::LdMusic, width: px, height: px, title: label }),

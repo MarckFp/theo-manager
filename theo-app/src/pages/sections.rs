@@ -763,6 +763,39 @@ fn RestoreBackupDialog(onclose: EventHandler<()>, ondone: EventHandler<usize>) -
     }
 }
 
+/// *Reminders*: when to be reminded of my assignments, on this device (`crate::reminders`).
+#[component]
+fn RemindersCard() -> Element {
+    let state = use_app_state();
+    let mut chosen = use_signal(|| crate::reminders::chosen(&state));
+    rsx! {
+        Card { title: tr("settings-reminders"), icon: Icon::Bell,
+            Stack { gap: Gap::Sm,
+                Text { tone: TextTone::Muted, {tr("settings-reminders-help")} }
+                for r in crate::reminders::Reminder::ALL {
+                    Checkbox {
+                        key: "{r.value()}",
+                        checked: chosen().contains(&r),
+                        label: r.label(),
+                        onchange: move |on: bool| {
+                            let mut list = chosen();
+                            list.retain(|x| *x != r);
+                            if on {
+                                list.push(r);
+                            }
+                            // In the usual order, whatever the order of the clicks.
+                            list.sort_by_key(|x| crate::reminders::Reminder::ALL.iter().position(|y| y == x));
+                            crate::reminders::set_chosen(&state, &list);
+                            chosen.set(list);
+                        },
+                    }
+                }
+                Text { tone: TextTone::Small, {tr("settings-reminders-where")} }
+            }
+        }
+    }
+}
+
 /// `/app/me`: the user's profile and settings.
 #[component]
 pub fn Me() -> Element {
@@ -850,6 +883,7 @@ pub fn Me() -> Element {
                         }
                     }
                 }
+                RemindersCard {}
                 Card { title: tr("settings-security"), icon: Icon::Shield,
                     Stack {
                         if let (Some(label), Some(c)) = (biometric_label().filter(|_| congregation.as_ref().is_some_and(|c| state.passkey_available(&c.id))), congregation.clone()) {

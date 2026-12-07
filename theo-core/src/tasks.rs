@@ -112,6 +112,23 @@ impl TaskSchedule {
     }
 }
 
+impl TaskSchedule {
+    /// Every time (first and last day) that overlaps `from`..=`to`.
+    pub fn times_between(&self, from: &str, to: &str) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        let mut day = from.to_string();
+        while let Some((start, end)) = self.next(&day) {
+            if start.as_str() > to || out.len() > 400 {
+                break;
+            }
+            let Some(after) = add_days(&end, 1) else { break };
+            out.push((start, end));
+            day = after;
+        }
+        out
+    }
+}
+
 fn valid_time(t: &str) -> bool {
     let Some((h, m)) = t.split_once(':') else { return false };
     h.len() == 2 && m.len() == 2 && h.parse::<u32>().is_ok_and(|h| h < 24) && m.parse::<u32>().is_ok_and(|m| m < 60)
@@ -220,6 +237,24 @@ mod tests {
         night.start = Some("22:00".into());
         night.end = Some("02:00".into());
         assert!(d.save_custom_task(Some(id), "Cleaning", "", vec![], Some(night)).is_ok());
+    }
+
+    #[test]
+    fn times_in_a_range_and_in_my_assignments() {
+        let weekly = schedule("2026-12-05", "2026-12-05", Repeat::Weekly);
+        let days: Vec<String> = weekly.times_between("2026-12-01", "2026-12-31").into_iter().map(|t| t.0).collect();
+        assert_eq!(days, ["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"]);
+        let mut d = crate::demo::demo_directory(14);
+        let today = crate::people::today_iso();
+        let mut s = schedule(&today, &today, Repeat::Weekly);
+        s.start = Some("10:00".into());
+        s.end = Some("12:00".into());
+        let id = d.save_custom_task(None, "Hall cleaning", "", vec![3], Some(s)).unwrap_or(0);
+        let mine = d.my_assignments(3, &today);
+        let first = mine.iter().find(|a| a.kind == crate::assignments::AssignmentKind::CustomTask && a.record == id);
+        assert_eq!(first.map(|a| (a.date.as_str(), a.time.as_deref(), a.detail.as_str())), Some((today.as_str(), Some("10:00"), "10:00–12:00 · Hall cleaning")));
+        assert!(mine.iter().filter(|a| a.record == id && a.kind == crate::assignments::AssignmentKind::CustomTask).count() >= 20, "half a year of weeks");
+        assert!(d.my_assignments(4, &today).iter().all(|a| a.kind != crate::assignments::AssignmentKind::CustomTask || a.record != id));
     }
 
     #[test]

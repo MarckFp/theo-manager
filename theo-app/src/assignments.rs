@@ -19,6 +19,7 @@ impl AssignmentStyle for AssignmentKind {
             AssignmentKind::WeekendMeeting => theo_ui::Accent::Four,
             AssignmentKind::Duty => theo_ui::Accent::Five,
             AssignmentKind::OutgoingTalk => theo_ui::Accent::Six,
+            AssignmentKind::CustomTask => theo_ui::Accent::Three,
         }
     }
 
@@ -30,6 +31,7 @@ impl AssignmentStyle for AssignmentKind {
             AssignmentKind::WeekendMeeting => theo_ui::Icon::Talk,
             AssignmentKind::Duty => theo_ui::Icon::Audio,
             AssignmentKind::OutgoingTalk => theo_ui::Icon::Outgoing,
+            AssignmentKind::CustomTask => theo_ui::Icon::Task,
         }
     }
 }

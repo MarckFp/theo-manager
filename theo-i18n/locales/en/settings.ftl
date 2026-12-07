@@ -333,3 +333,13 @@ settings-pdf-footer = { $title } · page { $page } of { $pages }
 
 settings-light-theme = Light theme
 settings-dark-theme = Dark theme
+
+settings-reminders = Reminders
+settings-reminders-help = When to be reminded of your assignments. Choose as many as you like.
+settings-reminders-where = On this device. They show while the app is open, and when you open it (if the assignment has not started). The installed app in Chrome or Edge also shows them while closed, when the browser wakes it (it may be late). The device keeps the list of your coming assignments for this, without encryption.
+settings-reminder-morning = On the day, at 8:00
+settings-reminder-hour = 1 hour before
+settings-reminder-day = 24 hours before
+settings-reminder-two-days = 2 days before
+settings-reminder-week = 1 week before
+settings-reminder-title = Reminder: { $what }

@@ -42,6 +42,8 @@ pub fn AppLayout() -> Element {
     }));
     // The timer notification's buttons, while the app is open (crate::timer::notify).
     use_hook(move || crate::timer::listen(state));
+    // Reminders of my assignments, every minute while the app is open (crate::reminders).
+    use_hook(move || crate::reminders::run(state));
 
     if state.session.read().is_none() {
         return rsx! { Redirect { to: Route::Login {} } };

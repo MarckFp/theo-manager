@@ -654,10 +654,74 @@ fn a_custom_task_is_scheduled() -> Result<(), String> {
     b.type_into("[role=dialog] input[type=time]", 0, "10:00")?;
     b.type_into("[role=dialog] input[type=time]", 1, "12:00")?;
     b.choose("weekly", "weekly")?;
+    // The demo user does it too, so it is in their assignments.
+    tick_demo_user(&mut b)?;
     b.click("Save")?;
     b.wait("!document.querySelector('[role=dialog]')", 10)?;
     b.wait("document.body.innerText.includes('Hall cleaning') && document.body.innerText.includes('Every week') && document.body.innerText.includes('10:00')", 10)
         .map_err(|e| format!("the card does not show the schedule: {e}"))?;
+    // In the home page's My assignments widget.
+    b.go("/app")?;
+    b.wait("[...document.querySelectorAll('[data-placed]')].some(w => w.innerText.startsWith('My assignments') && w.innerText.includes('Hall cleaning'))", 10)
+        .map_err(|e| format!("the task is not in My assignments: {e}"))?;
     Ok(())
 }
+
+/// Ticks the demo user (John Smith) in the open dialog's people list.
+fn tick_demo_user(b: &mut Browser) -> Result<(), String> {
+    let ok = b.eval("(() => { const l = [...document.querySelectorAll('[role=dialog] li label')].find(l => l.innerText.includes('John Smith')); if (!l) return false; l.querySelector('input').click(); return true; })()")?;
+    if ok.as_bool() == Some(true) { Ok(()) } else { Err("John Smith is not in the people list".into()) }
+}
+
+/// A reminder chosen in My settings shows as a notification when it is due (here: a task in 30
+/// minutes, reminded 1 hour before), and the service worker shows it too when the browser wakes it
+/// (periodic background sync, triggered here through DevTools).
+#[test]
+fn a_reminder_shows_before_an_assignment() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.call("Browser.grantPermissions", serde_json::json!({ "permissions": ["notifications"], "origin": url }))?;
+    b.wait("navigator.serviceWorker.ready.then(() => true)", 20).map_err(|e| format!("no service worker: {e}"))?;
+    // Today, starting in 30 minutes (local time), until in 90.
+    let times = b.eval("(() => { const p = (n) => String(n).padStart(2, '0'); const d = (t) => t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()); const h = (t) => p(t.getHours()) + ':' + p(t.getMinutes()); const a = new Date(Date.now() + 30 * 60000), z = new Date(Date.now() + 90 * 60000); return [d(a), h(a), d(z), h(z)]; })()")?;
+    let t = |i: usize| times[i].as_str().unwrap_or_default().to_string();
+    if t(0) != t(2) {
+        return Ok(()); // close to midnight: the task would span two days; not worth testing now
+    }
+    b.go("/app/departments/custom-tasks")?;
+    b.click("Add task")?;
+    b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
+    b.type_into("[role=dialog] input[type=text]", 0, "Sound check")?;
+    b.eval("document.querySelector('[role=dialog] input[type=checkbox].toggle').click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog] input[type=time]')", 10)?;
+    b.type_into("[role=dialog] input[type=date]", 0, &t(0))?;
+    b.type_into("[role=dialog] input[type=time]", 0, &t(1))?;
+    b.type_into("[role=dialog] input[type=time]", 1, &t(3))?;
+    tick_demo_user(&mut b)?;
+    b.click("Save")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    // My settings › Reminders: 1 hour before.
+    b.go("/app/me")?;
+    b.wait("[...document.querySelectorAll('label')].some(l => l.innerText.trim() === '1 hour before')", 10)?;
+    b.eval("[...document.querySelectorAll('label')].find(l => l.innerText.trim() === '1 hour before').querySelector('input').click(); true")?;
+    let reminder = "navigator.serviceWorker.ready.then(r => r.getNotifications()).then(n => n.some(x => x.tag.startsWith('theo-reminder-') && x.body.includes('Sound check')))";
+    b.wait(reminder, 15).map_err(|e| format!("no reminder notification: {e}"))?;
+    // The service worker's own way, with the app's notification gone and "shown" forgotten.
+    b.eval("navigator.serviceWorker.ready.then(r => r.getNotifications()).then(n => n.forEach(x => x.close())).then(() => caches.open('theo-reminders')).then(c => c.match('/__theo-reminders').then(r => r.json()).then(d => c.put('/__theo-reminders', new Response(JSON.stringify({ entries: d.entries, shown: [] })))))")?;
+    b.call("ServiceWorker.enable", serde_json::json!({}))?;
+    for _ in 0..25 {
+        if !b.sw_registrations.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        b.eval("true")?;
+    }
+    let Some((id, _)) = b.sw_registrations.first().cloned() else { return Err("no service worker registration".into()) };
+    b.call("ServiceWorker.dispatchPeriodicSyncEvent", serde_json::json!({ "origin": url, "registrationId": id, "tag": "theo-reminders" }))?;
+    b.wait(reminder, 15).map_err(|e| format!("the service worker did not show the reminder: {e}"))?;
+    Ok(())
+}
+
 

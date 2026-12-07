@@ -333,3 +333,13 @@ settings-pdf-footer = { $title } · página { $page } de { $pages }
 
 settings-light-theme = Tema claro
 settings-dark-theme = Tema oscuro
+
+settings-reminders = Recordatorios
+settings-reminders-help = Cuándo recordarte tus asignaciones. Elige todas las que quieras.
+settings-reminders-where = En este dispositivo. Aparecen mientras la aplicación está abierta y al abrirla (si la asignación no ha empezado). La aplicación instalada en Chrome o Edge también los muestra cerrada, cuando el navegador la despierta (puede ser con retraso). Para ello el dispositivo guarda la lista de tus próximas asignaciones sin cifrar.
+settings-reminder-morning = El mismo día, a las 8:00
+settings-reminder-hour = 1 hora antes
+settings-reminder-day = 24 horas antes
+settings-reminder-two-days = 2 días antes
+settings-reminder-week = 1 semana antes
+settings-reminder-title = Recordatorio: { $what }

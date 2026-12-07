@@ -1,6 +1,7 @@
 //! "My assignments": everything a person is assigned to, and notices when something
 //! sent changes for them: meetings for field service (M-15), public witnessing (M-08), the
-//! midweek and weekend meetings (M-03, M-04), duties (M-05) and outgoing talks (M-06).
+//! midweek and weekend meetings (M-03, M-04), duties (M-05), outgoing talks (M-06) and custom
+//! tasks on set days (each time of the task, for the people who do it).
 //! Rules: `docs/model/m15-field-service-meetings.md`, "Notices".
 
 use crate::people::Directory;
@@ -16,6 +17,8 @@ pub enum AssignmentKind {
     Duty,
     /// A public talk in another congregation (M-06).
     OutgoingTalk,
+    /// A custom task on set days (Departments › Custom tasks).
+    CustomTask,
 }
 
 impl AssignmentKind {
@@ -27,6 +30,7 @@ impl AssignmentKind {
             AssignmentKind::WeekendMeeting => "common-weekend-meeting",
             AssignmentKind::Duty => "reports-assignment-duty",
             AssignmentKind::OutgoingTalk => "reports-assignment-outgoing-talk",
+            AssignmentKind::CustomTask => "reports-assignment-task",
         })
     }
 }
@@ -130,6 +134,24 @@ impl Directory {
             })
         }));
         v.extend(self.outgoing_talks.iter().filter_map(|t| t.sent.as_ref().and_then(|s| sent(AssignmentKind::OutgoingTalk, t.id, s, t.time.clone()))));
+        // Custom tasks on set days: each time from a year ago to half a year ahead (a repeat may
+        // have no end).
+        let today = crate::people::today_iso();
+        let (first, last) = (crate::events::add_days(&today, -365).unwrap_or_default(), crate::events::add_days(&today, 183).unwrap_or_default());
+        for t in self.custom_tasks.iter().filter(|t| t.people.contains(&person)) {
+            let Some(schedule) = &t.schedule else { continue };
+            for (from, to) in schedule.times_between(&first, &last) {
+                let mut detail = t.name.clone();
+                if let (Some(a), Some(b)) = (&schedule.start, &schedule.end) {
+                    detail = format!("{a}–{b} · {detail}");
+                }
+                if to != from {
+                    detail = format!("{detail} · {}", theo_i18n::tr!("reports-assignment-until", date = to.as_str()));
+                }
+                // The start hour orders the day; the detail shows both hours.
+                v.push(Assignment { kind: AssignmentKind::CustomTask, record: t.id, date: from, time: schedule.start.clone(), detail });
+            }
+        }
         v.sort_by(|a, b| (&a.date, &a.time).cmp(&(&b.date, &b.time)));
         v
     }

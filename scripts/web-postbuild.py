@@ -88,6 +88,42 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
+// Reminders of assignments (theo-app/src/reminders.rs): the app leaves the list in Cache Storage;
+// when the browser wakes this worker (periodic background sync, installed app), it shows the due
+// ones it has not shown yet, as the app does. A reminder opens My assignments.
+async function theoReminders() {
+  const cache = await caches.open("theo-reminders");
+  const stored = await cache.match("/__theo-reminders");
+  if (!stored) return;
+  const data = await stored.json();
+  const plan = data.entries || [];
+  const shown = new Set(data.shown || []);
+  const now = Date.now();
+  for (const e of plan) {
+    const at = new Date(e.at).getTime(), until = new Date(e.until).getTime();
+    if (at <= now && now < until && now - at < 12 * 3600 * 1000 && !shown.has(e.id)) {
+      shown.add(e.id);
+      await self.registration.showNotification(e.title, { tag: "theo-reminder-" + e.id, body: e.body, timestamp: at });
+    }
+  }
+  await cache.put("/__theo-reminders", new Response(JSON.stringify({ entries: plan, shown: [...shown] })));
+}
+
+self.addEventListener("periodicsync", (event) => {
+  if (event.tag === "theo-reminders") event.waitUntil(theoReminders());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  if (!event.notification.tag.startsWith("theo-reminder-")) return;
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const client = list.find((c) => c.url.startsWith(self.location.origin + BASE));
+      return client ? client.focus() : self.clients.openWindow(BASE + "app/me/assignments");
+    })
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || !request.url.startsWith(self.location.origin + BASE)) return;

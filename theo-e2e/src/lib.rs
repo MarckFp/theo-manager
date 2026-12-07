@@ -89,6 +89,8 @@ pub struct Browser {
     pub errors: Vec<String>,
     /// Requests that failed (cancelled map images, blocked addresses…): for diagnostics only.
     pub network_errors: Vec<String>,
+    /// Service worker registrations seen (after `ServiceWorker.enable`): id and scope.
+    pub sw_registrations: Vec<(String, String)>,
 }
 
 /// The browser to run: `THEO_E2E_CHROME`, else Chrome, Chromium or Edge where they usually are.
@@ -194,7 +196,7 @@ impl Browser {
         stream.set_read_timeout(Some(Duration::from_secs(60))).map_err(|e| e.to_string())?;
         let (ws, _) = tungstenite::client(ws_url.as_str(), stream).map_err(|e| e.to_string())?;
         trace("connected to the page");
-        let mut b = Browser { child, profile, ws, next_id: 0, errors: Vec::new(), network_errors: Vec::new() };
+        let mut b = Browser { child, profile, ws, next_id: 0, errors: Vec::new(), network_errors: Vec::new(), sw_registrations: Vec::new() };
         b.call("Runtime.enable", json!({}))?;
         b.call("Page.enable", json!({}))?;
         b.call("Network.enable", json!({}))?;
@@ -236,6 +238,14 @@ impl Browser {
                 let what = p["request"]["url"].as_str().or(p["response"]["url"].as_str()).or(p["url"].as_str()).or(p["frame"]["url"].as_str()).unwrap_or("");
                 let extra = format!("{} {} {}", p["request"]["method"].as_str().unwrap_or(""), p["errorText"].as_str().unwrap_or(""), p["canceled"]);
                 trace(&format!("{} {} {}", v["method"], what.chars().take(80).collect::<String>(), extra));
+            }
+            if v["method"] == "ServiceWorker.workerRegistrationUpdated" {
+                for r in v["params"]["registrations"].as_array().into_iter().flatten() {
+                    let id = r["registrationId"].as_str().unwrap_or_default().to_string();
+                    if !id.is_empty() && !self.sw_registrations.iter().any(|(x, _)| *x == id) {
+                        self.sw_registrations.push((id, r["scopeURL"].as_str().unwrap_or_default().to_string()));
+                    }
+                }
             }
             if v["method"] == "Network.loadingFailed" && v["params"]["type"] != "Ping" {
                 let p = &v["params"];

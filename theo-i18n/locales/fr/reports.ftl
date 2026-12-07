@@ -330,3 +330,6 @@ reports-timer-delete = Supprimer
 reports-timer-notification-running = En cours · { $time } jusqu’ici
 reports-timer-notification-paused = En pause à { $time }
 reports-timer-notification-auto = Arrêté tout seul après 24 heures à { $time }
+
+reports-assignment-task = Tâche
+reports-assignment-until = jusqu’au { $date }

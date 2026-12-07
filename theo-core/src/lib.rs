@@ -22,6 +22,7 @@ pub mod people;
 pub mod prefs;
 pub mod privileges;
 pub mod public_witnessing;
+pub mod reminders;
 pub mod reports;
 pub mod scheduling;
 pub mod service_meetings;

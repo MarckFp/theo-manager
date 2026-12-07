@@ -327,3 +327,13 @@ settings-pdf-footer = { $title } · Seite { $page } von { $pages }
 
 settings-light-theme = Helles Design
 settings-dark-theme = Dunkles Design
+
+settings-reminders = Erinnerungen
+settings-reminders-help = Wann du an deine Aufgaben erinnert wirst. Wähle so viele, wie du möchtest.
+settings-reminders-where = Auf diesem Gerät. Sie erscheinen, solange die App offen ist, und beim Öffnen (wenn die Aufgabe noch nicht begonnen hat). Die installierte App in Chrome oder Edge zeigt sie auch geschlossen, wenn der Browser sie weckt (eventuell verspätet). Dafür speichert das Gerät die Liste deiner nächsten Aufgaben unverschlüsselt.
+settings-reminder-morning = Am Tag selbst um 8:00
+settings-reminder-hour = 1 Stunde vorher
+settings-reminder-day = 24 Stunden vorher
+settings-reminder-two-days = 2 Tage vorher
+settings-reminder-week = 1 Woche vorher
+settings-reminder-title = Erinnerung: { $what }
