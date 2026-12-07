@@ -344,6 +344,33 @@ fn the_tablet_rail_opens_sections_on_click_and_pages_on_hover() -> Result<(), St
     Ok(())
 }
 
+/// On a touch screen a tap on a rail section opens its page, and its flyout never shows: a tap
+/// fires hover events too, and Safari (iPhone in landscape, iPad) treats a tap whose hover changes
+/// the page as a hover only, so the flyout opened, the click never came and it stayed open.
+#[test]
+fn a_tap_on_the_tablet_rail_opens_the_section() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(900, 800)?;
+    b.call("Emulation.setTouchEmulationEnabled", serde_json::json!({ "enabled": true, "maxTouchPoints": 5 }))?;
+    let at = b.eval("(() => { const r = document.querySelector(\"aside nav button[title='Users']:not([aria-expanded])\").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")?;
+    let (x, y) = (at[0].as_f64().unwrap_or(0.0), at[1].as_f64().unwrap_or(0.0));
+    // Notes whether the flyout shows at any moment of the tap.
+    b.eval("window.__flyout = false; new MutationObserver(() => { if ([...document.querySelectorAll('aside nav button')].some(x => x.innerText.trim() === 'Privileges' && x.offsetParent !== null)) window.__flyout = true; }).observe(document.body, { subtree: true, childList: true, attributes: true }); true")?;
+    for kind in ["touchStart", "touchEnd"] {
+        let points = if kind == "touchEnd" { serde_json::json!([]) } else { serde_json::json!([{ "x": x, "y": y }]) };
+        b.call("Input.dispatchTouchEvent", serde_json::json!({ "type": kind, "touchPoints": points }))?;
+    }
+    b.wait("location.pathname === '/app/users'", 10)?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    if b.eval("window.__flyout")?.as_bool() == Some(true) {
+        return Err("a tap opened the flyout".into());
+    }
+    Ok(())
+}
+
 /// On a wide screen a widget can be dropped on an empty cell: it stays there, with a gap above.
 #[test]
 fn a_widget_can_be_left_with_empty_space() -> Result<(), String> {
@@ -576,6 +603,61 @@ fn a_widget_resizes_from_its_edges() -> Result<(), String> {
     if after_height != "2x2" {
         return Err(format!("{title}: after dragging the bottom grip it is {after_height}, expected 2x2"));
     }
+    Ok(())
+}
+
+
+/// The ministry timer shows a notification with its buttons; a button sent by the service worker
+/// (here: pretended) pauses it and the first button becomes *Resume*. The page the service
+/// worker opens when the app is closed does the same.
+#[test]
+fn the_timer_notification_follows_the_timer() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.call("Browser.grantPermissions", serde_json::json!({ "permissions": ["notifications"], "origin": url }))?;
+    b.wait("navigator.serviceWorker.ready.then(() => true)", 20).map_err(|e| format!("no service worker: {e}"))?;
+    let first_button = "navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'theo-timer' })).then(n => n.length ? n[0].actions.map(a => a.action).join(',') : '')";
+    b.go("/app/me/ministry/timer")?; // starts the timer (the installed app's shortcut)
+    b.wait(&format!("{first_button}.then(a => a.startsWith('pause'))"), 15).map_err(|e| format!("no notification with Pause: {e}"))?;
+    // The service worker passes the notification's Pause to the open app.
+    b.eval("navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { theoTimer: 'pause' } })); true")?;
+    b.wait(&format!("{first_button}.then(a => a.startsWith('resume'))"), 15).map_err(|e| format!("Pause did not become Resume: {e}"))?;
+    b.wait("document.body.innerText.includes('Paused')", 10)?;
+    // With the app closed, the service worker opens the action's page: Delete closes it all.
+    b.go("/app/me/ministry/timer/delete")?;
+    b.wait(&format!("{first_button}.then(a => a === '')"), 15).map_err(|e| format!("Delete left the notification: {e}"))?;
+    Ok(())
+}
+
+/// A custom task gets days, hours and a repeat, and people chosen with the people filters; its
+/// card shows the next time.
+#[test]
+fn a_custom_task_is_scheduled() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.go("/app/departments/custom-tasks")?;
+    b.click("Add task")?;
+    b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
+    b.type_into("[role=dialog] input[type=text]", 0, "Hall cleaning")?;
+    // The people filters, as in the events.
+    let filters = b.eval("[...document.querySelectorAll('[role=dialog] button')].some(x => /Type|Group/.test(x.innerText))")?;
+    if filters.as_bool() != Some(true) {
+        return Err("no people filters in the task dialog".into());
+    }
+    b.eval("document.querySelector('[role=dialog] input[type=checkbox].toggle').click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog] input[type=time]')", 10)?;
+    b.type_into("[role=dialog] input[type=date]", 0, "2026-12-12")?;
+    b.type_into("[role=dialog] input[type=time]", 0, "10:00")?;
+    b.type_into("[role=dialog] input[type=time]", 1, "12:00")?;
+    b.choose("weekly", "weekly")?;
+    b.click("Save")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    b.wait("document.body.innerText.includes('Hall cleaning') && document.body.innerText.includes('Every week') && document.body.innerText.includes('10:00')", 10)
+        .map_err(|e| format!("the card does not show the schedule: {e}"))?;
     Ok(())
 }
 

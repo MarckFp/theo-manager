@@ -107,6 +107,9 @@ mod routes {
                 /// My ministry with the timer started (a shortcut of the installed app).
                 #[route("/me/ministry/timer")]
                 MyMinistryTimer {},
+                /// A button of the timer's notification, while the app was closed.
+                #[route("/me/ministry/timer/:action")]
+                MyMinistryTimerAction { action: String },
                 /// Settings of the open congregation (cog in the congregation switcher).
                 #[route("/settings")]
                 SettingsPage {},

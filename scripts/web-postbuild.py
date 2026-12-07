@@ -66,6 +66,28 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// The ministry timer's notification (theo-app/src/timer.rs): a button goes to the open app,
+// which changes the timer and the notification; without an open app, a page that does it.
+// The notification itself opens the app.
+self.addEventListener("notificationclick", (event) => {
+  if (event.notification.tag !== "theo-timer") return;
+  const action = event.action;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const client = list.find((c) => c.url.startsWith(self.location.origin + BASE));
+      if (!action) {
+        event.notification.close();
+        return client ? client.focus() : self.clients.openWindow(BASE + "app");
+      }
+      if (client) {
+        client.postMessage({ theoTimer: action });
+        return action === "log" ? client.focus() : undefined;
+      }
+      return self.clients.openWindow(BASE + "app/me/ministry/timer/" + action);
+    })
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || !request.url.startsWith(self.location.origin + BASE)) return;

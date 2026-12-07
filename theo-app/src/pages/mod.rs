@@ -37,7 +37,7 @@ pub use groups::{GroupDetail, GroupList, GroupNew};
 pub use join::Join;
 pub use landing::Landing;
 pub use midweek::MidweekPage;
-pub use ministry::{MyMinistryPage, MyMinistryTimer, MyMinistryToday};
+pub use ministry::{MyMinistryPage, MyMinistryTimer, MyMinistryTimerAction, MyMinistryToday};
 pub use my_assignments::MyAssignmentsPage;
 pub use permissions::{PermissionsDetail, PermissionsPage};
 pub use privileges::PrivilegesPage;

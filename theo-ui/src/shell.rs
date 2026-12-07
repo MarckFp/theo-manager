@@ -3,7 +3,7 @@
 //!
 //! Sub-menus, the same model on every screen size:
 //! - **Desktop (lg+):** sidebar sections expand in place (accordion).
-//! - **Tablet (md):** icon rail; clicking a section opens its page, hovering it shows a flyout
+//! - **Tablet (md):** icon rail; clicking or tapping a section opens its page, hovering it (mouse or pen) shows a flyout
 //!   with its pages.
 //! - **Phone:** the dock opens the section's hub page ([`NavHub`]) with its pages. To change
 //!   page, tap the dock item again (it returns to the hub) and choose another page.
@@ -165,12 +165,19 @@ pub fn AppShell(
                             };
                             rsx! {
                                 div { key: "{n.id}", class: "relative",
-                                    // Rail (tablet): hovering a section shows its pages.
-                                    onmouseenter: {
+                                    // Rail (tablet): hovering a section with a mouse or pen shows its pages.
+                                    // Not on touch: a tap fires the hover events too, the flyout then
+                                    // swallowed the tap and, with nothing to "leave", stayed open. A tap
+                                    // opens the section's page instead, which lists its pages.
+                                    onpointerenter: {
                                         let id = n.id.clone();
-                                        move |_| if has_children { flyout.set(Some(id.clone())) }
+                                        move |e: PointerEvent| {
+                                            if has_children && e.data().pointer_type() != "touch" {
+                                                flyout.set(Some(id.clone()));
+                                            }
+                                        }
                                     },
-                                    onmouseleave: move |_| flyout.set(None),
+                                    onpointerleave: move |_| flyout.set(None),
                                     // Rail (tablet): a click opens the section's page.
                                     button {
                                         r#type: "button",

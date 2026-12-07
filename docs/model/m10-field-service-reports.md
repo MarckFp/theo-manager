@@ -145,6 +145,11 @@ the log (`ministry_day`: `person`, `date`, `minutes`, `credit_minutes`, `studies
 - **Timer** (2026-12-04; since 2026-12-05 only the home widget *Ministry timer*): start it when
   going out; it keeps counting while the app is closed (it keeps the moment it started, on this
   device). *Add to today* adds the whole minutes to today's log; *Reset* (confirmed) drops them.
+  A timer left running stops by itself after 24 hours (it counts up to that point and says so),
+  so a forgotten timer does not count for days. In the web app, while the timer has time, a
+  notification shows it with *Pause* (*Resume* when paused), *Log* (adds to today) and *Delete*;
+  Chrome and Edge show the first two buttons, and the notification itself opens the app. The
+  native apps have no notification (their web views do not support it).
 - **Shortcuts** of the installed web app (long-press its icon): *Log today* opens today's log here,
   *Timer* starts the timer and opens the home page.
 

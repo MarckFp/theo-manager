@@ -40,6 +40,8 @@ pub fn AppLayout() -> Element {
         let _ = &current;
         state.remember_session();
     }));
+    // The timer notification's buttons, while the app is open (crate::timer::notify).
+    use_hook(move || crate::timer::listen(state));
 
     if state.session.read().is_none() {
         return rsx! { Redirect { to: Route::Login {} } };

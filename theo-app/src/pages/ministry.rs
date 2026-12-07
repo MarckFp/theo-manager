@@ -67,6 +67,21 @@ pub fn MyMinistryTimer() -> Element {
     rsx! { crate::Redirect { to: crate::Route::Dashboard {} } }
 }
 
+/// `/app/me/ministry/timer/<action>`: a button of the timer's notification while the app was
+/// closed ("pause", "resume", "log" or "delete"); the service worker opens this page. Then the
+/// home page.
+#[component]
+pub fn MyMinistryTimerAction(action: String) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    use_hook(move || match crate::timer::act(&mut state, &action) {
+        Ok(Some(text)) => toaster.success(text),
+        Ok(None) => {}
+        Err(e) => toaster.error(e),
+    });
+    rsx! { crate::Redirect { to: crate::Route::Dashboard {} } }
+}
+
 /// `/app/me/ministry`. `open`: "today" opens today's log (a shortcut).
 #[component]
 pub fn MyMinistryPage(#[props(default)] open: String) -> Element {
@@ -461,7 +476,6 @@ fn GoalDialog(person: u32, onclose: EventHandler<()>) -> Element {
 pub(super) fn TimerCard(person: u32, #[props(default)] compact: bool) -> Element {
     let mut state = use_app_state();
     let toaster = use_toaster();
-    let mut timer = use_signal(|| crate::timer::load(&state));
     let mut now = use_signal(crate::platform::now_secs);
     let mut confirm_reset = use_signal(|| false);
     use_future(move || async move {
@@ -470,24 +484,27 @@ pub(super) fn TimerCard(person: u32, #[props(default)] compact: bool) -> Element
             now.set(crate::platform::now_secs());
         }
     });
-    let t = timer();
+    // Read again on every change, also from the notification's buttons (`crate::timer::CHANGES`).
+    let _ = crate::timer::CHANGES();
+    let t = crate::timer::load(&state);
     let seconds = t.seconds(now());
-    let status = if t.running() { tr("reports-timer-running") } else if seconds > 0 { tr("reports-timer-paused") } else { tr("reports-timer-help") };
+    let status = if t.running() {
+        tr("reports-timer-running")
+    } else if t.auto_stopped {
+        tr("reports-timer-auto-stopped")
+    } else if seconds > 0 {
+        tr("reports-timer-paused")
+    } else {
+        tr("reports-timer-help")
+    };
     let start = move |_| {
         crate::timer::start(&state);
-        timer.set(crate::timer::load(&state));
         now.set(crate::platform::now_secs());
     };
-    let pause = move |_| {
-        crate::timer::pause(&state);
-        timer.set(crate::timer::load(&state));
-    };
-    let add = move |_| {
-        match crate::timer::add_to_today(&mut state, person) {
-            Ok(minutes) => toaster.success(tr!("reports-timer-added", time = hm(minutes))),
-            Err(e) => toaster.error(e),
-        }
-        timer.set(crate::timer::load(&state));
+    let pause = move |_| crate::timer::pause(&state);
+    let add = move |_| match crate::timer::add_to_today(&mut state, person) {
+        Ok(minutes) => toaster.success(tr!("reports-timer-added", time = hm(minutes))),
+        Err(e) => toaster.error(e),
     };
     let reset_dialog = rsx! {
         ConfirmDialog {
@@ -497,8 +514,7 @@ pub(super) fn TimerCard(person: u32, #[props(default)] compact: bool) -> Element
             confirm: Action::Delete,
             oncancel: move |_| confirm_reset.set(false),
             onconfirm: move |_| {
-                crate::timer::save(&state, crate::timer::Timer::default());
-                timer.set(crate::timer::Timer::default());
+                crate::timer::reset(&state);
                 confirm_reset.set(false);
             },
         }

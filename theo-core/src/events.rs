@@ -180,7 +180,7 @@ pub fn add_days(iso: &str, n: i64) -> Option<String> {
 }
 
 /// Days from `a` to `b` (negative when `b` is earlier).
-pub(crate) fn days_between(a: &str, b: &str) -> Option<i64> {
+pub fn days_between(a: &str, b: &str) -> Option<i64> {
     Some(day_number(b)? - day_number(a)?)
 }
 

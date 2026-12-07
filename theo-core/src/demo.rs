@@ -205,9 +205,9 @@ pub fn demo_directory(size: usize) -> Directory {
     ];
     let absences = demo_absences(count);
     let custom_tasks = vec![
-        CustomTask { id: 1, name: "Literature desk".into(), description: Some("Hands out publications before and after the meetings.".into()), people: [8, 11, 18].into_iter().filter(|p| *p <= count).collect() },
-        CustomTask { id: 2, name: "Accounts".into(), description: Some("Counts the contributions and keeps the accounts.".into()), people: [7, 10].into_iter().filter(|p| *p <= count).collect() },
-        CustomTask { id: 3, name: "Garden".into(), description: Some("Keeps the Kingdom Hall garden tidy.".into()), people: vec![] },
+        CustomTask { id: 1, name: "Literature desk".into(), description: Some("Hands out publications before and after the meetings.".into()), people: [8, 11, 18].into_iter().filter(|p| *p <= count).collect(), schedule: None },
+        CustomTask { id: 2, name: "Accounts".into(), description: Some("Counts the contributions and keeps the accounts.".into()), people: [7, 10].into_iter().filter(|p| *p <= count).collect(), schedule: None },
+        CustomTask { id: 3, name: "Garden".into(), description: Some("Keeps the Kingdom Hall garden tidy.".into()), people: vec![], schedule: None },
     ];
     let attendance = demo_attendance(size);
     let mut dir = Directory {
