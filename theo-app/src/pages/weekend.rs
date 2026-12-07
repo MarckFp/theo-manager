@@ -268,6 +268,12 @@ fn SettingsDialog(onclose: EventHandler<()>) -> Element {
                     description: tr("meetings-weekend-speaker-prays-help"),
                     onchange: move |v: bool| state.update_directory(|d| d.weekend_settings.speaker_prays = v),
                 }
+                Switch {
+                    checked: s.interpreter,
+                    label: tr("meetings-weekend-bilingual"),
+                    description: tr("meetings-weekend-bilingual-help"),
+                    onchange: move |v: bool| state.update_directory(|d| d.weekend_settings.interpreter = v),
+                }
             }
         }
     }
@@ -452,6 +458,16 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                         Alert { key: "{i}", tone: Tone::Warning, "{text}" }
                     }
                 }
+                if has(WeRole::Interpreter) {
+                    AssignmentRow {
+                        number: "",
+                        icon: Icon::Language,
+                        title: tr("meetings-weekend-interpreter"),
+                        minutes: at(TALK_AT),
+                        slots: vec![slot(&dir, &prefs, &w, WeRole::Interpreter, tr("meetings-weekend-interpreter"), planner, &date)],
+                        on_slot: open_role(WeRole::Interpreter),
+                    }
+                }
                 AssignmentRow { number: "", icon: Icon::Song, title: song_title(w.songs[1]), minutes: at(MIDDLE_SONG_AT), slots: Vec::new() }
             }
             MeetingSection {
@@ -464,10 +480,10 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                     icon: Icon::BookOpen,
                     title: w.watchtower.as_ref().map(watchtower_text).unwrap_or_else(|| tr("meetings-weekend-wt-study")),
                     minutes: tr!("meetings-time-minutes", time = at(STUDY_AT), minutes = study_minutes),
-                    slots: vec![
-                        slot(&dir, &prefs, &w, WeRole::WtConductor, tr("meetings-weekend-conductor"), planner, &date),
-                        slot(&dir, &prefs, &w, WeRole::WtReader, tr("meetings-weekend-reader"), planner, &date),
-                    ],
+                    // No reader in the circuit overseer's week (only the conductor).
+                    slots: std::iter::once(slot(&dir, &prefs, &w, WeRole::WtConductor, tr("meetings-weekend-conductor"), planner, &date))
+                        .chain(has(WeRole::WtReader).then(|| slot(&dir, &prefs, &w, WeRole::WtReader, tr("meetings-weekend-reader"), planner, &date)))
+                        .collect::<Vec<_>>(),
                     on_slot: if planner { Some(EventHandler::new(move |i: usize| choosing.set(Some(if i == 0 { WeRole::WtConductor } else { WeRole::WtReader })))) } else { None },
                 }
                 if w.co_visit {
@@ -785,7 +801,7 @@ fn MonthTab(month: Ym, planner: bool, on_open: EventHandler<String>) -> Element 
                             let mut items: Vec<StatItem> = Vec::new();
                             if visible && !w.no_meeting {
                                 items.push(StatItem::new(tr("common-public-talk"), dir.weekend_talk_line(&w, &prefs)));
-                                for (role, label) in [(WeRole::Chairman, tr("common-chairman")), (WeRole::Host, tr("meetings-weekend-hospitality")), (WeRole::WtConductor, tr("meetings-weekend-wt-conductor")), (WeRole::WtReader, tr("meetings-weekend-wt-reader"))] {
+                                for (role, label) in [(WeRole::Chairman, tr("common-chairman")), (WeRole::Host, tr("meetings-weekend-hospitality")), (WeRole::Interpreter, tr("meetings-weekend-interpreter")), (WeRole::WtConductor, tr("meetings-weekend-wt-conductor")), (WeRole::WtReader, tr("meetings-weekend-wt-reader"))] {
                                     if !w.places_with(&dir.weekend_settings).iter().any(|(r, _)| *r == role) {
                                         continue;
                                     }
@@ -889,18 +905,32 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
     let dir = state.directory();
     let wd = weekday(state);
     let mondays: Vec<String> = months.iter().flat_map(|m| mondays_in(*m, wd)).collect();
+    let bilingual = dir.weekend_settings.interpreter;
     let mut rows: Vec<Vec<String>> = Vec::new();
     for w in mondays.iter().filter_map(|m| dir.weekend_week(m)).filter(|w| planner || w.sent.is_some()) {
         let date = day_title(&prefs, &meeting_date(&w.monday, wd));
         if w.no_meeting {
-            rows.push(vec![date, tr("meetings-no-meeting"), String::new(), String::new(), String::new(), String::new(), String::new()]);
+            let mut row = vec![date, tr("meetings-no-meeting"), String::new(), String::new(), String::new(), String::new(), String::new()];
+            if bilingual {
+                row.push(String::new());
+            }
+            rows.push(row);
             continue;
         }
         let who = |role: WeRole| person_at(&dir, w, role, planner).map(|p| name(&dir, &prefs, p)).unwrap_or_default();
         let prayers = [WeRole::OpeningPrayer, WeRole::ClosingPrayer].iter().map(|r| who(*r)).filter(|n| !n.is_empty()).collect::<Vec<_>>().join(" · ");
-        rows.push(vec![date, dir.weekend_talk_line(w, &prefs), who(WeRole::Chairman), who(WeRole::Host), who(WeRole::WtConductor), who(WeRole::WtReader), prayers]);
+        let mut row = vec![date, dir.weekend_talk_line(w, &prefs), who(WeRole::Chairman), who(WeRole::Host), who(WeRole::WtConductor), who(WeRole::WtReader), prayers];
+        if bilingual {
+            row.insert(4, who(WeRole::Interpreter));
+        }
+        rows.push(row);
     }
-    let columns: Vec<String> = ["common-date", "common-public-talk", "common-chairman", "meetings-weekend-hospitality", "meetings-weekend-wt-conductor", "meetings-weekend-wt-reader", "meetings-weekend-prayers"].iter().map(|c| tr(c)).collect();
+    let mut columns: Vec<String> = ["common-date", "common-public-talk", "common-chairman", "meetings-weekend-hospitality", "meetings-weekend-wt-conductor", "meetings-weekend-wt-reader", "meetings-weekend-prayers"].iter().map(|c| tr(c)).collect();
+    let mut widths = vec![1.5, 2.6, 1.4, 1.4, 1.4, 1.4, 1.8];
+    if bilingual {
+        columns.insert(4, tr("meetings-weekend-interpreter"));
+        widths.insert(4, 1.4);
+    }
     let range = match (months.first(), months.last()) {
         (Some(a), Some(b)) if a != b => format!("{} – {}", month_label(*a), month_label(*b)),
         (Some(a), _) => month_label(*a),
@@ -910,7 +940,7 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
         title: format!("{} · {}", state.active_congregation().map(|c| c.name).unwrap_or_default(), tr("common-weekend-meeting")),
         subtitle: if planner { range } else { tr!("meetings-export-as-sent", range = range) },
         columns,
-        widths: vec![1.5, 2.6, 1.4, 1.4, 1.4, 1.4, 1.8],
+        widths,
         rows,
     }
 }

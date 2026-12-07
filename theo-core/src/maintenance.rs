@@ -99,6 +99,10 @@ impl Directory {
         if parse_date(date).is_none() {
             return Err(tr("service-maintenance-error-date"));
         }
+        // The day it was done (or tried): today or before.
+        if date > crate::people::today_iso().as_str() {
+            return Err(tr("service-maintenance-error-future"));
+        }
         let note = Some(note.trim().to_string()).filter(|n| !n.is_empty());
         if !done && note.is_none() {
             return Err(tr("service-maintenance-error-note"));
@@ -238,19 +242,21 @@ mod tests {
     #[test]
     fn a_task_stays_open_until_someone_reports_it_done() {
         let (mut d, people) = setup();
-        let id = d.save_maintenance_task(None, &MaintenanceDraft { title: "Fix the door".into(), due: "2026-12-10".into(), people: people.clone(), ..Default::default() }).unwrap_or(0);
-        assert_eq!(d.maintenance_state(id, "2026-12-05"), TaskState::Open);
-        assert_eq!(d.maintenance_state(id, "2026-12-11"), TaskState::Overdue);
+        let id = d.save_maintenance_task(None, &MaintenanceDraft { title: "Fix the door".into(), due: "2026-11-10".into(), people: people.clone(), ..Default::default() }).unwrap_or(0);
+        assert_eq!(d.maintenance_state(id, "2026-11-05"), TaskState::Open);
+        assert_eq!(d.maintenance_state(id, "2026-11-11"), TaskState::Overdue);
         // Not done: a note is required, and the task stays open.
-        assert!(d.report_maintenance(id, people[0], "2026-12-11", false, " ").is_err());
-        assert!(d.report_maintenance(id, people[0], "2026-12-11", false, "The part has not arrived").is_ok());
-        assert_eq!(d.maintenance_state(id, "2026-12-11"), TaskState::Overdue);
+        assert!(d.report_maintenance(id, people[0], "2026-11-11", false, " ").is_err());
+        assert!(d.report_maintenance(id, people[0], "2026-11-11", false, "The part has not arrived").is_ok());
+        assert_eq!(d.maintenance_state(id, "2026-11-11"), TaskState::Overdue);
         // Someone not on the task cannot report.
         let other = d.people.iter().find(|p| !people.contains(&p.id)).map(|p| p.id).unwrap_or(0);
-        assert!(d.report_maintenance(id, other, "2026-12-12", true, "").is_err());
+        assert!(d.report_maintenance(id, other, "2026-11-12", true, "").is_err());
         // Done: closed.
-        assert!(d.report_maintenance(id, people[1], "2026-12-12", true, "").is_ok());
-        assert_eq!(d.maintenance_state(id, "2026-12-12"), TaskState::Done);
+        assert!(d.report_maintenance(id, people[1], "2026-11-12", true, "").is_ok());
+        assert_eq!(d.maintenance_state(id, "2026-11-12"), TaskState::Done);
+        // Not in the future.
+        assert!(d.report_maintenance(id, people[1], "2999-01-01", true, "").is_err());
         assert_eq!(d.maintenance_reports_of(id).len(), 2);
     }
 

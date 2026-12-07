@@ -48,6 +48,8 @@ pub struct WeekendWeek {
     pub watchtower: Option<WatchtowerRef>,
     pub wt_conductor: Option<u32>,
     pub wt_reader: Option<u32>,
+    /// Who interprets the public talk (bilingual congregations, `WeekendSettings::interpreter`).
+    pub interpreter: Option<u32>,
     /// The circuit overseer's visit: he gives the public talk and a service talk at the end.
     pub co_visit: bool,
     /// No meeting this week (for example a convention).
@@ -65,13 +67,15 @@ pub enum WeRole {
     Speaker,
     /// Hospitality for a visiting speaker.
     Host,
+    /// Interprets the public talk (bilingual congregations only).
+    Interpreter,
     WtConductor,
     WtReader,
     ClosingPrayer,
 }
 
 impl WeRole {
-    pub const ALL: [WeRole; 7] = [WeRole::Chairman, WeRole::OpeningPrayer, WeRole::Speaker, WeRole::Host, WeRole::WtConductor, WeRole::WtReader, WeRole::ClosingPrayer];
+    pub const ALL: [WeRole; 8] = [WeRole::Chairman, WeRole::OpeningPrayer, WeRole::Speaker, WeRole::Host, WeRole::Interpreter, WeRole::WtConductor, WeRole::WtReader, WeRole::ClosingPrayer];
 
     pub fn label(self) -> String {
         tr(match self {
@@ -79,6 +83,7 @@ impl WeRole {
             WeRole::OpeningPrayer => "meetings-opening-prayer",
             WeRole::Speaker => "common-public-talk",
             WeRole::Host => "meetings-weekend-hospitality",
+            WeRole::Interpreter => "meetings-weekend-interpreter",
             WeRole::WtConductor => "meetings-weekend-wt-conductor",
             WeRole::WtReader => "meetings-weekend-wt-reader",
             WeRole::ClosingPrayer => "meetings-closing-prayer",
@@ -92,6 +97,7 @@ impl WeRole {
             WeRole::OpeningPrayer => "opening-prayer",
             WeRole::Speaker => "speaker",
             WeRole::Host => "host",
+            WeRole::Interpreter => "interpreter",
             WeRole::WtConductor => "wt-conductor",
             WeRole::WtReader => "wt-reader",
             WeRole::ClosingPrayer => "closing-prayer",
@@ -105,6 +111,7 @@ impl WeRole {
             WeRole::OpeningPrayer | WeRole::ClosingPrayer => Privilege::Prayer,
             WeRole::Speaker => Privilege::PublicTalk,
             WeRole::Host => Privilege::Hospitality,
+            WeRole::Interpreter => Privilege::Interpreter,
             WeRole::WtConductor => Privilege::WatchtowerConductor,
             WeRole::WtReader => Privilege::WatchtowerReader,
         }
@@ -119,11 +126,13 @@ pub struct WeekendSettings {
     pub chairman_prays: bool,
     /// The speaker also says the closing prayer.
     pub speaker_prays: bool,
+    /// A bilingual congregation: the public talk has an interpreter (privilege *Interpreter*).
+    pub interpreter: bool,
 }
 
 impl Default for WeekendSettings {
     fn default() -> Self {
-        WeekendSettings { chairman_prays: false, speaker_prays: true }
+        WeekendSettings { chairman_prays: false, speaker_prays: true, interpreter: false }
     }
 }
 
@@ -138,7 +147,9 @@ pub struct TalkDraft {
 impl WeekendWeek {
     /// The places of the week with their person, in meeting order. Only the places that apply:
     /// the speaker only when local or empty (and not the circuit overseer), hospitality only for
-    /// a visiting speaker, prayers only when not said by the chairman or the speaker.
+    /// a visiting speaker, the interpreter only in bilingual congregations, no reader in the
+    /// circuit overseer's week (only the conductor), prayers only when not said by the chairman or
+    /// the speaker.
     pub fn places_with(&self, settings: &WeekendSettings) -> Vec<(WeRole, Option<u32>)> {
         if self.no_meeting {
             return Vec::new();
@@ -154,8 +165,13 @@ impl WeekendWeek {
                 None => v.push((WeRole::Speaker, None)),
             }
         }
+        if settings.interpreter {
+            v.push((WeRole::Interpreter, self.interpreter));
+        }
         v.push((WeRole::WtConductor, self.wt_conductor));
-        v.push((WeRole::WtReader, self.wt_reader));
+        if !self.co_visit {
+            v.push((WeRole::WtReader, self.wt_reader));
+        }
         let speaker_prays = settings.speaker_prays && !self.co_visit && matches!(self.speaker, Some(Speaker::Local(_)));
         if !speaker_prays {
             v.push((WeRole::ClosingPrayer, self.closing_prayer));
@@ -174,6 +190,7 @@ impl WeekendWeek {
             WeRole::Chairman => Some(&mut self.chairman),
             WeRole::OpeningPrayer => Some(&mut self.opening_prayer),
             WeRole::Host => Some(&mut self.host),
+            WeRole::Interpreter => Some(&mut self.interpreter),
             WeRole::WtConductor => Some(&mut self.wt_conductor),
             WeRole::WtReader => Some(&mut self.wt_reader),
             WeRole::ClosingPrayer => Some(&mut self.closing_prayer),
@@ -390,6 +407,7 @@ impl Directory {
         for w in self.weekend_weeks.iter_mut().filter(|w| mondays.contains(&w.monday)) {
             w.chairman = None;
             w.opening_prayer = None;
+            w.interpreter = None;
             w.wt_conductor = None;
             w.wt_reader = None;
             w.closing_prayer = None;
@@ -502,6 +520,16 @@ mod tests {
     }
 
     #[test]
+    fn bilingual_congregations_have_an_interpreter() {
+        let mut d = setup();
+        d.add_weekend_week("2026-12-07", SUNDAY);
+        let has = |d: &Directory| d.weekend_week("2026-12-07").is_some_and(|w| w.places_with(&d.weekend_settings).iter().any(|(r, _)| *r == WeRole::Interpreter));
+        assert!(!has(&d));
+        d.weekend_settings.interpreter = true;
+        assert!(has(&d));
+    }
+
+    #[test]
     fn events_decide_the_week() {
         let mut d = setup();
         d.events.push(crate::events::Event { id: 1, kind: EventKind::CircuitAssembly, title: "Assembly".into(), description: None, from: "2026-12-13".into(), to: "2026-12-13".into(), people: None, absence: false });
@@ -510,6 +538,9 @@ mod tests {
         d.add_weekend_week("2026-12-14", SUNDAY);
         assert!(d.weekend_week("2026-12-07").is_some_and(|w| w.no_meeting && w.places().is_empty()));
         assert!(d.weekend_week("2026-12-14").is_some_and(|w| w.co_visit && !w.places().iter().any(|(r, _)| *r == WeRole::Speaker)));
+        // The circuit overseer's week: the conductor only, no reader.
+        let roles: Vec<WeRole> = d.weekend_week("2026-12-14").map(|w| w.places().iter().map(|(r, _)| *r).collect()).unwrap_or_default();
+        assert!(roles.contains(&WeRole::WtConductor) && !roles.contains(&WeRole::WtReader));
         assert!(d.set_weekend_talk("2026-12-14", &TalkDraft { speaker: None, talk: Some(1), host: None }).is_err());
     }
 

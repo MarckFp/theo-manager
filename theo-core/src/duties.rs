@@ -191,11 +191,14 @@ pub struct CleaningSettings {
     pub schedules: Vec<crate::cleaning::CleaningSchedule>,
     /// Planners' changes of single times.
     pub changes: Vec<crate::cleaning::CleaningChange>,
+    /// The congregation's meeting days now (midweek, weekend; 0 = Monday): cleaning "after the
+    /// meetings" follows them when the congregation changes its days. Kept by the app.
+    pub meeting_days: Option<(u8, u8)>,
 }
 
 impl Default for CleaningSettings {
     fn default() -> Self {
-        CleaningSettings { groups: Vec::new(), start: None, weeks_each: 1, overrides: Vec::new(), schedules: Vec::new(), changes: Vec::new() }
+        CleaningSettings { groups: Vec::new(), start: None, weeks_each: 1, overrides: Vec::new(), schedules: Vec::new(), changes: Vec::new(), meeting_days: None }
     }
 }
 
@@ -275,7 +278,30 @@ pub fn default_duty_types() -> Vec<DutyType> {
         .collect()
 }
 
+/// The texts of the built-in duty types (also older defaults, such as the Zoom host).
+const BUILT_IN_DUTY_NAMES: [&str; 8] = [
+    "service-duty-audio",
+    "service-duty-video",
+    "service-duty-stage",
+    "service-duty-zoom-host",
+    "service-duty-zoom-attendant",
+    "service-duty-entrance",
+    "service-duty-hall",
+    "service-duty-roving-microphones",
+];
+
 impl Directory {
+    /// Shows the built-in duty types in the language in use: they are stored in the language used
+    /// when the congregation was made; while one keeps its built-in name (in any language) it
+    /// follows the language. Renamed duties stay as typed.
+    pub fn localize_built_in_duties(&mut self) {
+        for t in &mut self.duty_types {
+            if let Some(id) = BUILT_IN_DUTY_NAMES.iter().find(|id| theo_i18n::tr_all(id).contains(&t.name)) {
+                t.name = tr(id);
+            }
+        }
+    }
+
     // ----- duty types -----
 
     /// Adds the default duty types when the congregation has none yet.
@@ -726,8 +752,12 @@ impl Directory {
         self.maintenance_tasks.retain(|t| t.id != id);
     }
 
-    /// Marks a task done on `date`: a repeating task is due again `every_days` later.
+    /// Marks a task done on `date` (the day it was done; not in the future): a repeating task is
+    /// due again `every_days` later.
     pub fn maintenance_done(&mut self, id: u32, date: &str) {
+        if crate::people::parse_date(date).is_none() || date > crate::people::today_iso().as_str() {
+            return;
+        }
         if let Some(t) = self.maintenance_tasks.iter_mut().find(|t| t.id == id) {
             t.last_done = Some(date.into());
             t.due = t.every_days.and_then(|n| crate::events::add_days(date, i64::from(n)));
@@ -773,6 +803,16 @@ mod tests {
         let att = d.duty_types_of(Department::Attendants);
         assert_eq!(att.len(), 3);
         assert_eq!(att.iter().filter(|t| t.optional).count(), 1);
+        // Built-in names saved in another language (Spanish) are shown in the language in use;
+        // a renamed one stays.
+        let spanish = |id: &str| theo_i18n::tr_all(id).get(1).cloned().unwrap_or_default();
+        let stage = d.duty_types.iter().position(|t| t.name == tr("service-duty-stage")).unwrap_or(0);
+        d.duty_types[stage].name = spanish("service-duty-stage");
+        d.duty_types[0].name = "Sound desk".into();
+        d.localize_built_in_duties();
+        assert_eq!(d.duty_types[stage].name, tr("service-duty-stage"));
+        assert_eq!(d.duty_types[0].name, "Sound desk");
+        d.duty_types[0].name = tr("service-duty-audio");
         let sister = d.people.iter().find(|p| p.gender == crate::people::Gender::Female).map(|p| p.id).unwrap_or(0);
         let draft = DutyTypeDraft { department: Department::AudioVideo, name: "Sign language".into(), slots: 1, eligible: Eligibility::People(vec![sister, 999]), midweek: true, weekend: true, optional: false };
         let id = d.save_duty_type(None, &draft).unwrap_or(0);

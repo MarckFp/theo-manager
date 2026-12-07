@@ -241,6 +241,9 @@ meetings-line-part-aux = { $number }. { $title } · Nebenraum
 ## Zusammenkunft am Wochenende
 
 meetings-weekend-hospitality = Gastfreundschaft
+meetings-weekend-interpreter = Dolmetscher
+meetings-weekend-bilingual = Zweisprachige Versammlung
+meetings-weekend-bilingual-help = Der öffentliche Vortrag hat einen Dolmetscher (Vorrecht Dolmetscher).
 meetings-weekend-wt-conductor = Leiter des Wachtturm-Studiums
 meetings-weekend-wt-reader = Wachtturm-Leser
 meetings-weekend-talk-number = Öffentlicher Vortrag { $number }

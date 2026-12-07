@@ -3,7 +3,7 @@
 //! and statistics. Who manages it is the page's permission; anyone can take part.
 //! Rules: `theo-core/src/cleaning.rs`.
 
-use super::departments::{day_title, meeting_weekday};
+use super::departments::{day_title, meeting_weekday, months_range, MonthsExportDialog};
 use crate::people::{today_iso, Directory, Person};
 use crate::prefs::Preferences;
 use crate::reports::Ym;
@@ -77,11 +77,21 @@ pub fn CleaningPage() -> Element {
         };
     }
     let planner = state.can_write(PAGE);
+    // Cleaning "after the meetings" follows the congregation's meeting days (also for data made
+    // before the days were kept): planners keep them up to date.
+    let mut writer = state;
+    use_hook(move || {
+        let days = (meeting_weekday(&writer, Meeting::Midweek) as u8, meeting_weekday(&writer, Meeting::Weekend) as u8);
+        if planner && writer.directory().cleaning.meeting_days != Some(days) {
+            writer.update_directory(|d| d.cleaning.meeting_days = Some(days));
+        }
+    });
     let dir = state.directory();
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     let mut tab = use_signal(|| "times".to_string());
     let mut month = use_signal(this_month);
     let mut editing = use_signal(|| None::<Option<u32>>);
+    let mut exporting = use_signal(|| false);
     let t = tab();
     let none = dir.cleaning.schedules.is_empty();
     rsx! {
@@ -89,6 +99,9 @@ pub fn CleaningPage() -> Element {
             title: tr("service-department-cleaning"),
             subtitle: tr!("service-cleaning-subtitle", congregation = congregation),
             actions: rsx! {
+                if !none {
+                    ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
+                }
                 if planner {
                     ActionButton { action: Action::Add, label: tr("service-cleaning-add"), onclick: move |_| editing.set(Some(None)) }
                 }
@@ -125,6 +138,55 @@ pub fn CleaningPage() -> Element {
         if let Some(id) = editing() {
             ScheduleDialog { key: "{id:?}", id, onclose: move |_| editing.set(None) }
         }
+        if exporting() {
+            MonthsExportDialog {
+                title: tr!("service-export-title", what = tr("service-department-cleaning")),
+                help: tr("service-export-cleaning-help"),
+                first: month(),
+                file: "cleaning".to_string(),
+                make: Callback::new(move |months: Vec<Ym>| cleaning_table(&state, &months)),
+                onclose: move |_| exporting.set(false),
+            }
+        }
+    }
+}
+
+/// The cleaning times of whole months: date, time, schedule, who (a group with its members, or
+/// the people) and whether the time was changed or cancelled.
+fn cleaning_table(state: &crate::state::AppState, months: &[Ym]) -> crate::export::Table {
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let (Some(first), Some(last)) = (months.first(), months.last()) else {
+        return crate::export::Table { title: String::new(), subtitle: String::new(), columns: Vec::new(), widths: Vec::new(), rows: Vec::new() };
+    };
+    let from = format!("{:04}-{:02}-01", first.0, first.1);
+    let to = crate::territories::add_months(&format!("{:04}-{:02}-01", last.0, last.1), 1).and_then(|n| crate::events::add_days(&n, -1)).unwrap_or_else(|| from.clone());
+    let rows: Vec<Vec<String>> = dir
+        .cleaning_times(&from, &to)
+        .iter()
+        .map(|t| {
+            let s = dir.cleaning_schedule(t.schedule).cloned().unwrap_or_default();
+            let who = match t.group {
+                _ if t.cancelled => String::new(),
+                Some(g) => format!("{}: {}", group_name(&dir, g), t.people.iter().filter(|p| !t.away.contains(p)).map(|p| name(&dir, &prefs, *p)).collect::<Vec<_>>().join(", ")),
+                None => t.people.iter().map(|p| name(&dir, &prefs, *p)).collect::<Vec<_>>().join(", "),
+            };
+            let note = if t.cancelled {
+                tr("service-cleaning-cancelled")
+            } else if t.changed {
+                tr("service-cleaning-changed")
+            } else {
+                String::new()
+            };
+            vec![day_title(&prefs, &t.date), s.time.as_ref().map(|x| prefs.format_hhmm(x)).unwrap_or_default(), s.name, who, note]
+        })
+        .collect();
+    crate::export::Table {
+        title: format!("{} · {}", state.active_congregation().map(|c| c.name).unwrap_or_default(), tr("service-department-cleaning")),
+        subtitle: months_range(months),
+        columns: vec![tr("common-date"), tr("common-time"), tr("service-cleaning-schedule"), tr("service-cleaning-who"), tr("common-notes")],
+        widths: vec![1.6, 0.6, 1.6, 4.0, 1.0],
+        rows,
     }
 }
 

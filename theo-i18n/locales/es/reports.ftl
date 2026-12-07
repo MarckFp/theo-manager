@@ -349,3 +349,5 @@ reports-maintenance-note-help-open = Obligatorio: qué falta o qué pasó.
 reports-maintenance-reported-done = Gracias: la tarea está hecha.
 reports-maintenance-reported-open = Gracias: la tarea sigue abierta con tu nota.
 reports-no-duties-week = No hay asignaciones esta semana.
+reports-maintenance-date = Cuándo
+reports-maintenance-date-help = El día en que la hiciste o lo intentaste.

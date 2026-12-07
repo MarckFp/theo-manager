@@ -180,9 +180,11 @@ fn ReportDialog(task: u32, person: u32, onclose: EventHandler<()>) -> Element {
         })
         .collect();
     let mut done = use_signal(|| true);
+    // The day it was done (or tried): today unless they say otherwise.
+    let mut when = use_signal(crate::people::today_iso);
     let mut note = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
-    let save = move |_| match state.update_directory(|d| d.report_maintenance(task, person, &crate::people::today_iso(), done(), &note())) {
+    let save = move |_| match state.update_directory(|d| d.report_maintenance(task, person, &when(), done(), &note())) {
         Ok(_) => {
             toaster.success(tr(if done() { "reports-maintenance-reported-done" } else { "reports-maintenance-reported-open" }));
             onclose.call(());
@@ -210,6 +212,9 @@ fn ReportDialog(task: u32, person: u32, onclose: EventHandler<()>) -> Element {
                         Segment { value: "open".into(), label: tr("reports-maintenance-could-not"), icon: Some(Icon::Warning) },
                     ],
                     onchange: move |v: String| { done.set(v == "done"); error.set(None); },
+                }
+                Field { label: tr("reports-maintenance-date"), help: tr("reports-maintenance-date-help"),
+                    TextInput { kind: InputKind::Date, value: when(), oninput: move |v| { when.set(v); error.set(None); } }
                 }
                 Field { label: tr("common-notes"), required: !done(), error: error(), help: tr(if done() { "reports-maintenance-note-help-done" } else { "reports-maintenance-note-help-open" }),
                     TextArea { value: note(), rows: 3, oninput: move |v| { note.set(v); error.set(None); } }

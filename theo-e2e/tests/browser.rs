@@ -162,6 +162,9 @@ fn the_users_language_is_used() -> Result<(), String> {
     b.wait("document.documentElement.lang === 'de'", 10)?;
     b.go("/app/ministry/territories/settings")?;
     b.wait("document.body.innerText.includes('Gedächtnismahl-Aktion')", 10).map_err(|e| format!("built-in labels not in German: {e}"))?;
+    // The built-in duties too (the demo's were made in Spanish: "Plataforma").
+    b.go("/app/departments/audio-video")?;
+    b.wait("document.body.innerText.includes('Bühne') && !document.body.innerText.includes('Plataforma')", 10).map_err(|e| format!("built-in duties not in German: {e}"))?;
     Ok(())
 }
 
@@ -937,4 +940,29 @@ fn home_widgets_show_real_duties_and_attendance_numbers() -> Result<(), String> 
     Ok(())
 }
 
-
+/// Each department exports its months (duties, cleaning) or its tasks (maintenance): the dialog
+/// counts what will be in the file.
+#[test]
+fn departments_export_their_schedules() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1200)?;
+    for page in ["audio-video", "attendants", "microphones", "cleaning", "maintenance"] {
+        b.go(&format!("/app/departments/{page}"))?;
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        b.click("Export")?;
+        b.wait("!!document.querySelector('[role=dialog]')", 10)?;
+        let lines = b.eval("(() => { const m = document.querySelector('[role=dialog]').innerText.match(/([0-9]+) lines?/); return m ? Number(m[1]) : 0; })()")?;
+        if lines.as_u64().unwrap_or(0) == 0 {
+            return Err(format!("{page}: nothing to export"));
+        }
+        b.click("Cancel")?;
+        b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    }
+    if !b.errors.is_empty() {
+        return Err(format!("page errors: {:?}", b.errors));
+    }
+    Ok(())
+}

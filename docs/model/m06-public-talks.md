@@ -79,4 +79,6 @@ sends them a *cancelled* notice.
 ## Open questions
 
 1. Where does *Other congregations* live in the menu (D-26)? Proposal: a tab of *Public talks*.
-2. Should the coordinator's details be shared between congregations that both use Theo Manager?
+2. ~~Should the coordinator's details be shared between congregations that both use Theo Manager?~~
+   **Decided 2026-12-07: no.** Contact details stay in each congregation's own data; nothing is
+   published or shared between congregations.

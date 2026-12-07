@@ -103,6 +103,12 @@ fn days_of(d: &Directory, s: &CleaningSchedule, to: &str) -> Vec<String> {
     let mut out = Vec::new();
     match &s.when {
         CleaningWhen::AfterMeetings { midweek, weekend } => {
+            // The congregation's meeting days now (they may have changed since the schedule was
+            // made); the schedule's own days if the app has not said yet.
+            let now = d.cleaning.meeting_days;
+            let midweek = midweek.map(|wd| now.map(|n| n.0).unwrap_or(wd));
+            let weekend = weekend.map(|wd| now.map(|n| n.1).unwrap_or(wd));
+            let (midweek, weekend) = (&midweek, &weekend);
             let mut monday = monday_of(&s.start);
             while monday.as_str() <= end.as_str() && out.len() < 2_000 {
                 for (day, meeting) in [(midweek, crate::duties::Meeting::Midweek), (weekend, crate::duties::Meeting::Weekend)] {
@@ -375,6 +381,18 @@ mod tests {
         if groups.len() > 1 {
             assert_eq!(first_two, [Some(groups[0]), Some(groups[1])]);
         }
+    }
+
+    #[test]
+    fn after_the_meetings_follows_the_meeting_days() {
+        let mut d = setup();
+        let groups: Vec<u32> = d.groups.iter().map(|g| g.id).collect();
+        let id = d.save_cleaning_schedule(schedule("After", CleaningWhen::AfterMeetings { midweek: Some(3), weekend: Some(6) }, CleaningWho::Groups { order: groups, each: 1 }, "2026-12-07")).unwrap_or(0);
+        let days = |d: &Directory| d.cleaning_times("2026-12-07", "2026-12-13").iter().filter(|t| t.schedule == id).map(|t| t.date.clone()).collect::<Vec<_>>();
+        assert_eq!(days(&d), ["2026-12-10", "2026-12-13"]);
+        // The congregation moves its meetings to Tuesday and Saturday.
+        d.cleaning.meeting_days = Some((1, 5));
+        assert_eq!(days(&d), ["2026-12-08", "2026-12-12"]);
     }
 
     #[test]

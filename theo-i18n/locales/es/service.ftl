@@ -582,3 +582,19 @@ service-maintenance-stat-by-category = Tareas por categoría
 service-maintenance-stat-category-detail = { $open } abiertas · { $overdue } atrasadas · { $done } hechas
 service-maintenance-stat-done-per-month = Informadas como hechas por mes
 service-maintenance-stat-person-detail = { $done } hechas · { $not_done } sin terminar
+service-export-title = Exportar { $what }
+service-export-empty = No hay nada que exportar en estos meses.
+service-export-lines = { $count ->
+    [one] 1 línea
+   *[other] { $count } líneas
+}
+service-export-meeting = Reunión
+service-export-duties-help = Cada reunión de los meses elegidos, una línea por reunión, con quién tiene cada asignación.
+service-export-cleaning-help = Cada limpieza de los meses elegidos, con quién limpia.
+service-export-maintenance-help = Cada tarea con su categoría, estado, personas y último informe.
+service-export-state = Estado
+service-export-last-report = Último informe
+service-cleaning-schedule = Programa
+service-maintenance-error-future = El día en que se hizo no puede ser en el futuro.
+service-maintenance-done-on = Hecha el
+service-maintenance-done-on-help = El día en que se hizo; la próxima fecha cuenta desde ese día.

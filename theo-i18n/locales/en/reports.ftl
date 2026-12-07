@@ -349,3 +349,5 @@ reports-maintenance-note-help-open = Required: what is missing or what happened.
 reports-maintenance-reported-done = Thank you: the task is done.
 reports-maintenance-reported-open = Thank you: the task stays open with your note.
 reports-no-duties-week = No duties assigned this week.
+reports-maintenance-date = When
+reports-maintenance-date-help = The day you did it, or tried.

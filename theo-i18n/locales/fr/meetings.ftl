@@ -241,6 +241,9 @@ meetings-line-part-aux = { $number }. { $title } · salle annexe
 ## Réunion de week-end
 
 meetings-weekend-hospitality = Hospitalité
+meetings-weekend-interpreter = Interprète
+meetings-weekend-bilingual = Assemblée bilingue
+meetings-weekend-bilingual-help = Le discours public a un interprète (privilège Interprète).
 meetings-weekend-wt-conductor = Conducteur de l’Étude de La Tour de Garde
 meetings-weekend-wt-reader = Lecteur de La Tour de Garde
 meetings-weekend-talk-number = Discours public { $number }

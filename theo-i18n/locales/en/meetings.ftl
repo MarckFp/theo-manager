@@ -242,6 +242,9 @@ meetings-line-part-aux = { $number }. { $title } · aux. classroom
 ## Weekend meeting
 
 meetings-weekend-hospitality = Hospitality
+meetings-weekend-interpreter = Interpreter
+meetings-weekend-bilingual = Bilingual congregation
+meetings-weekend-bilingual-help = The public talk has an interpreter (privilege Interpreter).
 meetings-weekend-wt-conductor = Watchtower Study conductor
 meetings-weekend-wt-reader = Watchtower reader
 meetings-weekend-talk-number = Public talk { $number }

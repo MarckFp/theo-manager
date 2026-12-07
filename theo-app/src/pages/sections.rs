@@ -383,6 +383,11 @@ fn EditDetailsDialog(part: EditPart, onclose: EventHandler<()>) -> Element {
         if !ok {
             return;
         }
+        if meetings {
+            // Cleaning "after the meetings" follows the new days.
+            let days = (crate::midweek::weekday_offset(&mid_day()) as u8, crate::midweek::weekday_offset(&wk_day()) as u8);
+            state.update_directory(|d| d.cleaning.meeting_days = Some(days));
+        }
         state.update_details(|c| {
             if meetings {
                 c.midweek = crate::state::MeetingSlot { day: mid_day(), time: mid_time() };

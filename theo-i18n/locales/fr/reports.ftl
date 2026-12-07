@@ -349,3 +349,5 @@ reports-maintenance-note-help-open = Obligatoire : ce qui manque ou ce qui s’e
 reports-maintenance-reported-done = Merci : la tâche est faite.
 reports-maintenance-reported-open = Merci : la tâche reste ouverte avec votre note.
 reports-no-duties-week = Pas d’attributions cette semaine.
+reports-maintenance-date = Quand
+reports-maintenance-date-help = Le jour où vous l’avez faite ou avez essayé.

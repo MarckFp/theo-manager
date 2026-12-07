@@ -129,6 +129,7 @@ pub fn DutiesPage(department: Department) -> Element {
     let mut chosen_month = use_signal(|| None::<Ym>);
     let mut confirm_send = use_signal(|| false);
     let mut types = use_signal(|| false);
+    let mut exporting = use_signal(|| false);
     let monday = chosen_monday().unwrap_or_else(|| current_monday(&state));
     let month = chosen_month().unwrap_or_else(this_month);
     let t = tab();
@@ -170,6 +171,7 @@ pub fn DutiesPage(department: Department) -> Element {
         }
     };
     let actions = rsx! {
+        ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
         if planner {
             ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-duty-types"), onclick: move |_| types.set(true) }
             MenuButton {
@@ -245,6 +247,16 @@ pub fn DutiesPage(department: Department) -> Element {
         }
         if types() {
             DutyTypesDialog { department, onclose: move |_| types.set(false) }
+        }
+        if exporting() {
+            MonthsExportDialog {
+                title: tr!("service-export-title", what = department.label()),
+                help: tr("service-export-duties-help"),
+                first: if t == "month" { month } else { monday.get(..7).and_then(|m| Some((m.get(..4)?.parse().ok()?, m.get(5..7)?.parse().ok()?))).unwrap_or_else(this_month) },
+                file: department.key().to_string(),
+                make: Callback::new(move |months: Vec<Ym>| duties_table(&state, department, &months, planner)),
+                onclose: move |_| exporting.set(false),
+            }
         }
     }
 }
@@ -784,4 +796,112 @@ pub(super) fn week_duties(state: &AppState) -> Vec<ListEntry> {
         }
     }
     out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------------------------
+
+/// Exports months of a department: the first month and how many (or everything, without
+/// `months`), then PDF, Word or CSV. `make` builds the table of the chosen months.
+#[component]
+pub(super) fn MonthsExportDialog(title: String, help: String, first: Ym, file: String, #[props(default = true)] months: bool, make: Callback<Vec<Ym>, crate::export::Table>, onclose: EventHandler<()>) -> Element {
+    let state = use_app_state();
+    let toaster = use_toaster();
+    let mut from = use_signal(|| first);
+    let mut count = use_signal(|| 1usize);
+    let chosen: Vec<Ym> = (0..count()).map(|i| crate::reports::shift(from(), i as i32)).collect();
+    let lines = make.call(chosen).rows.len();
+    let file_name = if months { format!("{file}-{:04}-{:02}-{}m", from().0, from().1, count()) } else { file.clone() };
+    let save = Callback::new(move |format: crate::export::Format| {
+        let chosen: Vec<Ym> = (0..count()).map(|i| crate::reports::shift(from(), i as i32)).collect();
+        let table = make.call(chosen);
+        if table.rows.is_empty() {
+            toaster.error(tr("service-export-empty"));
+            return;
+        }
+        let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
+        super::users::save_export(&table, format, &congregation, &file_name, toaster);
+        onclose.call(());
+    });
+    let counts: Vec<SelectOption> = (1..=12).map(|n| SelectOption::new(n.to_string(), tr!("common-months-count", count = n))).collect();
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title,
+            description: help,
+            actions: rsx! { ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) } },
+            Stack {
+                if months {
+                    Field { label: tr("common-from"),
+                        MonthPicker { value: from(), min: crate::reports::shift(this_month(), -24), max: crate::reports::shift(this_month(), 12), today: this_month(), full_width: true, onchange: move |m| from.set(m) }
+                    }
+                    Field { label: tr("meetings-export-how-many"),
+                        Select { value: count().to_string(), options: counts, onchange: move |v: String| count.set(v.parse().unwrap_or(1)) }
+                    }
+                }
+                Text { tone: TextTone::Small, {tr!("service-export-lines", count = lines)} }
+                Grid { cols: 3,
+                    Button { variant: ButtonVariant::Secondary, icon: Icon::FilePdf, onclick: move |_| save.call(crate::export::Format::Pdf), "PDF" }
+                    Button { variant: ButtonVariant::Secondary, icon: Icon::FileDocx, onclick: move |_| save.call(crate::export::Format::Docx), "Word" }
+                    Button { variant: ButtonVariant::Secondary, icon: Icon::FileCsv, onclick: move |_| save.call(crate::export::Format::Csv), "CSV" }
+                }
+            }
+        }
+    }
+}
+
+/// "December 2026" or "December 2026 – February 2027".
+pub(super) fn months_range(months: &[Ym]) -> String {
+    match (months.first(), months.last()) {
+        (Some(a), Some(b)) if a != b => format!("{} – {}", month_label(*a), month_label(*b)),
+        (Some(a), _) => month_label(*a),
+        _ => String::new(),
+    }
+}
+
+/// A department's duties of whole months: one line per meeting, a column per duty type.
+/// Readers get what was sent.
+pub(super) fn duties_table(state: &AppState, department: Department, months: &[Ym], planner: bool) -> crate::export::Table {
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let types: Vec<DutyType> = dir.duty_types_of(department).into_iter().cloned().collect();
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for monday in months.iter().flat_map(|m| mondays_in(*m)) {
+        for meeting in Meeting::BOTH {
+            let wd = meeting_weekday(state, meeting);
+            let date = day_title(&prefs, &meeting_date(&monday, wd));
+            if dir.no_duty_meeting(&monday, meeting) {
+                let mut r = vec![date, meeting.label(), tr("meetings-no-meeting")];
+                r.extend(types.iter().skip(1).map(|_| String::new()));
+                rows.push(r);
+                continue;
+            }
+            if !planner && dir.duty_meeting(&monday, meeting).and_then(|m| m.sent_for(department)).is_none() {
+                continue;
+            }
+            let mut r = vec![date, meeting.label()];
+            for t in &types {
+                let cell = if t.at(meeting) {
+                    (0..t.slots).filter_map(|i| person_at(&dir, &monday, meeting, department, t.id, i, planner)).map(|p| name(&dir, &prefs, p)).collect::<Vec<_>>().join(", ")
+                } else {
+                    "–".to_string()
+                };
+                r.push(cell);
+            }
+            rows.push(r);
+        }
+    }
+    let mut columns = vec![tr("common-date"), tr("service-export-meeting")];
+    columns.extend(types.iter().map(|t| t.name.clone()));
+    let mut widths = vec![1.6, 1.4];
+    widths.extend(types.iter().map(|_| 1.5));
+    crate::export::Table {
+        title: format!("{} · {}", state.active_congregation().map(|c| c.name).unwrap_or_default(), department.label()),
+        subtitle: if planner { months_range(months) } else { tr!("meetings-export-as-sent", range = months_range(months)) },
+        columns,
+        widths,
+        rows,
+    }
 }

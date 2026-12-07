@@ -22,6 +22,7 @@ Key domain: **schedule**.
 | `host` | `Option`: hospitality for a visiting speaker (privilege *Hospitality*). Cleared for a local speaker. |
 | `watchtower` | `Option`: a reference to the study article (issue `YYYYMM`, article number). The text stays in the device's EPUB (R-033). |
 | `wt_conductor`, `wt_reader` | People. |
+| `interpreter` | `Option`: interprets the public talk (bilingual congregations, setting `interpreter`). |
 | `co_visit` | The circuit overseer's visit: he gives the public talk (no speaker, no talk, no host). |
 | `no_meeting` | No meeting (convention or assembly). Nothing is assigned or sent. |
 | `note` | `Option`: free text for the planners. |
@@ -42,8 +43,9 @@ Key domain: **schedule**.
 | Opening prayer | Prayer | Unless the chairman prays |
 | Public talk | Public talk | A local speaker or no speaker yet; not during the circuit overseer's visit |
 | Hospitality | Hospitality | A visiting speaker |
+| Interpreter | Interpreter | Bilingual congregations (setting) |
 | Watchtower Study conductor | Watchtower conductor | Always |
-| Watchtower reader | Watchtower reader | Always |
+| Watchtower reader | Watchtower reader | Not in the circuit overseer's week |
 | Closing prayer | Prayer | Unless a local speaker prays |
 
 ## Rules
@@ -73,7 +75,8 @@ Key domain: **schedule**.
   public talk (30), middle song (5), Watchtower Study (60; in the circuit overseer's visit 30,
   then his service talk of 30), closing song and prayer (5).
 
-## Open questions
+## Decided (2026-12-07)
 
-1. Should the reader be chosen from a separate pool for the circuit overseer's visit week?
-2. Do we need an interpreter place (privilege *Interpreter*) for bilingual congregations?
+1. **The circuit overseer's visit:** no Watchtower reader that week; only the conductor has a place.
+2. **Interpreter:** only for bilingual congregations. *Settings › Bilingual congregation* adds an
+   interpreter place for the public talk (privilege *Interpreter*); other congregations never see it.

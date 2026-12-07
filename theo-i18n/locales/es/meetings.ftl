@@ -241,6 +241,9 @@ meetings-line-part-aux = { $number }. { $title } · sala aux.
 ## Reunión del fin de semana
 
 meetings-weekend-hospitality = Hospitalidad
+meetings-weekend-interpreter = Intérprete
+meetings-weekend-bilingual = Congregación bilingüe
+meetings-weekend-bilingual-help = El discurso público tiene un intérprete (privilegio Intérprete).
 meetings-weekend-wt-conductor = Conductor del Estudio de La Atalaya
 meetings-weekend-wt-reader = Lector de La Atalaya
 meetings-weekend-talk-number = Discurso público { $number }

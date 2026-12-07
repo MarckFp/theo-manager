@@ -199,6 +199,7 @@ impl Directory {
     /// language used when the congregation was made; while one keeps its built-in name (in any
     /// language) it follows the language. Renamed or deleted labels are left as they are.
     pub fn localize_built_in_labels(&mut self) {
+        self.localize_built_in_duties();
         for label in &mut self.assignment_labels {
             if let Some((_, text)) = BUILT_IN_ASSIGNMENT_LABELS.iter().find(|(id, _)| *id == label.id)
                 && theo_i18n::tr_all(text).contains(&label.name)

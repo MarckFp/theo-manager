@@ -54,6 +54,7 @@ pub fn MaintenancePage() -> Element {
     let mut query = use_signal(String::new);
     let mut editing = use_signal(|| None::<Option<u32>>);
     let mut tags = use_signal(|| None::<TagList>);
+    let mut exporting = use_signal(|| false);
     let today = today_iso();
     let t = tab();
     let q = crate::people::fold(&query());
@@ -82,6 +83,7 @@ pub fn MaintenancePage() -> Element {
             title: tr("service-department-maintenance"),
             subtitle: tr!("service-maintenance-subtitle", congregation = congregation, open = open_count, overdue = overdue),
             actions: rsx! {
+                ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
                 if planner {
                     MenuButton {
                         label: tr("service-maintenance-tags"),
@@ -168,6 +170,17 @@ pub fn MaintenancePage() -> Element {
         if let Some(list) = tags() {
             TagsDialog { list, onclose: move |_| tags.set(None) }
         }
+        if exporting() {
+            super::departments::MonthsExportDialog {
+                title: tr!("service-export-title", what = tr("service-department-maintenance")),
+                help: tr("service-export-maintenance-help"),
+                first: crate::ministry::this_month(),
+                file: "maintenance".to_string(),
+                months: false,
+                make: Callback::new(move |_: Vec<crate::reports::Ym>| maintenance_table(&state)),
+                onclose: move |_| exporting.set(false),
+            }
+        }
     }
 }
 
@@ -193,6 +206,8 @@ fn TaskDialog(id: Option<u32>, planner: bool, onclose: EventHandler<()>) -> Elem
         None => MaintenanceDraft { due: today.clone(), ..Default::default() },
     });
     let mut every_text = use_signal(|| draft.peek().every_days.map(|n| n.to_string()).unwrap_or_default());
+    // "Mark done": the day it was done (today unless said otherwise).
+    let mut done_on = use_signal(today_iso);
     let mut error = use_signal(|| None::<String>);
     let mut confirm = use_signal(|| false);
     let d = draft();
@@ -236,7 +251,12 @@ fn TaskDialog(id: Option<u32>, planner: bool, onclose: EventHandler<()>) -> Elem
                     variant: ButtonVariant::Secondary,
                     label: tr("service-maintenance-mark-done"),
                     onclick: move |_| {
-                        state.update_directory(|d| d.maintenance_done(i, &today_iso()));
+                        let day = done_on();
+                        if crate::people::parse_date(&day).is_none() || day > today_iso() {
+                            error.set(Some(tr("service-maintenance-error-future")));
+                            return;
+                        }
+                        state.update_directory(|d| d.maintenance_done(i, &day));
                         toaster.success(tr("service-maintenance-marked-done"));
                         onclose.call(());
                     },
@@ -264,6 +284,11 @@ fn TaskDialog(id: Option<u32>, planner: bool, onclose: EventHandler<()>) -> Elem
                 }
                 if let Some(t) = state_text {
                     Cluster { Badge { tone: t.tone, icon: t.icon.unwrap_or(Icon::Info), "{t.label}" } }
+                }
+                if planner && open_task.is_some() {
+                    Field { label: tr("service-maintenance-done-on"), help: tr("service-maintenance-done-on-help"),
+                        TextInput { kind: InputKind::Date, value: done_on(), oninput: move |v| { done_on.set(v); error.set(None); } }
+                    }
                 }
                 if planner {
                     Field { label: tr("common-title"), required: true,
@@ -530,5 +555,43 @@ fn StatisticsTab() -> Element {
                 }
             }
         }
+    }
+}
+
+/// Every task: category, title, labels, state and date, how often, who, and the latest report.
+fn maintenance_table(state: &crate::state::AppState) -> crate::export::Table {
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let today = today_iso();
+    let mut tasks: Vec<&MaintenanceTask> = dir.maintenance_tasks.iter().collect();
+    tasks.sort_by_cached_key(|t| (t.category.and_then(|c| dir.maintenance_settings.categories.iter().position(|x| x.id == c)).unwrap_or(usize::MAX), dir.maintenance_next(t.id).unwrap_or_else(|| "9999".into())));
+    let rows: Vec<Vec<String>> = tasks
+        .iter()
+        .map(|t| {
+            let category = t.category.and_then(|c| dir.maintenance_tag(TagList::Category, c)).map(|l| l.name.clone()).unwrap_or_default();
+            let labels = t.labels.iter().filter_map(|l| dir.maintenance_tag(TagList::Label, *l)).map(|l| l.name.clone()).collect::<Vec<_>>().join(", ");
+            let every = t.every_days.map(|n| tr!("common-days-count", count = n)).unwrap_or_default();
+            let people = t.people.iter().map(|p| name(&dir, &prefs, *p)).collect::<Vec<_>>().join(", ");
+            let last = dir.maintenance_reports_of(t.id).first().map(|r| {
+                let what = if r.done { tr("service-maintenance-reported-done") } else { tr("service-maintenance-reported-not-done") };
+                format!("{} · {what}{}", date_text(&prefs, &r.date), r.note.as_ref().map(|n| format!(": {n}")).unwrap_or_default())
+            });
+            vec![category, t.title.clone(), labels, state_tag(&dir, &prefs, t.id, &today).label, every, people, last.unwrap_or_default()]
+        })
+        .collect();
+    crate::export::Table {
+        title: format!("{} · {}", state.active_congregation().map(|c| c.name).unwrap_or_default(), tr("service-department-maintenance")),
+        subtitle: date_text(&prefs, &today),
+        columns: vec![
+            tr("service-maintenance-category"),
+            tr("common-title"),
+            tr("common-labels"),
+            tr("service-export-state"),
+            tr("service-maintenance-every"),
+            tr("service-maintenance-who"),
+            tr("service-export-last-report"),
+        ],
+        widths: vec![1.2, 2.2, 1.2, 1.6, 0.9, 1.8, 2.4],
+        rows,
     }
 }

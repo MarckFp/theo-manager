@@ -349,3 +349,5 @@ reports-maintenance-note-help-open = Pflicht: was fehlt oder was passiert ist.
 reports-maintenance-reported-done = Danke: Die Aufgabe ist erledigt.
 reports-maintenance-reported-open = Danke: Die Aufgabe bleibt mit deiner Notiz offen.
 reports-no-duties-week = Diese Woche sind keine Aufgaben eingeteilt.
+reports-maintenance-date = Wann
+reports-maintenance-date-help = Der Tag, an dem du sie erledigt oder es versucht hast.

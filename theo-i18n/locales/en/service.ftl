@@ -567,3 +567,19 @@ service-maintenance-stat-by-category = Tasks per category
 service-maintenance-stat-category-detail = { $open } open · { $overdue } overdue · { $done } done
 service-maintenance-stat-done-per-month = Reported done per month
 service-maintenance-stat-person-detail = { $done } done · { $not_done } not finished
+service-export-title = Export { $what }
+service-export-empty = There is nothing to export in these months.
+service-export-lines = { $count ->
+    [one] 1 line
+   *[other] { $count } lines
+}
+service-export-meeting = Meeting
+service-export-duties-help = Every meeting of the chosen months, one line per meeting, with who has each duty.
+service-export-cleaning-help = Every cleaning of the chosen months, with who cleans.
+service-export-maintenance-help = Every task with its category, state, people and latest report.
+service-export-state = State
+service-export-last-report = Latest report
+service-cleaning-schedule = Schedule
+service-maintenance-error-future = The day it was done cannot be in the future.
+service-maintenance-done-on = Done on
+service-maintenance-done-on-help = The day it was done; the next date counts from it.
