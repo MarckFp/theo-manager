@@ -555,6 +555,9 @@ pub struct Directory {
     pub duty_meetings: Vec<crate::duties::DutyMeeting>,
     pub cleaning: crate::duties::CleaningSettings,
     pub maintenance_tasks: Vec<crate::duties::MaintenanceTask>,
+    /// Maintenance categories and labels, and what the people report (`maintenance.rs`).
+    pub maintenance_settings: crate::maintenance::MaintenanceSettings,
+    pub maintenance_reports: Vec<crate::maintenance::MaintenanceReport>,
 }
 
 impl Directory {

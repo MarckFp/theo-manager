@@ -319,3 +319,4 @@ people-event-kind-circuit-assembly = Kreiskongress
 people-event-kind-memorial = Gedächtnismahl
 people-event-kind-co-visit = Besuch des Kreisaufsehers
 people-event-kind-custom = Anderer Termin
+people-privilege-maintenance = Instandhaltung

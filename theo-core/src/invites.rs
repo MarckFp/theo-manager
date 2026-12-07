@@ -101,7 +101,7 @@ pub fn domains_for(access: &Access) -> Vec<DomainId> {
 /// own absences, ministry log, goals and field service reports. ⚠️ The server checks collections, not owners: a member could
 /// change another person's record in these collections, until records carry their owner (R-242
 /// `scope_id`, with sealed submissions, R-327).
-pub const OWN_DATA: &[&str] = &["absences", "ministry_log", "ministry_carried", "personal_goals", "reports"];
+pub const OWN_DATA: &[&str] = &["absences", "ministry_log", "ministry_carried", "personal_goals", "reports", "maintenance_reports"];
 
 /// The collections each page's **write** permission covers (M-02 pages, `access::PAGES`).
 pub const PAGE_WRITES: &[(&str, &[&str])] = &[
@@ -125,7 +125,7 @@ pub const PAGE_WRITES: &[(&str, &[&str])] = &[
     ("departments/attendants", &["duty_types", "duty_meetings", "notices"]),
     ("departments/microphones", &["duty_types", "duty_meetings", "notices"]),
     ("departments/cleaning", &["cleaning", "notices"]),
-    ("departments/maintenance", &["maintenance_tasks"]),
+    ("departments/maintenance", &["maintenance_tasks", "maintenance_settings", "maintenance_reports"]),
     ("departments/custom-tasks", &["custom_tasks"]),
     ("settings", &[crate::collections::DETAILS]),
 ];

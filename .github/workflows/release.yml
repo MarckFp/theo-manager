@@ -37,7 +37,7 @@ env:
   # template moves past AGP 8.7.0 and Kotlin 2.0.20, which predate Java 25; Gradle 9.1 alone is fine.
   JAVA_VERSION: "21"
   # zipalign and apksigner, to sign the Android .apk.
-  ANDROID_BUILD_TOOLS: "35.0.0"
+  ANDROID_BUILD_TOOLS: "36.0.0"
   # Only its `icon` command is used: https://v2.tauri.app/reference/cli/#icon
   TAURI_CLI_VERSION: "2.12.6"
   CARGO_TERM_COLOR: always

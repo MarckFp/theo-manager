@@ -1810,7 +1810,10 @@ impl AppState {
             weekend: c.weekend,
             defaults: c.defaults,
         };
-        Some(crate::backup::Backup::new(details, self.directory()))
+        // The data as stored (not as shown: built-in labels stay as they are kept).
+        let id = self.unlocked.read().clone()?;
+        let directory = self.directories.read().get(&id).cloned().unwrap_or_default();
+        Some(crate::backup::Backup::new(details, directory))
     }
 
     /// Replaces the details and all data of the open congregation with the backup. The storage

@@ -325,3 +325,4 @@ people-event-kind-circuit-assembly = Asamblea de circuito
 people-event-kind-memorial = Conmemoración
 people-event-kind-co-visit = Visita del superintendente de circuito
 people-event-kind-custom = Otro evento
+people-privilege-maintenance = Mantenimiento

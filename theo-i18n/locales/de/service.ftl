@@ -374,3 +374,190 @@ service-error-cleaning-start = Gib die erste Woche des Plans ein.
 service-error-maintenance-title = Gib ein, was zu tun ist.
 service-error-maintenance-due = Gib das Fälligkeitsdatum als Datum ein.
 service-error-maintenance-every = Eine wiederkehrende Aufgabe wiederholt sich frühestens nach einem Tag.
+service-duty-busy-other = { $meeting }: { $what }
+service-duties-notice-title-department = { $meeting } · { $department }
+
+# Departments (duties, cleaning, maintenance)
+service-duties-subtitle = { $congregation } · beide Zusammenkünfte jeder Woche
+service-duties-fill-help = Der beste freie Kandidat für jeden leeren Platz (zuerst wer in der Woche nichts anderes hat)
+service-duties-send-message = Alle, die { $department } sehen können, sehen die Aufgaben so, wie sie jetzt sind, und nur Personen mit neuen, geänderten oder entfernten Aufgaben bekommen eine Mitteilung. Andere Abteilungen werden auf ihren eigenen Seiten gesendet.
+service-duties-sent = { $count ->
+    [one] 1 Zusammenkunft gesendet.
+   *[other] { $count } Zusammenkünfte gesendet.
+}
+service-duties-count = { $count ->
+    [one] 1 Aufgabe
+   *[other] { $count } Aufgaben
+}
+service-week-of = Woche vom { $date }
+service-no-duty-types = Noch keine Aufgaben
+service-no-duty-types-help = Füge die Aufgaben dieser Abteilung unter Aufgabenarten (Einstellungen) hinzu.
+service-no-duties-at-meeting = Keine Aufgaben dieser Abteilung in dieser Zusammenkunft.
+service-place-number = Platz { $number }
+service-duty-optional = Optional
+service-duty-optional-help = Ein leerer Platz ist in Ordnung (zum Beispiel ein Zoom-Ordner, wenn niemand online zuschaut): Er zählt nicht als fehlend.
+service-choose-duty-help = { $meeting } · { $day } · Zuerst wer in der Woche nichts anderes hat und am längsten ohne diese Aufgabe ist.
+service-choose-nobody = Niemand darf diese Aufgabe übernehmen. Vergib das Vorrecht unter Benutzer › Vorrechte oder ändere unter Aufgabenarten, wer sie übernehmen darf.
+service-group-busy-week = Hat in dieser Woche schon etwas
+service-last-this-duty = Diese Aufgabe { $when }
+service-never-this-duty = Hatte diese Aufgabe noch nie
+service-last-duty = Letzte Aufgabe { $when }
+service-never-duty = Hatte hier noch nie eine Aufgabe
+service-duty-types = Aufgabenarten
+service-duty-types-help = Was in den Zusammenkünften getan wird, von wie vielen Personen und wer es darf. Die Reihenfolge hier ist die auf der Seite.
+service-duty-add = Aufgabe hinzufügen
+service-duty-edit = Aufgabe ändern
+service-duty-people = Personen pro Zusammenkunft
+service-duty-people-help = 1 bis 10.
+service-duty-who = Wer darf
+service-duty-who-people = Ausgewählte Personen
+service-duty-who-privilege = Vorrecht { $privilege }
+service-duty-who-nobody = Niemand ausgewählt
+service-duty-both-meetings = Beide Zusammenkünfte
+service-duty-saved = Aufgabe gespeichert.
+service-duty-deleted = Aufgabe gelöscht.
+service-duty-delete-title = Diese Aufgabe löschen?
+service-duty-delete-message = Ihre Plätze werden aus nicht gesendeten Zusammenkünften entfernt. Gesendete Zusammenkünfte behalten, was gesendet wurde.
+service-stat-with-duty = Hatten eine Aufgabe
+service-stat-who-may = von denen, die dürfen
+service-stat-per-person = Aufgaben pro Person
+service-stat-never = Hatten nie eine
+service-stat-never-help = in diesem Zeitraum
+service-stat-nobody = Noch niemand darf diese Aufgaben übernehmen.
+service-stat-per-duty = Besetzte Plätze pro Aufgabe
+service-stat-longest = Am längsten ohne Aufgabe
+service-cleaning-subtitle = { $congregation } · wer reinigt und wann
+service-cleaning-add = Plan hinzufügen
+service-cleaning-edit = Plan ändern
+service-cleaning-times = Termine
+service-cleaning-schedules = Pläne
+service-cleaning-none = Noch keine Reinigungspläne
+service-cleaning-none-help = Sie erscheinen hier, wenn die Reinigung geplant ist.
+service-cleaning-none-help-planner = Füge einen Plan hinzu: nach den Zusammenkünften, alle paar Wochen oder einmal im Monat, abwechselnd durch die Predigtdienstgruppen, durch ausgewählte Personen oder durch alle.
+service-cleaning-no-times = Diesen Monat keine Reinigung.
+service-cleaning-cancelled = Keine Reinigung
+service-cleaning-changed = Geändert
+service-cleaning-past = Vorbei
+service-cleaning-away = { $count ->
+    [one] 1 abwesend
+   *[other] { $count } abwesend
+}
+service-cleaning-group-people = { $group } ({ $count })
+service-cleaning-change-help = { $schedule } · Nur dieses Mal eine andere Gruppe oder andere Personen, oder keine Reinigung.
+service-cleaning-change-saved = Dieser Termin ist geändert.
+service-cleaning-group = Gruppe
+service-cleaning-cancel-time = Diesmal keine Reinigung
+service-cleaning-undo-change = Zurück zum Plan
+service-cleaning-when = Wann
+service-cleaning-who = Wer
+service-cleaning-when-after = Nach den Zusammenkünften
+service-cleaning-when-weeks = Alle paar Wochen
+service-cleaning-when-monthly = Einmal im Monat
+service-cleaning-after-both = Nach der Zusammenkunft unter der Woche und am Wochenende
+service-cleaning-after-midweek = Nach der Zusammenkunft unter der Woche
+service-cleaning-after-weekend = Nach der Wochenendzusammenkunft
+service-cleaning-every-week = Jeden { $weekday }
+service-cleaning-every-weeks = Alle { $count } Wochen am { $weekday }
+service-cleaning-monthly = Am { $nth } { $weekday } jedes Monats
+service-cleaning-nth-1 = ersten
+service-cleaning-nth-2 = zweiten
+service-cleaning-nth-3 = dritten
+service-cleaning-nth-4 = vierten
+service-cleaning-nth-last = letzten
+service-cleaning-every-how-many = Alle wie viele Wochen
+service-cleaning-weekday = Tag
+service-cleaning-which = Welcher
+service-cleaning-time-help = Optional.
+service-cleaning-who-groups-short = Gruppen im Wechsel
+service-cleaning-who-people-short = Ausgewählte Personen
+service-cleaning-who-everyone-short = Alle
+service-cleaning-who-groups = { $count ->
+    [one] Die Gruppe { $names }
+   *[other] { $count } Gruppen im Wechsel: { $names }
+}
+service-cleaning-who-people = { $count } Personen im Wechsel, { $per } auf einmal
+service-cleaning-who-everyone = Jeder Verkündiger im Wechsel, { $per } auf einmal
+service-cleaning-times-each = Male hintereinander pro Gruppe
+service-cleaning-per-time = Personen pro Termin
+service-cleaning-groups-help = Die Gruppen wechseln sich in der Reihenfolge ab, in der du sie auswählst.
+service-cleaning-everyone-help = Jeder Verkündiger ist an der Reihe, alphabetisch; wer an dem Tag abwesend ist, wird übersprungen.
+service-cleaning-dialog-help = Wann gereinigt wird und wer es tut. Wer abwesend ist, wird übersprungen.
+service-cleaning-name-placeholder = Zum Beispiel: Nach den Zusammenkünften
+service-cleaning-saved = Plan gespeichert.
+service-cleaning-deleted = Plan gelöscht.
+service-cleaning-delete-title = Diesen Plan löschen?
+service-cleaning-delete-message = Seine Termine und deren Änderungen werden entfernt.
+service-cleaning-error-name = Gib einen Namen für den Plan ein.
+service-cleaning-error-name-taken = Es gibt schon einen Plan mit diesem Namen.
+service-cleaning-error-start = Wähle den ersten Tag.
+service-cleaning-error-until = Das Ende kann nicht vor dem ersten Tag liegen.
+service-cleaning-error-time = Gib die Uhrzeit als HH:MM ein.
+service-cleaning-error-meeting = Wähle mindestens eine Zusammenkunft.
+service-cleaning-error-every = Wähle, wie oft.
+service-cleaning-error-groups = Wähle mindestens eine Gruppe.
+service-cleaning-error-people = Wähle mindestens eine Person.
+service-cleaning-stat-times = Reinigungen
+service-cleaning-stat-cancelled = { $count ->
+    [one] 1 ohne Reinigung
+   *[other] { $count } ohne Reinigung
+}
+service-cleaning-stat-people = Personen, die gereinigt haben
+service-cleaning-stat-people-help = mindestens einmal
+service-cleaning-stat-next = Nächste 30 Tage
+service-cleaning-stat-next-help = geplante Reinigungen
+service-cleaning-stat-per-group = Reinigungen pro Gruppe
+service-cleaning-stat-no-groups = Keine Pläne mit Gruppen.
+service-cleaning-stat-nobody = In diesem Zeitraum hat niemand gereinigt.
+service-maintenance-subtitle = { $congregation } · { $open } offen, { $overdue } überfällig
+service-maintenance-add = Aufgabe hinzufügen
+service-maintenance-tags = Kategorien und Etiketten
+service-maintenance-categories = Kategorien
+service-maintenance-categories-help = Fasse die Aufgaben zusammen (zum Beispiel Elektrik, Gebäude, Sicherheit).
+service-maintenance-labels-help = Markiere Aufgaben über Kategorien hinweg (zum Beispiel dringend, draußen).
+service-maintenance-tab-open = Offen
+service-maintenance-tab-done = Erledigt
+service-maintenance-search = Aufgaben suchen
+service-maintenance-none-open = Keine offenen Aufgaben
+service-maintenance-none-done = Noch keine erledigten Aufgaben
+service-maintenance-none-help = Aufgaben haben ein Datum, die Personen, die sich darum kümmern, und eine Kategorie. Sie berichten unter Meine Aufgaben.
+service-maintenance-no-category = Ohne Kategorie
+service-maintenance-done = Erledigt
+service-maintenance-open = Offen
+service-maintenance-overdue-since = Überfällig seit { $date }
+service-maintenance-due-on = Fällig am { $date }
+service-maintenance-nobody = Noch kümmert sich niemand darum
+service-maintenance-reported-done = Erledigt
+service-maintenance-reported-not-done = Nicht fertig
+service-maintenance-dialog-help = Was zu tun ist, bis wann und wer sich darum kümmert. Sie bleibt offen, bis jemand sie als erledigt meldet.
+service-maintenance-title-placeholder = Zum Beispiel: Feuerlöscher prüfen
+service-maintenance-date = Datum
+service-maintenance-every = Wiederholen alle (Tage)
+service-maintenance-every-help = Leer: einmalig.
+service-maintenance-category = Kategorie
+service-maintenance-who = Wer kümmert sich darum
+service-maintenance-who-help = Personen mit dem Vorrecht Instandhaltung. Wer am Datum abwesend ist, wird markiert.
+service-maintenance-no-people = Noch niemand hat das Vorrecht Instandhaltung. Vergib es unter Benutzer › Vorrechte.
+service-maintenance-reports = Berichte
+service-maintenance-mark-done = Als erledigt markieren
+service-maintenance-marked-done = Aufgabe als erledigt markiert.
+service-maintenance-saved = Aufgabe gespeichert.
+service-maintenance-deleted = Aufgabe gelöscht.
+service-maintenance-delete-title = Diese Aufgabe löschen?
+service-maintenance-delete-message = Ihre Berichte bleiben erhalten.
+service-maintenance-tag-saved = Gespeichert.
+service-maintenance-tasks-count = { $count ->
+    [one] 1 Aufgabe
+   *[other] { $count } Aufgaben
+}
+service-maintenance-error-gone = Diese Aufgabe gibt es nicht mehr.
+service-maintenance-error-not-yours = Nur wer sich um eine Aufgabe kümmert, kann darüber berichten.
+service-maintenance-error-date = Wähle ein gültiges Datum.
+service-maintenance-error-note = Sag, was fehlt, damit die anderen wissen, warum sie noch offen ist.
+service-maintenance-error-tag-name = Gib einen Namen ein.
+service-maintenance-error-tag-taken = Dieser Name wird schon verwendet.
+service-maintenance-stat-overdue = Überfällig
+service-maintenance-stat-reports = Als erledigt gemeldet
+service-maintenance-stat-by-category = Aufgaben pro Kategorie
+service-maintenance-stat-category-detail = { $open } offen · { $overdue } überfällig · { $done } erledigt
+service-maintenance-stat-done-per-month = Als erledigt gemeldet pro Monat
+service-maintenance-stat-person-detail = { $done } erledigt · { $not_done } nicht fertig

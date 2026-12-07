@@ -319,3 +319,4 @@ people-event-kind-circuit-assembly = Circuit assembly
 people-event-kind-memorial = Memorial
 people-event-kind-co-visit = Circuit overseer’s visit
 people-event-kind-custom = Custom event
+people-privilege-maintenance = Maintenance

@@ -395,3 +395,190 @@ service-error-cleaning-start = Indiquez la première semaine du roulement.
 service-error-maintenance-title = Indiquez ce qu’il faut faire.
 service-error-maintenance-due = Indiquez l’échéance sous forme de date.
 service-error-maintenance-every = Une tâche répétée revient après au moins un jour.
+service-duty-busy-other = { $meeting } : { $what }
+service-duties-notice-title-department = { $meeting } · { $department }
+
+# Departments (duties, cleaning, maintenance)
+service-duties-subtitle = { $congregation } · les deux réunions de chaque semaine
+service-duties-fill-help = Le meilleur candidat libre pour chaque place vide (d’abord ceux qui n’ont rien d’autre cette semaine)
+service-duties-send-message = Tous ceux qui peuvent voir { $department } voient les attributions telles qu’elles sont maintenant, et seules les personnes dont les attributions sont nouvelles, changées ou retirées reçoivent un avis. Les autres départements s’envoient sur leurs pages.
+service-duties-sent = { $count ->
+    [one] 1 réunion envoyée.
+   *[other] { $count } réunions envoyées.
+}
+service-duties-count = { $count ->
+    [one] 1 attribution
+   *[other] { $count } attributions
+}
+service-week-of = Semaine du { $date }
+service-no-duty-types = Pas encore d’attributions
+service-no-duty-types-help = Ajoutez les attributions de ce département dans Types d’attribution (Réglages).
+service-no-duties-at-meeting = Pas d’attributions de ce département à cette réunion.
+service-place-number = Place { $number }
+service-duty-optional = Facultative
+service-duty-optional-help = Une place vide est acceptable (par exemple un préposé Zoom quand personne ne suit en ligne) : elle ne compte pas comme manquante.
+service-choose-duty-help = { $meeting } · { $day } · D’abord ceux qui n’ont rien d’autre cette semaine et sont restés le plus longtemps sans cette attribution.
+service-choose-nobody = Personne ne peut faire cette attribution. Donnez le privilège dans Utilisateurs › Privilèges, ou changez qui peut la faire dans Types d’attribution.
+service-group-busy-week = A déjà quelque chose cette semaine
+service-last-this-duty = Cette attribution { $when }
+service-never-this-duty = N’a jamais eu cette attribution
+service-last-duty = Dernière attribution { $when }
+service-never-duty = N’a jamais eu d’attribution ici
+service-duty-types = Types d’attribution
+service-duty-types-help = Ce qui se fait aux réunions, par combien de personnes et qui peut le faire. L’ordre ici est celui de la page.
+service-duty-add = Ajouter une attribution
+service-duty-edit = Modifier l’attribution
+service-duty-people = Personnes par réunion
+service-duty-people-help = De 1 à 10.
+service-duty-who = Qui peut la faire
+service-duty-who-people = Personnes choisies
+service-duty-who-privilege = Privilège { $privilege }
+service-duty-who-nobody = Personne de choisi
+service-duty-both-meetings = Les deux réunions
+service-duty-saved = Attribution enregistrée.
+service-duty-deleted = Attribution supprimée.
+service-duty-delete-title = Supprimer cette attribution ?
+service-duty-delete-message = Ses places sont retirées des réunions non envoyées. Les réunions envoyées gardent ce qui a été envoyé.
+service-stat-with-duty = Ont eu une attribution
+service-stat-who-may = parmi ceux qui peuvent
+service-stat-per-person = Attributions par personne
+service-stat-never = N’en ont jamais eu
+service-stat-never-help = sur cette période
+service-stat-nobody = Personne ne peut encore faire ces attributions.
+service-stat-per-duty = Places remplies par attribution
+service-stat-longest = Le plus longtemps sans attribution
+service-cleaning-subtitle = { $congregation } · qui nettoie et quand
+service-cleaning-add = Ajouter un programme
+service-cleaning-edit = Modifier le programme
+service-cleaning-times = Dates
+service-cleaning-schedules = Programmes
+service-cleaning-none = Pas encore de programme de nettoyage
+service-cleaning-none-help = Ils apparaissent ici quand le nettoyage est planifié.
+service-cleaning-none-help-planner = Ajoutez un programme : après les réunions, toutes les quelques semaines ou une fois par mois, par les groupes de prédication à tour de rôle, par des personnes choisies ou par n’importe qui.
+service-cleaning-no-times = Pas de nettoyage ce mois-ci.
+service-cleaning-cancelled = Pas de nettoyage
+service-cleaning-changed = Modifié
+service-cleaning-past = Passé
+service-cleaning-away = { $count ->
+    [one] 1 absent
+   *[other] { $count } absents
+}
+service-cleaning-group-people = { $group } ({ $count })
+service-cleaning-change-help = { $schedule } · Un autre groupe ou d’autres personnes pour cette fois seulement, ou pas de nettoyage.
+service-cleaning-change-saved = Cette date est modifiée.
+service-cleaning-group = Groupe
+service-cleaning-cancel-time = Pas de nettoyage cette fois
+service-cleaning-undo-change = Revenir au programme
+service-cleaning-when = Quand
+service-cleaning-who = Qui
+service-cleaning-when-after = Après les réunions
+service-cleaning-when-weeks = Toutes les quelques semaines
+service-cleaning-when-monthly = Une fois par mois
+service-cleaning-after-both = Après la réunion de semaine et celle du week-end
+service-cleaning-after-midweek = Après la réunion de semaine
+service-cleaning-after-weekend = Après la réunion du week-end
+service-cleaning-every-week = Chaque { $weekday }
+service-cleaning-every-weeks = Toutes les { $count } semaines, le { $weekday }
+service-cleaning-monthly = Le { $nth } { $weekday } du mois
+service-cleaning-nth-1 = premier
+service-cleaning-nth-2 = deuxième
+service-cleaning-nth-3 = troisième
+service-cleaning-nth-4 = quatrième
+service-cleaning-nth-last = dernier
+service-cleaning-every-how-many = Toutes les combien de semaines
+service-cleaning-weekday = Jour
+service-cleaning-which = Lequel
+service-cleaning-time-help = Facultatif.
+service-cleaning-who-groups-short = Groupes à tour de rôle
+service-cleaning-who-people-short = Personnes choisies
+service-cleaning-who-everyone-short = N’importe qui
+service-cleaning-who-groups = { $count ->
+    [one] Le groupe { $names }
+   *[other] { $count } groupes à tour de rôle : { $names }
+}
+service-cleaning-who-people = { $count } personnes à tour de rôle, { $per } à la fois
+service-cleaning-who-everyone = Tout proclamateur à tour de rôle, { $per } à la fois
+service-cleaning-times-each = Fois de suite par groupe
+service-cleaning-per-time = Personnes à chaque fois
+service-cleaning-groups-help = Les groupes se relaient dans l’ordre où vous les choisissez.
+service-cleaning-everyone-help = Chaque proclamateur a son tour, par ordre alphabétique ; ceux qui sont absents ce jour-là sont passés.
+service-cleaning-dialog-help = Quand a lieu le nettoyage et qui le fait. Ceux qui sont absents sont passés.
+service-cleaning-name-placeholder = Par exemple : Après les réunions
+service-cleaning-saved = Programme enregistré.
+service-cleaning-deleted = Programme supprimé.
+service-cleaning-delete-title = Supprimer ce programme ?
+service-cleaning-delete-message = Ses dates et leurs modifications sont retirées.
+service-cleaning-error-name = Saisissez un nom pour le programme.
+service-cleaning-error-name-taken = Il existe déjà un programme avec ce nom.
+service-cleaning-error-start = Choisissez le premier jour.
+service-cleaning-error-until = La fin ne peut pas être avant le premier jour.
+service-cleaning-error-time = Saisissez l’heure au format HH:MM.
+service-cleaning-error-meeting = Choisissez au moins une réunion.
+service-cleaning-error-every = Choisissez la fréquence.
+service-cleaning-error-groups = Choisissez au moins un groupe.
+service-cleaning-error-people = Choisissez au moins une personne.
+service-cleaning-stat-times = Nettoyages
+service-cleaning-stat-cancelled = { $count ->
+    [one] 1 sans nettoyage
+   *[other] { $count } sans nettoyage
+}
+service-cleaning-stat-people = Personnes ayant nettoyé
+service-cleaning-stat-people-help = au moins une fois
+service-cleaning-stat-next = 30 prochains jours
+service-cleaning-stat-next-help = nettoyages prévus
+service-cleaning-stat-per-group = Nettoyages par groupe
+service-cleaning-stat-no-groups = Pas de programme par groupes.
+service-cleaning-stat-nobody = Personne n’a nettoyé sur cette période.
+service-maintenance-subtitle = { $congregation } · { $open } ouvertes, { $overdue } en retard
+service-maintenance-add = Ajouter une tâche
+service-maintenance-tags = Catégories et étiquettes
+service-maintenance-categories = Catégories
+service-maintenance-categories-help = Regroupez les tâches (par exemple électricité, bâtiment, sécurité).
+service-maintenance-labels-help = Marquez des tâches de différentes catégories (par exemple urgent, extérieur).
+service-maintenance-tab-open = Ouvertes
+service-maintenance-tab-done = Faites
+service-maintenance-search = Rechercher des tâches
+service-maintenance-none-open = Pas de tâche ouverte
+service-maintenance-none-done = Pas encore de tâche faite
+service-maintenance-none-help = Les tâches ont une date, les personnes qui s’en occupent et une catégorie. Elles font leur compte rendu depuis Mes attributions.
+service-maintenance-no-category = Sans catégorie
+service-maintenance-done = Faite
+service-maintenance-open = Ouverte
+service-maintenance-overdue-since = En retard depuis le { $date }
+service-maintenance-due-on = Pour le { $date }
+service-maintenance-nobody = Personne ne s’en occupe encore
+service-maintenance-reported-done = Faite
+service-maintenance-reported-not-done = Pas terminée
+service-maintenance-dialog-help = Quoi faire, pour quand et qui s’en occupe. Elle reste ouverte jusqu’à ce que quelqu’un dise qu’elle est faite.
+service-maintenance-title-placeholder = Par exemple : Vérifier les extincteurs
+service-maintenance-date = Date
+service-maintenance-every = Répéter tous les (jours)
+service-maintenance-every-help = Vide : une fois.
+service-maintenance-category = Catégorie
+service-maintenance-who = Qui s’en occupe
+service-maintenance-who-help = Les personnes avec le privilège Entretien. Ceux qui sont absents à la date sont signalés.
+service-maintenance-no-people = Personne n’a encore le privilège Entretien. Donnez-le dans Utilisateurs › Privilèges.
+service-maintenance-reports = Comptes rendus
+service-maintenance-mark-done = Marquer comme faite
+service-maintenance-marked-done = Tâche marquée comme faite.
+service-maintenance-saved = Tâche enregistrée.
+service-maintenance-deleted = Tâche supprimée.
+service-maintenance-delete-title = Supprimer cette tâche ?
+service-maintenance-delete-message = Ses comptes rendus sont conservés.
+service-maintenance-tag-saved = Enregistré.
+service-maintenance-tasks-count = { $count ->
+    [one] 1 tâche
+   *[other] { $count } tâches
+}
+service-maintenance-error-gone = Cette tâche n’existe plus.
+service-maintenance-error-not-yours = Seules les personnes qui s’occupent d’une tâche peuvent en rendre compte.
+service-maintenance-error-date = Choisissez une date valide.
+service-maintenance-error-note = Dites ce qui manque, pour que les autres sachent pourquoi elle reste ouverte.
+service-maintenance-error-tag-name = Saisissez un nom.
+service-maintenance-error-tag-taken = Ce nom est déjà utilisé.
+service-maintenance-stat-overdue = En retard
+service-maintenance-stat-reports = Déclarées faites
+service-maintenance-stat-by-category = Tâches par catégorie
+service-maintenance-stat-category-detail = { $open } ouvertes · { $overdue } en retard · { $done } faites
+service-maintenance-stat-done-per-month = Déclarées faites par mois
+service-maintenance-stat-person-detail = { $done } faites · { $not_done } pas terminées

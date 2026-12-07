@@ -20,12 +20,14 @@ impl ChartPoint {
     }
 }
 
-/// A bar chart. The highlighted bar (usually the latest) uses the primary colour.
+/// A bar chart. The highlighted bar (usually the latest) uses the primary colour. `show_values`:
+/// each bar's number above it (for example an average), not only on hover.
 #[component]
 pub fn BarChart(
     data: Vec<ChartPoint>,
     #[props(default)] highlight_last: bool,
     #[props(default)] unit: Option<String>,
+    #[props(default)] show_values: bool,
 ) -> Element {
     // Bars are SVG rects in a 0..100 box (heights in percent), so they scale with any container
     // height without depending on CSS percentage heights.
@@ -36,6 +38,17 @@ pub fn BarChart(
     let bar_w = slot * 0.72;
     rsx! {
         div { class: "flex h-full min-h-16 flex-col gap-1.5", role: "img", "aria-label": tr("ui-chart-bar"),
+            if show_values {
+                div { class: "grid text-center text-[11px] font-semibold tabular-nums text-base-content/80", style: "grid-template-columns: repeat({n}, minmax(0, 1fr));",
+                    for (i, d) in data.iter().enumerate() {
+                        span {
+                            key: "{i}",
+                            class: if highlight_last && i + 1 == data.len() { "text-primary" } else { "" },
+                            if d.value.fract() == 0.0 { "{d.value:.0}{unit}" } else { "{d.value:.1}{unit}" }
+                        }
+                    }
+                }
+            }
             svg { view_box: "0 0 100 100", preserve_aspect_ratio: "none", class: "min-h-0 max-h-64 w-full flex-1 overflow-visible",
                 for (i, d) in data.iter().enumerate() {
                     {

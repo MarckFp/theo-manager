@@ -44,14 +44,6 @@ pub fn my_assignments() -> Vec<ListEntry> {
     ]
 }
 
-pub fn duties() -> Vec<ListEntry> {
-    vec![
-        entry(Icon::Audio, tr("account-sample-audio-video-short"), "J. Smith · M. Brown".into(), theo_i18n::weekday_short(3)),
-        entry(Icon::Users, tr("account-nav-attendants"), "A. Lee · D. Clark".into(), theo_i18n::weekday_short(3)),
-        entry(Icon::Globe, tr("account-sample-zoom-host"), "P. Walker".into(), theo_i18n::weekday_short(6)),
-    ]
-}
-
 fn entry(icon: Icon, title: String, subtitle: String, meta: String) -> ListEntry {
     ListEntry { icon, title, subtitle, meta }
 }

@@ -345,19 +345,67 @@ fn demo_duties(dir: &mut Directory) {
     let today = crate::people::today_iso();
     let this = crate::midweek::monday_of(&today);
     let weeks: Vec<String> = (-2i64..6).filter_map(|i| crate::events::add_days(&this, i * 7)).collect();
-    dir.autofill_duties(&weeks, Meeting::Midweek, 3);
-    dir.autofill_duties(&weeks, Meeting::Weekend, 6);
     let upto: Vec<String> = weeks.iter().filter(|m| m.as_str() <= this.as_str()).cloned().collect();
-    dir.send_duties(&upto, Meeting::Midweek, 3);
-    dir.send_duties(&upto, Meeting::Weekend, 6);
+    for department in crate::duties::Department::SCHEDULED {
+        dir.autofill_duties(&weeks, Meeting::Midweek, department, 3);
+        dir.autofill_duties(&weeks, Meeting::Weekend, department, 6);
+        dir.send_duties(&upto, Meeting::Midweek, department, 3);
+        dir.send_duties(&upto, Meeting::Weekend, department, 6);
+    }
     dir.notices.retain(|n| n.date >= today);
     let groups = dir.groups.iter().map(|g| g.id).collect();
     let start = crate::events::add_days(&this, -28);
-    let _ = dir.set_cleaning(CleaningSettings { groups, start, weeks_each: 1, overrides: Vec::new() });
+    let _ = dir.set_cleaning(CleaningSettings { groups, start, weeks_each: 1, ..Default::default() });
+    // Cleaning: the groups after the meetings, and everyone (four at a time) the first Saturday.
+    use crate::cleaning::{CleaningSchedule, CleaningWhen, CleaningWho};
+    let start = crate::events::add_days(&this, -28).unwrap_or_else(|| this.clone());
+    let order: Vec<u32> = dir.groups.iter().map(|g| g.id).collect();
+    let _ = dir.save_cleaning_schedule(CleaningSchedule {
+        name: "After the meetings".into(),
+        when: CleaningWhen::AfterMeetings { midweek: Some(3), weekend: Some(6) },
+        who: CleaningWho::Groups { order, each: 2 },
+        start: start.clone(),
+        ..Default::default()
+    });
+    let _ = dir.save_cleaning_schedule(CleaningSchedule {
+        name: "Deep cleaning".into(),
+        when: CleaningWhen::Monthly { nth: 1, weekday: 5 },
+        who: CleaningWho::Everyone { per_time: 4 },
+        start,
+        time: Some("09:00".into()),
+        ..Default::default()
+    });
+    // Maintenance: a few brothers with the privilege (the demo user too), categories and tasks.
+    let mut crew: Vec<u32> = dir.people.iter().filter(|p| p.moved_away.is_none() && p.publisher_type.is_baptised() && p.gender == crate::people::Gender::Male).map(|p| p.id).take(4).collect();
+    if !crew.contains(&1) {
+        crew.insert(0, 1);
+    }
+    for p in &crew {
+        dir.set_privilege(*p, crate::privileges::Privilege::Maintenance, true);
+    }
+    use crate::maintenance::TagList;
+    use crate::people::LabelColor;
+    let safety = dir.save_maintenance_tag(TagList::Category, None, "Safety", LabelColor::Red).ok();
+    let electricity = dir.save_maintenance_tag(TagList::Category, None, "Electricity", LabelColor::Yellow).ok();
+    let building = dir.save_maintenance_tag(TagList::Category, None, "Building", LabelColor::Blue).ok();
+    let urgent = dir.save_maintenance_tag(TagList::Label, None, "Urgent", LabelColor::Red).ok();
+    let outside = dir.save_maintenance_tag(TagList::Label, None, "Outside", LabelColor::Green).ok();
     let day = |n: i64| crate::events::add_days(&today, n).unwrap_or_else(|| today.clone());
-    let tasks = [("Check the fire extinguishers", Some(180u16), day(-3)), ("Replace the lamps in the car park", None, day(10)), ("Clean the air conditioning filters", Some(90), day(25))];
-    for (title, every_days, due) in tasks {
-        let _ = dir.save_maintenance_task(None, &MaintenanceDraft { title: title.into(), every_days, due, people: vec![1], ..Default::default() });
+    let tasks = [
+        ("Check the fire extinguishers", Some(180u16), day(-3), safety, vec![urgent]),
+        ("Replace the lamps in the car park", None, day(10), electricity, vec![outside]),
+        ("Clean the air conditioning filters", Some(90), day(25), building, vec![]),
+        ("Repaint the entrance door", None, day(40), building, vec![outside]),
+    ];
+    for (i, (title, every_days, due, category, labels)) in tasks.into_iter().enumerate() {
+        let people: Vec<u32> = crew.iter().copied().skip(i % 2).take(2).collect();
+        let labels = labels.into_iter().flatten().collect();
+        if let Ok(id) = dir.save_maintenance_task(None, &MaintenanceDraft { title: title.into(), every_days, due, people: people.clone(), category, labels, ..Default::default() })
+            && i == 0
+            && let Some(p) = people.first()
+        {
+            let _ = dir.report_maintenance(id, *p, &day(-1), false, "Two extinguishers need a refill; ordered.");
+        }
     }
 }
 

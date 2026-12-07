@@ -723,17 +723,58 @@ fn TerritoriesTab(ids: Vec<u32>) -> Element {
 // Dialogs: assign, return, correct the registry
 // ---------------------------------------------------------------------------------------------
 
-fn people_options(dir: &Directory, prefs: &Preferences) -> Vec<SelectOption> {
-    let mut v = vec![SelectOption::new("", tr("territories-choose-publisher"))];
-    v.extend(dir.territory_people().iter().map(|p| {
+/// Filters of the publisher list, as in the other assignments (type, appointment, group…).
+const PICK_FACETS: [&str; 5] = [crate::people::FACET_TYPE, crate::people::FACET_APPOINTMENT, crate::people::FACET_GROUP, crate::people::FACET_GENDER, crate::people::FACET_LABELS];
+
+/// Chooses the publisher of a territory: search and filters like the other assignments, people
+/// without a territory first, how many each has, and who is away.
+#[component]
+fn PublisherPicker(selected: String, onchange: EventHandler<String>) -> Element {
+    let state = use_app_state();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let mut query = use_signal(String::new);
+    let mut sel = use_signal(FilterSelection::new);
+    let today = today_iso();
+    let pool: Vec<&crate::people::Person> = dir.territory_people();
+    let facets = crate::people::facets_for(&dir, &pool, &query(), &sel(), crate::people::standard_facets(&dir, &PICK_FACETS), &[]);
+    let shown: Vec<&crate::people::Person> = crate::people::filter_pool(&dir, &pool, &query(), &sel(), &[], &prefs);
+    let summary = tr!("people-people-shown", shown = shown.len(), total = pool.len());
+    let row = |p: &&crate::people::Person| {
         let n = dir.my_territories(p.id).len();
-        let label = match n {
-            0 => p.display_name(prefs),
-            n => tr!("territories-person-has", name = p.display_name(prefs), count = n),
-        };
-        SelectOption::new(p.id.to_string(), label)
-    }));
-    v
+        let mut r = Row::new(p.id.to_string(), p.display_name(&prefs)).with_subtitle(if n == 0 { tr("territories-has-none") } else { tr!("territories-has-count", count = n) });
+        if dir.is_away(p.id, &today) {
+            r = r.with_tag(Tag::new(tr("meetings-away"), Tone::Error).with_icon(Icon::Absence));
+        }
+        r
+    };
+    let groups: Vec<RowGroup> = vec![
+        RowGroup { title: tr("territories-group-without"), rows: shown.iter().filter(|p| dir.my_territories(p.id).is_empty()).map(row).collect() },
+        RowGroup { title: tr("territories-group-with"), rows: shown.iter().filter(|p| !dir.my_territories(p.id).is_empty()).map(row).collect() },
+    ]
+    .into_iter()
+    .filter(|g| !g.rows.is_empty())
+    .collect();
+    rsx! {
+        FilterBar {
+            query: query(),
+            on_query: move |q| query.set(q),
+            search_placeholder: tr("common-search-by-name"),
+            facets,
+            selected: sel(),
+            on_select: move |v| sel.set(v),
+            summary,
+        }
+        if groups.is_empty() {
+            Text { tone: TextTone::Muted, {tr("territories-no-publisher-match")} }
+        } else {
+            ChoiceList {
+                groups,
+                selected: (!selected.is_empty()).then(|| selected.clone()),
+                on_choose: move |v: Option<String>| onchange.call(v.unwrap_or_default()),
+            }
+        }
+    }
 }
 
 #[component]
@@ -780,9 +821,8 @@ fn AssignDialog(territory: u32, onclose: EventHandler<()>) -> Element {
                 if !t.do_not_calls.is_empty() {
                     Alert { tone: Tone::Error, title: tr!("territories-dnc-count", count = t.do_not_calls.len()), {tr("territories-dnc-remind")} }
                 }
-                Field { label: tr("common-publisher"), required: true, error: error(),
-                    Select { value: person(), options: people_options(&dir, &prefs), onchange: move |v| { person.set(v); error.set(None); } }
-                }
+                Field { label: tr("common-publisher"), required: true, error: error() }
+                PublisherPicker { selected: person(), onchange: move |v| { person.set(v); error.set(None); } }
                 Field { label: tr("territories-assigned-on"),
                     TextInput { kind: InputKind::Date, value: when(), oninput: move |v| when.set(v) }
                 }
@@ -854,7 +894,6 @@ fn ReturnDialog(assignment: u32, onclose: EventHandler<()>) -> Element {
 fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut state = use_app_state();
     let toaster = use_toaster();
-    let prefs = state.preferences();
     let dir = state.directory();
     let existing = id.and_then(|i| dir.territory_assignment(i).cloned());
     let mut territory = use_signal(|| existing.as_ref().map(|a| a.territory.to_string()).unwrap_or_default());
@@ -914,9 +953,8 @@ fn AssignmentDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                         Select { value: territory(), options: territories, onchange: move |v| territory.set(v) }
                     }
                 }
-                Field { label: tr("common-publisher"), required: true,
-                    Select { value: person(), options: people_options(&dir, &prefs), onchange: move |v| person.set(v) }
-                }
+                Field { label: tr("common-publisher"), required: true }
+                PublisherPicker { selected: person(), onchange: move |v| person.set(v) }
                 Grid { cols: 2,
                     Field { label: tr("territories-assigned-on"), required: true,
                         TextInput { kind: InputKind::Date, value: assigned(), oninput: move |v| assigned.set(v) }

@@ -392,3 +392,13 @@ territories-export-geojson = Karte (GeoJSON)
 territories-export-geojson-description = Flächen, Linien und Markierungen der Gebiete, für QGIS, uMap oder andere Karten-Apps.
 territories-export-kml = Karte (KML)
 territories-export-kml-description = Flächen, Linien und Markierungen der Gebiete, für Google Earth, Google My Maps oder OsmAnd.
+
+# Departments (duties, cleaning, maintenance)
+territories-has-none = Zurzeit kein Gebiet
+territories-has-count = { $count ->
+    [one] Hat 1 Gebiet
+   *[other] Hat { $count } Gebiete
+}
+territories-group-without = Ohne Gebiet
+territories-group-with = Haben schon Gebiete
+territories-no-publisher-match = Niemand passt zur Suche oder zu den Filtern.

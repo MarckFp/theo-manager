@@ -34,6 +34,7 @@ pub fn MyAssignmentsPage() -> Element {
     let prefs = state.preferences();
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
     let mut tab = use_signal(|| "upcoming".to_string());
+    let mut reporting = use_signal(|| None::<u32>);
     let back = (tr("common-home"), EventHandler::new(move |_| { navigator.push(Route::Dashboard {}); }));
     let Some(me) = state.me() else {
         return rsx! {
@@ -92,6 +93,21 @@ pub fn MyAssignmentsPage() -> Element {
         })
         .collect();
     let has_notices = !notices.is_empty();
+    // Maintenance tasks I look after and that are open: reported from here.
+    let tasks: Vec<(u32, String)> = dir
+        .maintenance_tasks
+        .iter()
+        .filter(|t| t.people.contains(&me) && dir.maintenance_state(t.id, &today) != theo_core::maintenance::TaskState::Done)
+        .map(|t| (t.id, t.title.clone()))
+        .collect();
+    let task_entries: Vec<ListEntry> = tasks
+        .iter()
+        .map(|(id, title)| {
+            let tag = super::maintenance::state_tag(&dir, &prefs, *id, &today);
+            ListEntry { icon: Icon::Maintenance, title: title.clone(), subtitle: tag.label, meta: tr("reports-maintenance-report") }
+        })
+        .collect();
+    let task_ids: Vec<u32> = tasks.iter().map(|(id, _)| *id).collect();
 
     rsx! {
         Page {
@@ -121,6 +137,12 @@ pub fn MyAssignmentsPage() -> Element {
                     }
                 }
             }
+            if !task_entries.is_empty() {
+                Card { title: tr("reports-maintenance-tasks"), icon: Icon::Maintenance,
+                    Text { tone: TextTone::Small, {tr("reports-maintenance-tasks-help")} }
+                    ItemList { items: task_entries, on_select: move |i: usize| reporting.set(task_ids.get(i).copied()) }
+                }
+            }
             if items.is_empty() {
                 EmptyState {
                     icon: Icon::Assignment,
@@ -129,6 +151,74 @@ pub fn MyAssignmentsPage() -> Element {
                 }
             } else {
                 Timeline { items }
+            }
+        }
+        if let Some(task) = reporting() {
+            ReportDialog { task, person: me, onclose: move |_| reporting.set(None) }
+        }
+    }
+}
+
+/// Reports on a maintenance task: done, or not (with what is missing); the task stays open
+/// until someone reports it done.
+#[component]
+fn ReportDialog(task: u32, person: u32, onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let title = dir.maintenance_task(task).map(|t| t.title.clone()).unwrap_or_default();
+    let notes = dir.maintenance_task(task).and_then(|t| t.notes.clone());
+    let earlier: Vec<ListEntry> = dir
+        .maintenance_reports_of(task)
+        .into_iter()
+        .map(|r| ListEntry {
+            icon: if r.done { Icon::Check } else { Icon::Warning },
+            title: format!("{} · {}", dir.person(r.person).map(|p| p.display_name(&prefs)).unwrap_or_default(), if r.done { tr("service-maintenance-reported-done") } else { tr("service-maintenance-reported-not-done") }),
+            subtitle: r.note.clone().unwrap_or_default(),
+            meta: parse_date(&r.date).map(|d| prefs.format_date(d)).unwrap_or_default(),
+        })
+        .collect();
+    let mut done = use_signal(|| true);
+    let mut note = use_signal(String::new);
+    let mut error = use_signal(|| None::<String>);
+    let save = move |_| match state.update_directory(|d| d.report_maintenance(task, person, &crate::people::today_iso(), done(), &note())) {
+        Ok(_) => {
+            toaster.success(tr(if done() { "reports-maintenance-reported-done" } else { "reports-maintenance-reported-open" }));
+            onclose.call(());
+        }
+        Err(e) => error.set(Some(e)),
+    };
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title,
+            description: tr("reports-maintenance-report-help"),
+            actions: rsx! {
+                ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
+                ActionButton { action: Action::Save, onclick: save }
+            },
+            Stack {
+                if let Some(n) = notes {
+                    Text { tone: TextTone::Small, "{n}" }
+                }
+                Segmented {
+                    value: if done() { "done" } else { "open" },
+                    options: vec![
+                        Segment { value: "done".into(), label: tr("reports-maintenance-could"), icon: Some(Icon::Check) },
+                        Segment { value: "open".into(), label: tr("reports-maintenance-could-not"), icon: Some(Icon::Warning) },
+                    ],
+                    onchange: move |v: String| { done.set(v == "done"); error.set(None); },
+                }
+                Field { label: tr("common-notes"), required: !done(), error: error(), help: tr(if done() { "reports-maintenance-note-help-done" } else { "reports-maintenance-note-help-open" }),
+                    TextArea { value: note(), rows: 3, oninput: move |v| { note.set(v); error.set(None); } }
+                }
+                if !earlier.is_empty() {
+                    Card { title: tr("service-maintenance-reports"), icon: Icon::History,
+                        ItemList { compact: true, items: earlier }
+                    }
+                }
             }
         }
     }

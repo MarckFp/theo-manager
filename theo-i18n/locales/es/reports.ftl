@@ -333,3 +333,19 @@ reports-timer-notification-auto = Se detuvo solo tras 24 horas en { $time }
 
 reports-assignment-task = Tarea
 reports-assignment-until = hasta el { $date }
+
+# Departments (duties, cleaning, maintenance)
+reports-assignment-cleaning = Limpieza
+reports-assignment-maintenance = Mantenimiento
+reports-assignment-overdue = { $title } · atrasada desde el { $date }
+reports-maintenance-tasks = Tareas de mantenimiento
+reports-maintenance-tasks-help = Cuenta cómo te fue: la tarea sigue abierta hasta que alguien informe que está hecha.
+reports-maintenance-report = Informar
+reports-maintenance-report-help = ¿Pudiste hacerla? Si no, di qué falta; la tarea sigue abierta.
+reports-maintenance-could = La hice
+reports-maintenance-could-not = No pude terminarla
+reports-maintenance-note-help-done = Opcional.
+reports-maintenance-note-help-open = Obligatorio: qué falta o qué pasó.
+reports-maintenance-reported-done = Gracias: la tarea está hecha.
+reports-maintenance-reported-open = Gracias: la tarea sigue abierta con tu nota.
+reports-no-duties-week = No hay asignaciones esta semana.

@@ -380,3 +380,190 @@ service-error-cleaning-start = Enter the first week of the rota.
 service-error-maintenance-title = Enter what has to be done.
 service-error-maintenance-due = Enter the due date as a date.
 service-error-maintenance-every = A repeating task repeats after at least one day.
+service-duty-busy-other = { $meeting }: { $what }
+service-duties-notice-title-department = { $meeting } · { $department }
+
+# Departments (duties, cleaning, maintenance)
+service-duties-subtitle = { $congregation } · both meetings of each week
+service-duties-fill-help = The best free candidate for every empty place (who has nothing else that week first)
+service-duties-send-message = Everyone who can see { $department } sees the duties as they are now, and only the people whose duties are new, changed or removed get a notice. Other departments are sent on their own pages.
+service-duties-sent = { $count ->
+    [one] 1 meeting sent.
+   *[other] { $count } meetings sent.
+}
+service-duties-count = { $count ->
+    [one] 1 duty
+   *[other] { $count } duties
+}
+service-week-of = Week of { $date }
+service-no-duty-types = No duties yet
+service-no-duty-types-help = Add the duties of this department in Duty types (Settings).
+service-no-duties-at-meeting = No duties of this department at this meeting.
+service-place-number = Place { $number }
+service-duty-optional = Optional
+service-duty-optional-help = An empty place is fine (for example a Zoom attendant when nobody follows online): it does not count as missing.
+service-choose-duty-help = { $meeting } · { $day } · Who has nothing else that week and has gone longest without this duty first.
+service-choose-nobody = Nobody may do this duty. Give the privilege in Users › Privileges, or change who may do it in Duty types.
+service-group-busy-week = Already has something that week
+service-last-this-duty = This duty { $when }
+service-never-this-duty = Never had this duty
+service-last-duty = Last duty { $when }
+service-never-duty = Never had a duty here
+service-duty-types = Duty types
+service-duty-types-help = What is done at the meetings, by how many people, and who may do it. The order here is the order on the page.
+service-duty-add = Add a duty
+service-duty-edit = Change the duty
+service-duty-people = People per meeting
+service-duty-people-help = 1 to 10.
+service-duty-who = Who may do it
+service-duty-who-people = Chosen people
+service-duty-who-privilege = Privilege { $privilege }
+service-duty-who-nobody = Nobody chosen
+service-duty-both-meetings = Both meetings
+service-duty-saved = Duty saved.
+service-duty-deleted = Duty deleted.
+service-duty-delete-title = Delete this duty?
+service-duty-delete-message = Its places are removed from meetings that are not sent. Sent meetings keep what was sent.
+service-stat-with-duty = Had a duty
+service-stat-who-may = of those who may
+service-stat-per-person = Duties per person
+service-stat-never = Never had one
+service-stat-never-help = in this period
+service-stat-nobody = Nobody may do these duties yet.
+service-stat-per-duty = Places filled per duty
+service-stat-longest = Longest without a duty
+service-cleaning-subtitle = { $congregation } · who cleans and when
+service-cleaning-add = Add a schedule
+service-cleaning-edit = Change the schedule
+service-cleaning-times = Times
+service-cleaning-schedules = Schedules
+service-cleaning-none = No cleaning schedules yet
+service-cleaning-none-help = They appear here when the cleaning is planned.
+service-cleaning-none-help-planner = Add a schedule: after the meetings, every few weeks or once a month, by the field service groups in turn, by chosen people or by anyone.
+service-cleaning-no-times = No cleaning this month.
+service-cleaning-cancelled = No cleaning
+service-cleaning-changed = Changed
+service-cleaning-past = Past
+service-cleaning-away = { $count ->
+    [one] 1 away
+   *[other] { $count } away
+}
+service-cleaning-group-people = { $group } ({ $count })
+service-cleaning-change-help = { $schedule } · Another group or other people for this time only, or no cleaning.
+service-cleaning-change-saved = This time is changed.
+service-cleaning-group = Group
+service-cleaning-cancel-time = No cleaning this time
+service-cleaning-undo-change = Back to the schedule
+service-cleaning-when = When
+service-cleaning-who = Who
+service-cleaning-when-after = After the meetings
+service-cleaning-when-weeks = Every few weeks
+service-cleaning-when-monthly = Once a month
+service-cleaning-after-both = After the midweek and weekend meetings
+service-cleaning-after-midweek = After the midweek meeting
+service-cleaning-after-weekend = After the weekend meeting
+service-cleaning-every-week = Every { $weekday }
+service-cleaning-every-weeks = Every { $count } weeks on { $weekday }
+service-cleaning-monthly = Every { $nth } { $weekday } of the month
+service-cleaning-nth-1 = first
+service-cleaning-nth-2 = second
+service-cleaning-nth-3 = third
+service-cleaning-nth-4 = fourth
+service-cleaning-nth-last = last
+service-cleaning-every-how-many = Every how many weeks
+service-cleaning-weekday = Day
+service-cleaning-which = Which
+service-cleaning-time-help = Optional.
+service-cleaning-who-groups-short = Groups in turn
+service-cleaning-who-people-short = Chosen people
+service-cleaning-who-everyone-short = Anyone
+service-cleaning-who-groups = { $count ->
+    [one] The group { $names }
+   *[other] { $count } groups in turn: { $names }
+}
+service-cleaning-who-people = { $count } people in turn, { $per } at a time
+service-cleaning-who-everyone = Any publisher in turn, { $per } at a time
+service-cleaning-times-each = Times in a row for each group
+service-cleaning-per-time = People each time
+service-cleaning-groups-help = The groups take turns in the order you choose them.
+service-cleaning-everyone-help = Every publisher takes a turn, in name order; people who are away that day are skipped.
+service-cleaning-dialog-help = When the cleaning is and who does it. People who are away are skipped.
+service-cleaning-name-placeholder = For example: After the meetings
+service-cleaning-saved = Schedule saved.
+service-cleaning-deleted = Schedule deleted.
+service-cleaning-delete-title = Delete this schedule?
+service-cleaning-delete-message = Its times and their changes are removed.
+service-cleaning-error-name = Enter a name for the schedule.
+service-cleaning-error-name-taken = There is already a schedule with this name.
+service-cleaning-error-start = Choose the first day.
+service-cleaning-error-until = The end cannot be before the first day.
+service-cleaning-error-time = Enter the time as HH:MM.
+service-cleaning-error-meeting = Choose at least one meeting.
+service-cleaning-error-every = Choose how often.
+service-cleaning-error-groups = Choose at least one group.
+service-cleaning-error-people = Choose at least one person.
+service-cleaning-stat-times = Cleanings
+service-cleaning-stat-cancelled = { $count ->
+    [one] 1 without cleaning
+   *[other] { $count } without cleaning
+}
+service-cleaning-stat-people = People who cleaned
+service-cleaning-stat-people-help = at least once
+service-cleaning-stat-next = Next 30 days
+service-cleaning-stat-next-help = planned cleanings
+service-cleaning-stat-per-group = Cleanings per group
+service-cleaning-stat-no-groups = No group schedules.
+service-cleaning-stat-nobody = Nobody cleaned in this period.
+service-maintenance-subtitle = { $congregation } · { $open } open, { $overdue } overdue
+service-maintenance-add = Add a task
+service-maintenance-tags = Categories and labels
+service-maintenance-categories = Categories
+service-maintenance-categories-help = Group the tasks (for example electricity, building, safety).
+service-maintenance-labels-help = Mark tasks across categories (for example urgent, outside).
+service-maintenance-tab-open = Open
+service-maintenance-tab-done = Done
+service-maintenance-search = Search tasks
+service-maintenance-none-open = No open tasks
+service-maintenance-none-done = No tasks done yet
+service-maintenance-none-help = Tasks have a date, the people who look after them and a category. They report from My assignments.
+service-maintenance-no-category = Without a category
+service-maintenance-done = Done
+service-maintenance-open = Open
+service-maintenance-overdue-since = Overdue since { $date }
+service-maintenance-due-on = Due on { $date }
+service-maintenance-nobody = Nobody looks after it yet
+service-maintenance-reported-done = Done
+service-maintenance-reported-not-done = Not finished
+service-maintenance-dialog-help = What to do, by when, and who looks after it. It stays open until someone reports it done.
+service-maintenance-title-placeholder = For example: Check the fire extinguishers
+service-maintenance-date = Date
+service-maintenance-every = Repeat every (days)
+service-maintenance-every-help = Empty: once.
+service-maintenance-category = Category
+service-maintenance-who = Who looks after it
+service-maintenance-who-help = People with the Maintenance privilege. Who is away on the date is marked.
+service-maintenance-no-people = Nobody has the Maintenance privilege yet. Give it in Users › Privileges.
+service-maintenance-reports = Reports
+service-maintenance-mark-done = Mark done
+service-maintenance-marked-done = Task marked done.
+service-maintenance-saved = Task saved.
+service-maintenance-deleted = Task deleted.
+service-maintenance-delete-title = Delete this task?
+service-maintenance-delete-message = Its reports are kept.
+service-maintenance-tag-saved = Saved.
+service-maintenance-tasks-count = { $count ->
+    [one] 1 task
+   *[other] { $count } tasks
+}
+service-maintenance-error-gone = This task no longer exists.
+service-maintenance-error-not-yours = Only the people who look after a task can report on it.
+service-maintenance-error-date = Choose a valid date.
+service-maintenance-error-note = Say what is missing, so the others know why it is still open.
+service-maintenance-error-tag-name = Enter a name.
+service-maintenance-error-tag-taken = This name is already used.
+service-maintenance-stat-overdue = Overdue
+service-maintenance-stat-reports = Reported done
+service-maintenance-stat-by-category = Tasks per category
+service-maintenance-stat-category-detail = { $open } open · { $overdue } overdue · { $done } done
+service-maintenance-stat-done-per-month = Reported done per month
+service-maintenance-stat-person-detail = { $done } done · { $not_done } not finished

@@ -325,3 +325,4 @@ people-event-kind-circuit-assembly = Assemblée de circonscription
 people-event-kind-memorial = Mémorial
 people-event-kind-co-visit = Visite du responsable de circonscription
 people-event-kind-custom = Autre événement
+people-privilege-maintenance = Entretien

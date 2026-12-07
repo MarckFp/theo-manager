@@ -176,7 +176,7 @@ fn week_of(iso: &str) -> i64 {
     day_number(iso).map(|z| (z + 3).div_euclid(7)).unwrap_or(0)
 }
 
-fn valid_time(t: &str) -> bool {
+pub fn valid_time(t: &str) -> bool {
     let Some((h, m)) = t.split_once(':') else { return false };
     h.len() == 2 && m.len() == 2 && h.parse::<u32>().is_ok_and(|h| h < 24) && m.parse::<u32>().is_ok_and(|m| m < 60)
 }

@@ -4,9 +4,10 @@
 Usage: python3 scripts/web-postbuild.py <public-dir> [--base /theo-manager/] [--version 1.2.3]
                                         [--icons theo-app/icons/gen]
 
-1. Makes the web app installable (a PWA), when --icons is given: copies the icons, writes
-   manifest.webmanifest and a service worker (sw.js) that keeps the app's files so it opens
-   offline, and adds the manifest, the touch icon and the service worker to index.html.
+1. Writes the service worker (sw.js): it keeps the app's files so it opens offline, and shows
+   the timer's notification and the reminders. With --icons it also makes the web app
+   installable (a PWA): copies the icons, writes manifest.webmanifest and adds the manifest and
+   the touch icon to index.html.
 2. Copies index.html to 404.html, so deep links (/app/users/all/3) load the app on GitHub Pages,
    and, with --routes, to <route>/index.html for every route without parameters (/app/,
    /app/users/all/…), so those answer 200 instead of 404.
@@ -240,6 +241,24 @@ def make_pwa(public: Path, base: str, version: str, icons: Path) -> None:
             })
     (public / "manifest.webmanifest").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
+    head = (
+        f'<link rel="manifest" href="{base}manifest.webmanifest">'
+        f'<link rel="apple-touch-icon" href="{base}icons/apple-touch-icon.png">'
+        '<meta name="mobile-web-app-capable" content="yes">'
+        '<meta name="apple-mobile-web-app-capable" content="yes">'
+        '<meta name="apple-mobile-web-app-title" content="Theo Manager">'
+    )
+    index = public / "index.html"
+    html = index.read_text(encoding="utf-8")
+    if "manifest.webmanifest" not in html:
+        html = html.replace("</head>", head + "</head>", 1)
+        index.write_text(html, encoding="utf-8")
+    print("pwa: manifest and icons")
+
+
+def make_service_worker(public: Path, base: str, version: str) -> None:
+    """The service worker (offline files, the timer notification, reminders), also without the
+    PWA icons (CI's browser tests use it)."""
     # Keep every file of the app (not source maps, not 404.html which is the same as index.html).
     files = [base, base + "index.html"]
     for f in sorted(public.rglob("*")):
@@ -247,23 +266,17 @@ def make_pwa(public: Path, base: str, version: str, icons: Path) -> None:
             files.append(base + f.relative_to(public).as_posix())
     sw = SERVICE_WORKER % {"version": version, "base": base, "files": json.dumps(files, indent=2)}
     (public / "sw.js").write_text(sw, encoding="utf-8")
-
-    head = (
-        f'<link rel="manifest" href="{base}manifest.webmanifest">'
-        f'<link rel="apple-touch-icon" href="{base}icons/apple-touch-icon.png">'
-        '<meta name="mobile-web-app-capable" content="yes">'
-        '<meta name="apple-mobile-web-app-capable" content="yes">'
-        '<meta name="apple-mobile-web-app-title" content="Theo Manager">'
+    register = (
         '<script>if("serviceWorker" in navigator){addEventListener("load",function(){'
         f'navigator.serviceWorker.register("{base}sw.js",{{scope:"{base}"}})'
         "})}</script>"
     )
     index = public / "index.html"
     html = index.read_text(encoding="utf-8")
-    if "manifest.webmanifest" not in html:
-        html = html.replace("</head>", head + "</head>", 1)
+    if "serviceWorker.register" not in html:
+        html = html.replace("</head>", register + "</head>", 1)
         index.write_text(html, encoding="utf-8")
-    print(f"pwa: manifest, service worker ({len(files)} files kept) and icons")
+    print(f"service worker: {len(files)} files kept")
 
 
 def main() -> int:
@@ -296,6 +309,7 @@ def main() -> int:
     finish_head(public, base, icon if icon is not None and icon.is_file() else None)
     if args.icons:
         make_pwa(public, base, args.version, args.icons)
+    make_service_worker(public, base, args.version)
     shutil.copyfile(index, public / "404.html")
     # Written after the service worker's list: they are the same page (navigations use index.html).
     if args.routes:

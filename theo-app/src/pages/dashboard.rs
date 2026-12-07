@@ -2,7 +2,6 @@
 //! the pages the user may see). Widgets show more when they are made bigger.
 
 use crate::assignments::AssignmentStyle as _;
-use crate::mock;
 use crate::people::{parse_date, today_iso, Activity, Directory, PublisherType};
 use crate::reports::{month_label, reporting_month, service_year, service_year_label, Kind, ReportStatus, YEARLY_GOAL};
 use crate::state::{use_app_state, AppState};
@@ -680,7 +679,8 @@ fn attendance(dir: &Directory, w: &WidgetLayout) -> Element {
         .collect();
     rsx! {
         Stack { gap: Gap::Sm,
-            BarChart { data, highlight_last: true }
+            // The average of each month on its bar.
+            BarChart { data, highlight_last: true, show_values: true }
             if w.rows >= 2 || w.cols >= 2 {
                 Text { tone: TextTone::Small, "{caption}" }
             }
@@ -710,7 +710,11 @@ fn widget(w: &WidgetLayout, state: &AppState) -> Element {
         "away" => away(&dir, &p, w),
         "attendance" => attendance(&dir, w),
         "duties" => {
-            let (items, hidden) = fit_rows(mock::duties(), rows, COMPACT_ROW, 0);
+            let entries = super::departments::week_duties(state);
+            if entries.is_empty() {
+                return rsx! { Text { tone: TextTone::Muted, {tr("reports-no-duties-week")} } };
+            }
+            let (items, hidden) = fit_rows(entries, rows, COMPACT_ROW, 0);
             rsx! {
                 ItemList { items, compact: true }
                 {more(hidden)}

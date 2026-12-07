@@ -44,6 +44,22 @@ impl Department {
         }
     }
 
+    /// A small number per department (record ids of its sent plans and notices).
+    pub fn index(self) -> u32 {
+        match self {
+            Department::AudioVideo => 1,
+            Department::Attendants => 2,
+            Department::Microphones => 3,
+            Department::Cleaning => 4,
+            Department::Maintenance => 5,
+        }
+    }
+
+    /// The department of a page id (`audio-video`…).
+    pub fn parse(key: &str) -> Option<Department> {
+        Self::ALL.into_iter().find(|d| d.key() == key)
+    }
+
     pub fn label(self) -> String {
         tr(match self {
             Department::AudioVideo => "service-department-audio-video",
@@ -63,6 +79,16 @@ pub enum Meeting {
 }
 
 impl Meeting {
+    pub const BOTH: [Meeting; 2] = [Meeting::Midweek, Meeting::Weekend];
+
+    /// The other meeting of the week.
+    pub fn other(self) -> Meeting {
+        match self {
+            Meeting::Midweek => Meeting::Weekend,
+            Meeting::Weekend => Meeting::Midweek,
+        }
+    }
+
     pub fn label(self) -> String {
         tr(match self {
             Meeting::Midweek => "common-midweek-meeting",
@@ -99,6 +125,8 @@ pub struct DutyType {
     pub weekend: bool,
     /// Order inside the department.
     pub position: u32,
+    /// An empty place is fine (for example the Zoom attendant): it is not counted as missing.
+    pub optional: bool,
 }
 
 impl DutyType {
@@ -127,8 +155,24 @@ pub struct DutyMeeting {
     pub monday: String,
     pub meeting: Meeting,
     pub slots: Vec<DutySlot>,
+    /// What was sent before sending went per department (all departments together); read only.
     #[serde(default)]
     pub sent: Option<SentPlan>,
+    /// What everyone sees, per department (each department sends its own duties).
+    #[serde(default)]
+    pub sent_by: Vec<(Department, SentPlan)>,
+}
+
+impl DutyMeeting {
+    /// What was sent for a department.
+    pub fn sent_for(&self, department: Department) -> Option<&SentPlan> {
+        self.sent_by.iter().find(|(d, _)| *d == department).map(|(_, s)| s)
+    }
+
+    /// The record id of a department's duties at this meeting (its notices use it).
+    pub fn record(&self, department: Department) -> u32 {
+        self.id * 10 + department.index()
+    }
 }
 
 /// The cleaning rota: the field service groups take turns, `weeks_each` weeks each, from the
@@ -143,11 +187,15 @@ pub struct CleaningSettings {
     pub weeks_each: u8,
     /// (Monday, group) exceptions.
     pub overrides: Vec<(String, u32)>,
+    /// The cleaning schedules (`cleaning.rs`): when, and who.
+    pub schedules: Vec<crate::cleaning::CleaningSchedule>,
+    /// Planners' changes of single times.
+    pub changes: Vec<crate::cleaning::CleaningChange>,
 }
 
 impl Default for CleaningSettings {
     fn default() -> Self {
-        CleaningSettings { groups: Vec::new(), start: None, weeks_each: 1, overrides: Vec::new() }
+        CleaningSettings { groups: Vec::new(), start: None, weeks_each: 1, overrides: Vec::new(), schedules: Vec::new(), changes: Vec::new() }
     }
 }
 
@@ -163,8 +211,11 @@ pub struct MaintenanceTask {
     /// When it is due next; None once a one-off task is done.
     pub due: Option<String>,
     pub last_done: Option<String>,
-    /// Who looks after it.
+    /// Who looks after it (people with the *Maintenance* privilege).
     pub people: Vec<u32>,
+    /// Its category and labels (`maintenance_settings`).
+    pub category: Option<u32>,
+    pub labels: Vec<u32>,
 }
 
 /// The duty-type form.
@@ -176,6 +227,7 @@ pub struct DutyTypeDraft {
     pub eligible: Eligibility,
     pub midweek: bool,
     pub weekend: bool,
+    pub optional: bool,
 }
 
 /// The maintenance-task form.
@@ -186,6 +238,8 @@ pub struct MaintenanceDraft {
     pub every_days: Option<u16>,
     pub due: String,
     pub people: Vec<u32>,
+    pub category: Option<u32>,
+    pub labels: Vec<u32>,
 }
 
 /// The duty types a new congregation starts with. Their names are data once saved: they are
@@ -193,27 +247,30 @@ pub struct MaintenanceDraft {
 pub fn default_duty_types() -> Vec<DutyType> {
     use Department as D;
     use Privilege as P;
-    let rows: [(D, &str, u8, P, bool, bool); 8] = [
-        (D::AudioVideo, "service-duty-audio", 1, P::Audio, true, true),
-        (D::AudioVideo, "service-duty-video", 1, P::Video, true, true),
-        (D::AudioVideo, "service-duty-stage", 1, P::Stage, true, true),
-        (D::AudioVideo, "service-duty-zoom-host", 1, P::ZoomAttendant, true, true),
-        (D::AudioVideo, "service-duty-zoom-attendant", 1, P::ZoomAttendant, true, true),
-        (D::Attendants, "service-duty-entrance", 1, P::EntranceAttendant, true, true),
-        (D::Attendants, "service-duty-hall", 2, P::Attendant, true, true),
-        (D::Microphones, "service-duty-roving-microphones", 2, P::Microphones, true, true),
+    // (department, name, people, privilege, optional): one brother each for audio, video and
+    // stage; one hall and one entrance attendant, and an optional Zoom attendant; two
+    // microphones. Every duty at both meetings; congregations change them as they need.
+    let rows: [(D, &str, u8, P, bool); 7] = [
+        (D::AudioVideo, "service-duty-audio", 1, P::Audio, false),
+        (D::AudioVideo, "service-duty-video", 1, P::Video, false),
+        (D::AudioVideo, "service-duty-stage", 1, P::Stage, false),
+        (D::Attendants, "service-duty-hall", 1, P::Attendant, false),
+        (D::Attendants, "service-duty-entrance", 1, P::EntranceAttendant, false),
+        (D::Attendants, "service-duty-zoom-attendant", 1, P::ZoomAttendant, true),
+        (D::Microphones, "service-duty-roving-microphones", 2, P::Microphones, false),
     ];
     rows.iter()
         .enumerate()
-        .map(|(i, (department, name, slots, p, midweek, weekend))| DutyType {
+        .map(|(i, (department, name, slots, p, optional))| DutyType {
             id: i as u32 + 1,
             department: *department,
             name: tr(name),
             slots: *slots,
             eligible: Eligibility::Privilege(*p),
-            midweek: *midweek,
-            weekend: *weekend,
+            midweek: true,
+            weekend: true,
             position: i as u32,
+            optional: *optional,
         })
         .collect()
 }
@@ -264,7 +321,7 @@ impl Directory {
         };
         let new_id = id.unwrap_or_else(|| self.duty_types.iter().map(|t| t.id).max().unwrap_or(0) + 1);
         let position = self.duty_type(new_id).map(|t| t.position).unwrap_or_else(|| self.duty_types.iter().map(|t| t.position + 1).max().unwrap_or(0));
-        let t = DutyType { id: new_id, department: d.department, name: name.into(), slots: d.slots, eligible, midweek: d.midweek, weekend: d.weekend, position };
+        let t = DutyType { id: new_id, department: d.department, name: name.into(), slots: d.slots, eligible, midweek: d.midweek, weekend: d.weekend, position, optional: d.optional };
         match self.duty_types.iter_mut().find(|x| x.id == new_id) {
             Some(slot) => *slot = t,
             None => self.duty_types.push(t),
@@ -323,7 +380,7 @@ impl Directory {
             return &mut self.duty_meetings[i];
         }
         let id = self.duty_meetings.iter().map(|m| m.id).max().unwrap_or(0) + 1;
-        self.duty_meetings.push(DutyMeeting { id, monday: monday.into(), meeting, slots: Vec::new(), sent: None });
+        self.duty_meetings.push(DutyMeeting { id, monday: monday.into(), meeting, slots: Vec::new(), sent: None, sent_by: Vec::new() });
         let last = self.duty_meetings.len() - 1;
         &mut self.duty_meetings[last]
     }
@@ -352,6 +409,20 @@ impl Directory {
             }
         }
         v
+    }
+
+    /// The places of one department at a meeting, (duty, index, person), in duty order.
+    pub fn duty_places_in(&self, monday: &str, meeting: Meeting, department: Department) -> Vec<(u32, u8, Option<u32>)> {
+        self.duty_places(monday, meeting).into_iter().filter(|(d, _, _)| self.duty_type(*d).is_some_and(|t| t.department == department)).collect()
+    }
+
+    /// (filled, needed) places of a department at a meeting: empty optional places are not
+    /// needed.
+    pub fn duty_filled(&self, monday: &str, meeting: Meeting, department: Department) -> (usize, usize) {
+        let places = self.duty_places_in(monday, meeting, department);
+        let filled = places.iter().filter(|(_, _, p)| p.is_some()).count();
+        let needed = places.iter().filter(|(d, _, p)| p.is_some() || !self.duty_type(*d).is_some_and(|t| t.optional)).count();
+        (filled, needed)
     }
 
     /// "Audio" or, for a duty with more people, "Hall attendant 2".
@@ -386,23 +457,34 @@ impl Directory {
         self.duty_places(monday, meeting).into_iter().filter(|(_, _, p)| *p == Some(person)).map(|(d, i, _)| self.duty_label(d, i)).collect()
     }
 
-    /// What else a person does at that meeting: other duties and parts of the meeting.
+    /// A person's parts in a meeting of the week (M-03, M-04).
+    fn meeting_parts_of(&self, monday: &str, meeting: Meeting, person: u32) -> Vec<String> {
+        match meeting {
+            Meeting::Midweek => self.midweek_week(monday).map(|w| w.places().into_iter().filter(|(_, p)| *p == Some(person)).map(|(r, _)| w.role_label(r)).collect()).unwrap_or_default(),
+            Meeting::Weekend => self
+                .weekend_week(monday)
+                .map(|w| w.places_with(&self.weekend_settings).into_iter().filter(|(_, p)| *p == Some(person)).map(|(r, _)| r.label().to_string()).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// What else a person does that week: other duties and parts at that meeting, and parts and
+    /// duties at the other meeting of the week ("Weekend meeting: Chairman"), so planners can
+    /// spread the work.
     fn duty_busy(&self, monday: &str, meeting: Meeting, duty: u32, index: u8, person: u32) -> Vec<String> {
         let mut busy: Vec<String> =
             self.duty_places(monday, meeting).into_iter().filter(|(d, i, p)| *p == Some(person) && (*d, *i) != (duty, index)).map(|(d, i, _)| self.duty_label(d, i)).collect();
-        match meeting {
-            Meeting::Midweek => {
-                if let Some(w) = self.midweek_week(monday) {
-                    busy.extend(w.places().into_iter().filter(|(_, p)| *p == Some(person)).map(|(r, _)| w.role_label(r)));
-                }
-            }
-            Meeting::Weekend => {
-                if let Some(w) = self.weekend_week(monday) {
-                    busy.extend(w.places_with(&self.weekend_settings).into_iter().filter(|(_, p)| *p == Some(person)).map(|(r, _)| r.label().to_string()));
-                }
-            }
-        }
+        busy.extend(self.meeting_parts_of(monday, meeting, person));
+        let other = meeting.other();
+        let elsewhere: Vec<String> =
+            self.meeting_parts_of(monday, other, person).into_iter().chain(self.duty_roles_of(monday, other, person)).collect();
+        busy.extend(elsewhere.into_iter().map(|what| theo_i18n::tr!("service-duty-busy-other", meeting = other.label(), what = what)));
         busy
+    }
+
+    /// Something else at the same meeting (another duty or a part): they cannot do both.
+    fn busy_at_meeting(&self, monday: &str, meeting: Meeting, duty: u32, index: u8, person: u32) -> bool {
+        self.duty_places(monday, meeting).into_iter().any(|(d, i, p)| p == Some(person) && (d, i) != (duty, index)) || !self.meeting_parts_of(monday, meeting, person).is_empty()
     }
 
     /// When each person last had each duty type, and any duty, before `monday` (both meetings).
@@ -448,16 +530,22 @@ impl Directory {
         v
     }
 
-    /// Fills the empty duty places of the weeks with the first free candidate. Returns (filled,
-    /// still empty).
-    pub fn autofill_duties(&mut self, mondays: &[String], meeting: Meeting, weekday: i64) -> (usize, usize) {
+    /// Fills the empty places of a department in the weeks with the first free candidate.
+    /// Returns (filled, still empty); empty optional places are not counted as left.
+    pub fn autofill_duties(&mut self, mondays: &[String], meeting: Meeting, department: Department, weekday: i64) -> (usize, usize) {
         let (mut filled, mut left) = (0, 0);
         let mut order = mondays.to_vec();
         order.sort();
         for monday in order {
-            for (duty, index, _) in self.duty_places(&monday, meeting).into_iter().filter(|(_, _, p)| p.is_none()) {
-                match self.duty_candidates(&monday, meeting, duty, index, weekday).into_iter().find(Candidate::is_free) {
+            for (duty, index, _) in self.duty_places_in(&monday, meeting, department).into_iter().filter(|(_, _, p)| p.is_none()) {
+                let optional = self.duty_type(duty).is_some_and(|t| t.optional);
+                // Free people first; then people whose only other task is at the other meeting of
+                // the week (never two things at one meeting, never someone away).
+                let candidates = self.duty_candidates(&monday, meeting, duty, index, weekday);
+                let pick = candidates.iter().find(|c| c.is_free()).or_else(|| candidates.iter().find(|c| c.fit == Fit::Available && !self.busy_at_meeting(&monday, meeting, duty, index, c.person))).cloned();
+                match pick {
                     Some(c) if self.assign_duty(&monday, meeting, duty, index, Some(c.person)).is_ok() => filled += 1,
+                    _ if optional => {}
                     _ => left += 1,
                 }
             }
@@ -465,38 +553,105 @@ impl Directory {
         (filled, left)
     }
 
-    /// Empties every place of the weeks (meetings not sent keep nothing; sent ones show the change).
-    pub fn clear_duties(&mut self, mondays: &[String], meeting: Meeting) {
+    /// Empties every place of a department in the weeks (sent ones show the change).
+    pub fn clear_duties(&mut self, mondays: &[String], meeting: Meeting, department: Department) {
+        let ids: Vec<u32> = self.duty_types_of(department).iter().map(|t| t.id).collect();
         for m in self.duty_meetings.iter_mut().filter(|m| m.meeting == meeting && mondays.contains(&m.monday)) {
-            m.slots.clear();
+            m.slots.retain(|s| !ids.contains(&s.duty));
         }
     }
 
-    fn duty_roles(&self, monday: &str, meeting: Meeting) -> Vec<(u32, String)> {
-        self.duty_places(monday, meeting).into_iter().filter_map(|(d, i, p)| p.map(|p| (p, self.duty_label(d, i)))).collect()
+    fn duty_roles(&self, monday: &str, meeting: Meeting, department: Department) -> Vec<(u32, String)> {
+        self.duty_places_in(monday, meeting, department).into_iter().filter_map(|(d, i, p)| p.map(|p| (p, self.duty_label(d, i)))).collect()
     }
 
-    pub fn duty_status(&self, monday: &str, meeting: Meeting, weekday: i64) -> SendStatus {
-        let sent = self.duty_meeting(monday, meeting).and_then(|m| m.sent.as_ref());
-        scheduling::status(sent, &self.duty_roles(monday, meeting), self.no_duty_meeting(monday, meeting), &meeting_date(monday, weekday))
+    pub fn duty_status(&self, monday: &str, meeting: Meeting, department: Department, weekday: i64) -> SendStatus {
+        let sent = self.duty_meeting(monday, meeting).and_then(|m| m.sent_for(department));
+        scheduling::status(sent, &self.duty_roles(monday, meeting, department), self.no_duty_meeting(monday, meeting), &meeting_date(monday, weekday))
     }
 
-    /// Sends the duties of the weeks; only the people whose duties changed get a notice.
-    pub fn send_duties(&mut self, mondays: &[String], meeting: Meeting, weekday: i64) -> usize {
-        let todo: Vec<String> = mondays.iter().filter(|m| self.duty_status(m, meeting, weekday) != SendStatus::Sent).cloned().collect();
+    /// The weeks whose duties of a department changed since they were sent (or were never sent).
+    pub fn unsent_duties(&self, mondays: &[String], meeting: Meeting, department: Department, weekday: i64) -> Vec<String> {
+        mondays.iter().filter(|m| self.duty_status(m, meeting, department, weekday) != SendStatus::Sent).cloned().collect()
+    }
+
+    /// Sends a department's duties of the weeks; only the people whose duties changed get a
+    /// notice.
+    pub fn send_duties(&mut self, mondays: &[String], meeting: Meeting, department: Department, weekday: i64) -> usize {
+        let todo = self.unsent_duties(mondays, meeting, department, weekday);
         for monday in &todo {
-            let roles = self.duty_roles(monday, meeting);
-            let places = self.duty_places(monday, meeting).into_iter().filter_map(|(d, i, p)| p.map(|p| (format!("{d}:{i}"), p))).collect();
+            let roles = self.duty_roles(monday, meeting, department);
+            let places = self.duty_places_in(monday, meeting, department).into_iter().filter_map(|(d, i, p)| p.map(|p| (format!("{d}:{i}"), p))).collect();
             let no_meeting = self.no_duty_meeting(monday, meeting);
             let date = meeting_date(monday, weekday);
-            let (id, before) = {
+            let (record, before) = {
                 let m = self.duty_meeting_mut(monday, meeting);
-                (m.id, m.sent.clone())
+                (m.record(department), m.sent_for(department).cloned())
             };
-            let sent = self.send_plan(AssignmentKind::Duty, id, before.as_ref(), &date, no_meeting, roles, places, &theo_i18n::tr!("service-duties-notice-title", meeting = meeting.label()));
-            self.duty_meeting_mut(monday, meeting).sent = Some(sent);
+            let title = theo_i18n::tr!("service-duties-notice-title-department", meeting = meeting.label(), department = department.label());
+            let sent = self.send_plan(AssignmentKind::Duty, record, before.as_ref(), &date, no_meeting, roles, places, &title);
+            let m = self.duty_meeting_mut(monday, meeting);
+            m.sent_by.retain(|(d, _)| *d != department);
+            m.sent_by.push((department, sent));
         }
         todo.len()
+    }
+
+    /// (person, duties) of a department in the weeks from `from` to `to` (Mondays), most first;
+    /// people who may do one of its duties and had none are included with 0.
+    pub fn duties_per_person(&self, department: Department, from: &str, to: &str) -> Vec<(u32, usize)> {
+        let types: Vec<&DutyType> = self.duty_types_of(department);
+        let mut count: BTreeMap<u32, usize> = BTreeMap::new();
+        for p in self.people.iter().filter(|p| types.iter().any(|t| self.may_do_duty(t, p.id))) {
+            count.insert(p.id, 0);
+        }
+        for m in self.duty_meetings.iter().filter(|m| m.monday.as_str() >= from && m.monday.as_str() <= to) {
+            for (_, _, p) in self.duty_places_in(&m.monday, m.meeting, department) {
+                if let Some(p) = p {
+                    *count.entry(p).or_default() += 1;
+                }
+            }
+        }
+        let mut v: Vec<(u32, usize)> = count.into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v
+    }
+
+    /// (duty type, places filled, places needed) of a department in the weeks from `from` to `to`.
+    pub fn duties_per_type(&self, department: Department, from: &str, to: &str) -> Vec<(u32, usize, usize)> {
+        let mut out: Vec<(u32, usize, usize)> = self.duty_types_of(department).iter().map(|t| (t.id, 0, 0)).collect();
+        let mut mondays: Vec<&str> = self.duty_meetings.iter().map(|m| m.monday.as_str()).filter(|m| *m >= from && *m <= to).collect();
+        mondays.sort_unstable();
+        mondays.dedup();
+        for monday in mondays {
+            for meeting in Meeting::BOTH {
+                for (d, _, p) in self.duty_places_in(monday, meeting, department) {
+                    let optional = self.duty_type(d).is_some_and(|t| t.optional);
+                    if let Some(row) = out.iter_mut().find(|r| r.0 == d) {
+                        row.1 += usize::from(p.is_some());
+                        row.2 += usize::from(p.is_some() || !optional);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// When each person last had a duty of a department before `before` (`None`: never), for
+    /// "longest without".
+    pub fn duties_last(&self, department: Department, before: &str) -> BTreeMap<u32, String> {
+        let mut out: BTreeMap<u32, String> = BTreeMap::new();
+        for m in self.duty_meetings.iter().filter(|m| m.monday.as_str() < before) {
+            for (_, _, p) in self.duty_places_in(&m.monday, m.meeting, department) {
+                if let Some(p) = p {
+                    let last = out.entry(p).or_default();
+                    if *last < m.monday {
+                        *last = m.monday.clone();
+                    }
+                }
+            }
+        }
+        out
     }
 
     // ----- cleaning -----
@@ -552,10 +707,14 @@ impl Directory {
         if d.every_days == Some(0) {
             return Err(tr("service-error-maintenance-every"));
         }
-        let people = d.people.iter().copied().filter(|p| self.person(*p).is_some_and(|x| x.moved_away.is_none())).collect();
+        // Only people with the Maintenance privilege look after tasks.
+        let allowed = self.maintenance_people();
+        let people = d.people.iter().copied().filter(|p| allowed.contains(p)).collect();
+        let category = d.category.filter(|c| self.maintenance_settings.categories.iter().any(|x| x.id == *c));
+        let labels = d.labels.iter().copied().filter(|l| self.maintenance_settings.labels.iter().any(|x| x.id == *l)).collect();
         let new_id = id.unwrap_or_else(|| self.maintenance_tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1);
         let last_done = self.maintenance_task(new_id).and_then(|t| t.last_done.clone());
-        let t = MaintenanceTask { id: new_id, title: title.into(), notes: Some(d.notes.trim().to_string()).filter(|n| !n.is_empty()), every_days: d.every_days, due, last_done, people };
+        let t = MaintenanceTask { id: new_id, title: title.into(), notes: Some(d.notes.trim().to_string()).filter(|n| !n.is_empty()), every_days: d.every_days, due, last_done, people, category, labels };
         match self.maintenance_tasks.iter_mut().find(|x| x.id == new_id) {
             Some(slot) => *slot = t,
             None => self.maintenance_tasks.push(t),
@@ -575,11 +734,16 @@ impl Directory {
         }
     }
 
-    /// Tasks due on or before `today`, the most overdue first.
+    /// Open tasks due on or before `today` (reports counted), the most overdue first.
     pub fn maintenance_due(&self, today: &str) -> Vec<&MaintenanceTask> {
-        let mut v: Vec<&MaintenanceTask> = self.maintenance_tasks.iter().filter(|t| t.due.as_deref().is_some_and(|d| d <= today)).collect();
-        v.sort_by(|a, b| a.due.cmp(&b.due));
-        v
+        let mut v: Vec<(&MaintenanceTask, String)> = self
+            .maintenance_tasks
+            .iter()
+            .filter(|t| self.maintenance_state(t.id, today) != crate::maintenance::TaskState::Done)
+            .filter_map(|t| self.maintenance_next(t.id).filter(|d| d.as_str() <= today).map(|d| (t, d)))
+            .collect();
+        v.sort_by(|a, b| a.1.cmp(&b.1));
+        v.into_iter().map(|(t, _)| t).collect()
     }
 }
 
@@ -604,9 +768,13 @@ mod tests {
     #[test]
     fn duty_types_are_data_and_checked() {
         let mut d = setup();
-        assert_eq!(d.duty_types_of(Department::AudioVideo).len(), 5);
+        assert_eq!(d.duty_types_of(Department::AudioVideo).len(), 3);
+        // Attendants: hall, entrance and an optional Zoom attendant.
+        let att = d.duty_types_of(Department::Attendants);
+        assert_eq!(att.len(), 3);
+        assert_eq!(att.iter().filter(|t| t.optional).count(), 1);
         let sister = d.people.iter().find(|p| p.gender == crate::people::Gender::Female).map(|p| p.id).unwrap_or(0);
-        let draft = DutyTypeDraft { department: Department::AudioVideo, name: "Sign language".into(), slots: 1, eligible: Eligibility::People(vec![sister, 999]), midweek: true, weekend: true };
+        let draft = DutyTypeDraft { department: Department::AudioVideo, name: "Sign language".into(), slots: 1, eligible: Eligibility::People(vec![sister, 999]), midweek: true, weekend: true, optional: false };
         let id = d.save_duty_type(None, &draft).unwrap_or(0);
         assert_eq!(d.duty_type(id).map(|t| t.eligible.clone()), Some(Eligibility::People(vec![sister])));
         assert!(d.save_duty_type(None, &DutyTypeDraft { name: " sign LANGUAGE ".into(), ..draft.clone() }).is_err());
@@ -615,7 +783,7 @@ mod tests {
         assert!(d.save_duty_type(None, &DutyTypeDraft { name: "x".into(), department: Department::Cleaning, ..draft.clone() }).is_err());
         // Moving it up puts it before the last default type.
         d.move_duty_type(id, -1);
-        assert_eq!(d.duty_types_of(Department::AudioVideo).iter().map(|t| t.name.as_str()).nth(4), Some("Sign language"));
+        assert_eq!(d.duty_types_of(Department::AudioVideo).iter().map(|t| t.name.as_str()).nth(2), Some("Sign language"));
         // Only the people on the list may do it.
         assert!(d.assign_duty("2026-12-07", Meeting::Midweek, id, 0, Some(sister)).is_ok());
         let other = d.people.iter().find(|p| p.id != sister).map(|p| p.id).unwrap_or(0);
@@ -626,7 +794,10 @@ mod tests {
     fn autofill_fills_each_meeting_without_doubles_and_sends() {
         let mut d = setup();
         let weeks: Vec<String> = ["2026-12-07", "2026-12-14"].iter().map(|s| s.to_string()).collect();
-        let (filled, _) = d.autofill_duties(&weeks, Meeting::Midweek, THURSDAY);
+        let mut filled = 0;
+        for department in Department::SCHEDULED {
+            filled += d.autofill_duties(&weeks, Meeting::Midweek, department, THURSDAY).0;
+        }
         assert!(filled > 0);
         for w in &weeks {
             let people: Vec<u32> = d.duty_places(w, Meeting::Midweek).iter().filter_map(|(_, _, p)| *p).collect();
@@ -638,15 +809,36 @@ mod tests {
                 }
             }
         }
-        assert_eq!(d.send_duties(&weeks, Meeting::Midweek, THURSDAY), 2);
-        assert_eq!(d.duty_status(&weeks[0], Meeting::Midweek, THURSDAY), SendStatus::Sent);
-        let (duty, index, person) = d.duty_places(&weeks[0], Meeting::Midweek).into_iter().find(|(_, _, p)| p.is_some()).unwrap_or_default();
+        // Each department sends its own: attendants are not sent with audio and video.
+        assert_eq!(d.send_duties(&weeks, Meeting::Midweek, Department::AudioVideo, THURSDAY), 2);
+        assert_eq!(d.duty_status(&weeks[0], Meeting::Midweek, Department::AudioVideo, THURSDAY), SendStatus::Sent);
+        assert_ne!(d.duty_status(&weeks[0], Meeting::Midweek, Department::Attendants, THURSDAY), SendStatus::Sent);
+        let (duty, index, person) = d.duty_places_in(&weeks[0], Meeting::Midweek, Department::AudioVideo).into_iter().find(|(_, _, p)| p.is_some()).unwrap_or_default();
         let person = person.unwrap_or(0);
         assert!(d.my_notices(person).iter().any(|n| n.kind == NoticeKind::New && n.what == AssignmentKind::Duty));
         assert!(d.all_my_assignments(person).iter().any(|a| a.kind == AssignmentKind::Duty && a.date == "2026-12-10"));
         // A change after sending shows as changed.
         let _ = d.assign_duty(&weeks[0], Meeting::Midweek, duty, index, None);
-        assert_eq!(d.duty_status(&weeks[0], Meeting::Midweek, THURSDAY), SendStatus::Changed);
+        assert_eq!(d.duty_status(&weeks[0], Meeting::Midweek, Department::AudioVideo, THURSDAY), SendStatus::Changed);
+        // Statistics count the department's places.
+        assert!(d.duties_per_person(Department::AudioVideo, &weeks[0], &weeks[1]).iter().any(|(_, n)| *n > 0));
+        assert!(d.duties_per_type(Department::AudioVideo, &weeks[0], &weeks[1]).iter().all(|(_, f, n)| f <= n));
+    }
+
+    #[test]
+    fn busy_counts_the_other_meeting_of_the_week_and_optional_places_are_not_missing() {
+        let mut d = setup();
+        let week = "2026-12-07".to_string();
+        d.add_weekend_week(&week, 6);
+        let audio = d.duty_types_of(Department::AudioVideo)[0].id;
+        let candidate = d.duty_candidates(&week, Meeting::Midweek, audio, 0, THURSDAY).first().map(|c| c.person).unwrap_or(0);
+        d.assign_weekend(&week, crate::weekend::WeRole::WtReader, Some(candidate));
+        let again = d.duty_candidates(&week, Meeting::Midweek, audio, 0, THURSDAY);
+        let busy = again.iter().find(|c| c.person == candidate).map(|c| c.busy.clone()).unwrap_or_default();
+        assert!(busy.iter().any(|b| b.contains("Weekend meeting")), "{busy:?}");
+        // The optional Zoom attendant left empty is not needed.
+        let (_, needed) = d.duty_filled(&week, Meeting::Midweek, Department::Attendants);
+        assert_eq!(needed, 2);
     }
 
     #[test]
@@ -662,7 +854,7 @@ mod tests {
     fn cleaning_goes_round_the_groups() {
         let mut d = setup();
         let groups: Vec<u32> = d.groups.iter().map(|g| g.id).take(2).collect();
-        assert!(d.set_cleaning(CleaningSettings { groups: groups.clone(), start: Some("2026-12-09".into()), weeks_each: 2, overrides: vec![] }).is_ok());
+        assert!(d.set_cleaning(CleaningSettings { groups: groups.clone(), start: Some("2026-12-09".into()), weeks_each: 2, overrides: vec![], ..Default::default() }).is_ok());
         assert_eq!(d.cleaning.start.as_deref(), Some("2026-12-07"));
         assert_eq!(d.cleaning_group("2026-11-30"), None);
         assert_eq!(d.cleaning_group("2026-12-07"), groups.first().copied());

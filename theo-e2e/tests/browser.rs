@@ -93,6 +93,12 @@ fn every_page_opens_with_its_texts() -> Result<(), String> {
         "/app/users/permissions",
         "/app/users/moved-away",
         "/app/meetings/midweek",
+        "/app/meetings/weekend",
+        "/app/departments/audio-video",
+        "/app/departments/attendants",
+        "/app/departments/microphones",
+        "/app/departments/cleaning",
+        "/app/departments/maintenance",
         "/app/meetings/attendance",
         "/app/meetings/events",
         "/app/ministry/reports",
@@ -621,9 +627,15 @@ fn the_timer_notification_follows_the_timer() -> Result<(), String> {
     let first_button = "navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'theo-timer' })).then(n => n.length ? n[0].actions.map(a => a.action).join(',') : '')";
     b.go("/app/me/ministry/timer")?; // starts the timer (the installed app's shortcut)
     b.wait(&format!("{first_button}.then(a => a.startsWith('pause'))"), 15).map_err(|e| format!("no notification with Pause: {e}"))?;
+    // Let it count a little: paused at 0 seconds the timer is empty, and its notification closes.
+    std::thread::sleep(std::time::Duration::from_millis(2_000));
     // The service worker passes the notification's Pause to the open app.
     b.eval("navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { theoTimer: 'pause' } })); true")?;
-    b.wait(&format!("{first_button}.then(a => a.startsWith('resume'))"), 15).map_err(|e| format!("Pause did not become Resume: {e}"))?;
+    if let Err(e) = b.wait(&format!("{first_button}.then(a => a.startsWith('resume'))"), 15) {
+        let paused = b.eval("document.body.innerText.includes('Paused')")?;
+        let buttons = b.eval(first_button)?;
+        return Err(format!("Pause did not become Resume (page paused: {paused}, buttons now: {buttons}): {e}"));
+    }
     b.wait("document.body.innerText.includes('Paused')", 10)?;
     // With the app closed, the service worker opens the action's page: Delete closes it all.
     b.go("/app/me/ministry/timer/delete")?;
@@ -660,10 +672,9 @@ fn a_custom_task_is_scheduled() -> Result<(), String> {
     b.wait("!document.querySelector('[role=dialog]')", 10)?;
     b.wait("document.body.innerText.includes('Hall cleaning') && document.body.innerText.includes('Every week') && document.body.innerText.includes('10:00')", 10)
         .map_err(|e| format!("the card does not show the schedule: {e}"))?;
-    // In the home page's My assignments widget.
-    b.go("/app")?;
-    b.wait("[...document.querySelectorAll('[data-placed]')].some(w => w.innerText.startsWith('My assignments') && w.innerText.includes('Hall cleaning'))", 10)
-        .map_err(|e| format!("the task is not in My assignments: {e}"))?;
+    // In My assignments (the home widget shows only as many as fit).
+    b.go("/app/me/assignments")?;
+    b.wait("document.body.innerText.includes('Hall cleaning')", 10).map_err(|e| format!("the task is not in My assignments: {e}"))?;
     Ok(())
 }
 
@@ -721,6 +732,208 @@ fn a_reminder_shows_before_an_assignment() -> Result<(), String> {
     let Some((id, _)) = b.sw_registrations.first().cloned() else { return Err("no service worker registration".into()) };
     b.call("ServiceWorker.dispatchPeriodicSyncEvent", serde_json::json!({ "origin": url, "registrationId": id, "tag": "theo-reminders" }))?;
     b.wait(reminder, 15).map_err(|e| format!("the service worker did not show the reminder: {e}"))?;
+    Ok(())
+}
+
+/// The weekend meeting page: the week with its public talk and study, a place chosen in the
+/// dialog, the talk changed to a visiting speaker (which brings a hospitality place), the month,
+/// and sending the week.
+#[test]
+fn the_weekend_meeting_is_planned_and_sent() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1400)?;
+    b.go("/app/meetings/weekend")?;
+    b.wait("document.body.innerText.includes('Watchtower Study') && document.body.innerText.includes('Public talk')", 15)
+        .map_err(|e| format!("the week is not shown: {e}"))?;
+    // Choose the reader in the dialog (the first candidate).
+    b.eval("[...document.querySelectorAll('main button')].find(x => x.innerText.toLowerCase().startsWith('reader')).click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog] input[type=radio]')", 10)?;
+    let reader = b.eval("(() => { const r = [...document.querySelectorAll('[role=dialog] input[type=radio]')].find(i => !i.checked && i.id.indexOf('none') < 0); const name = r.closest('label').innerText.split(String.fromCharCode(10))[0]; r.click(); return name; })()")?;
+    let reader = reader.as_str().unwrap_or_default().to_string();
+    b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    b.wait(&format!("document.body.innerText.includes({reader:?})"), 10).map_err(|e| format!("the reader is not shown: {e}"))?;
+    // The talk: a visiting speaker with talk 12; a hospitality place appears.
+    b.click("Talk and speaker")?;
+    b.wait("!!document.querySelector('[role=dialog]')", 10)?;
+    b.click("Visiting speaker")?;
+    b.wait("[...document.querySelectorAll('[role=dialog] select')].length >= 2", 10)?;
+    b.eval("(() => { const s = document.querySelectorAll('[role=dialog] select')[0]; s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    b.type_into("[role=dialog] input[type=number]", 0, "12")?;
+    b.click("Save")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("the talk was not saved: {e}"))?;
+    b.wait("document.body.innerText.includes('Talk 12') && document.body.innerText.toLowerCase().includes('hospitality')", 10)
+        .map_err(|e| format!("the talk or the hospitality place is not shown: {e}"))?;
+    // The month lists the meetings.
+    b.click("Month")?;
+    b.wait("[...document.querySelectorAll('main')].some(m => (m.innerText.match(/Open the week/g) || []).length >= 4)", 10)
+        .map_err(|e| format!("the month does not list the meetings: {e}"))?;
+    // Send the week.
+    b.click("Week")?;
+    b.wait("[...document.querySelectorAll('button')].some(x => x.innerText.trim().startsWith('Send ('))", 10)?;
+    b.eval("[...document.querySelectorAll('button')].find(x => x.innerText.trim().startsWith('Send (')).click(); true")?;
+    b.wait("!!document.querySelector('[role=alertdialog], [role=dialog]')", 10)?;
+    b.eval("[...document.querySelectorAll('[role=alertdialog] button, [role=dialog] button')].filter(x => x.innerText.trim() === 'Send').pop().click(); true")?;
+    b.wait("document.body.innerText.includes('Sent')", 10).map_err(|e| format!("the week was not sent: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("page errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Audio, video and stage: both meetings of the week, a place chosen with the candidates, and the
+/// department's duties sent on their own.
+#[test]
+fn a_department_plans_and_sends_its_duties() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1400)?;
+    b.go("/app/departments/audio-video")?;
+    b.wait("document.body.innerText.includes('Midweek meeting') && document.body.innerText.includes('Weekend meeting') && document.body.innerText.includes('Audio')", 15)
+        .map_err(|e| format!("the week is not shown: {e}"))?;
+    // Next week: choose the video place.
+    b.eval("document.querySelector('button[aria-label=\"Next week\"]').click(); true")?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    b.eval("[...document.querySelectorAll('main button')].find(x => x.innerText.toLowerCase().startsWith('video')).click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog] input[type=radio]')", 10)?;
+    b.eval("[...document.querySelectorAll('[role=dialog] input[type=radio]')].find(i => !i.checked && i.id.indexOf('none') < 0).click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    // Send: the button counts the meetings to send.
+    b.wait("[...document.querySelectorAll('button')].some(x => x.innerText.trim().startsWith('Send ('))", 10).map_err(|e| format!("nothing to send: {e}"))?;
+    b.eval("[...document.querySelectorAll('button')].find(x => x.innerText.trim().startsWith('Send (')).click(); true")?;
+    b.wait("!!document.querySelector('[role=alertdialog], [role=dialog]')", 10)?;
+    b.eval("[...document.querySelectorAll('[role=alertdialog] button, [role=dialog] button')].filter(x => x.innerText.trim() === 'Send').pop().click(); true")?;
+    b.wait("document.body.innerText.includes('sent.')", 10).map_err(|e| format!("not sent: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("page errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Cleaning: the month's times from the schedules, and a new schedule (every second Monday, any
+/// publisher three at a time).
+#[test]
+fn cleaning_schedules_give_times() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1500)?;
+    b.go("/app/departments/cleaning")?;
+    b.wait("document.body.innerText.includes('After the meetings')", 15).map_err(|e| format!("no cleaning times: {e}"))?;
+    b.click("Add a schedule")?;
+    b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
+    b.type_into("[role=dialog] input[type=text]", 0, "Windows")?;
+    b.click("Every few weeks")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    b.eval("(() => { const s = [...document.querySelectorAll('[role=dialog] select')]; s[0].value = '2'; s[0].dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    b.eval("(() => { const s = [...document.querySelectorAll('[role=dialog] select')]; s[1].value = '0'; s[1].dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
+    b.click("Anyone")?;
+    b.click("Save")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("the schedule was not saved: {e}"))?;
+    b.click("Schedules")?;
+    b.wait("document.body.innerText.includes('Windows') && document.body.innerText.includes('Every 2 weeks on')", 10).map_err(|e| format!("the schedule is not listed: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("page errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Maintenance: tasks by category, an overdue task; its person reports from My assignments (a
+/// note is required when not finished), and a done report moves a repeating task to its next
+/// date.
+#[test]
+fn a_maintenance_task_is_reported_from_my_assignments() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1400)?;
+    b.go("/app/departments/maintenance")?;
+    b.wait("document.body.innerText.includes('Safety') && document.body.innerText.includes('Check the fire extinguishers') && document.body.innerText.includes('Overdue since')", 15)
+        .map_err(|e| format!("the tasks are not shown: {e}"))?;
+    b.go("/app/me/assignments")?;
+    b.wait("document.body.innerText.includes('Maintenance tasks')", 10).map_err(|e| format!("no maintenance card: {e}"))?;
+    b.eval("[...document.querySelectorAll('main button')].find(x => x.innerText.includes('Check the fire extinguishers')).click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog] textarea')", 10)?;
+    // Not finished without a note: refused.
+    b.click("I could not finish it")?;
+    b.click("Save")?;
+    b.wait("!!document.querySelector('[role=dialog]') && document.body.innerText.includes('Say what is missing')", 10).map_err(|e| format!("a missing note was accepted: {e}"))?;
+    // Done.
+    b.click("I did it")?;
+    b.click("Save")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    // It repeats every 180 days: done now, it is due again later and no longer overdue.
+    b.go("/app/departments/maintenance")?;
+    b.wait("document.body.innerText.includes('Check the fire extinguishers') && !document.body.innerText.includes('Overdue since') && document.body.innerText.includes('Due on')", 10)
+        .map_err(|e| format!("the task is still overdue: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("page errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Assigning a territory chooses the publisher with search and filters, like other assignments.
+#[test]
+fn a_territory_is_assigned_with_the_people_filters() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1400)?;
+    let mut found = false;
+    for id in 1..=12 {
+        b.go(&format!("/app/ministry/territories/{id}"))?;
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        if b.eval("[...document.querySelectorAll('main button')].some(x => x.innerText.trim().startsWith('Assign'))")?.as_bool() == Some(true) {
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err("no available territory".into());
+    }
+    b.eval("[...document.querySelectorAll('main button')].find(x => x.innerText.trim().startsWith('Assign')).click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog] input[type=search]')", 10).map_err(|e| format!("no search in the assign dialog: {e}"))?;
+    let before = b.eval("document.querySelectorAll('[role=dialog] input[type=radio]').length")?.as_u64().unwrap_or(0);
+    b.type_into("[role=dialog] input[type=search]", 0, "Garcia")?;
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let after = b.eval("document.querySelectorAll('[role=dialog] input[type=radio]').length")?.as_u64().unwrap_or(0);
+    if !(after > 0 && after < before) {
+        return Err(format!("the search did not narrow the list: {before} to {after}"));
+    }
+    b.eval("document.querySelector('[role=dialog] input[type=radio]').click(); true")?;
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].filter(x => x.innerText.trim() === 'Assign').pop().click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("not assigned: {e}"))?;
+    b.wait("document.body.innerText.includes('Garcia')", 10)?;
+    Ok(())
+}
+
+/// The home widgets use real data: this week's duties with the people of the plan, and the
+/// attendance averages written on the bars.
+#[test]
+fn home_widgets_show_real_duties_and_attendance_numbers() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1440, 2200)?;
+    let duties = b.eval("(() => { const w = [...document.querySelectorAll('[data-placed]')].find(w => w.innerText.startsWith('Duties this week')); return w ? w.innerText : ''; })()")?;
+    let duties = duties.as_str().unwrap_or_default().to_string();
+    if !duties.contains("Audio, video and stage") || duties.contains("J. Smith") {
+        return Err(format!("the duties widget is not the plan: {duties:?}"));
+    }
+    let numbers = b.eval("(() => { const w = [...document.querySelectorAll('[data-placed]')].find(w => w.innerText.startsWith('Meeting attendance')); if (!w) return -1; return [...w.querySelectorAll('span')].filter(s => s.innerText.trim() !== '' && !isNaN(Number(s.innerText.trim()))).length; })()")?;
+    if numbers.as_i64().unwrap_or(0) < 1 {
+        return Err(format!("no numbers on the attendance bars ({numbers})"));
+    }
     Ok(())
 }
 

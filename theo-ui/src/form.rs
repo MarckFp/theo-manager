@@ -730,7 +730,7 @@ if (input && !input.dataset.picker) {
 await new Promise(() => {});
 "#;
 
-/// Bytes from lowercase hex (`None` if it is not hex).
+/// Bytes from hex text in lower case (`None` if it is not hex).
 fn from_hex(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) {
         return None;

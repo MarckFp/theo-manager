@@ -333,3 +333,19 @@ reports-timer-notification-auto = Nach 24 Stunden von selbst gestoppt bei { $tim
 
 reports-assignment-task = Aufgabe
 reports-assignment-until = bis { $date }
+
+# Departments (duties, cleaning, maintenance)
+reports-assignment-cleaning = Reinigung
+reports-assignment-maintenance = Instandhaltung
+reports-assignment-overdue = { $title } · überfällig seit { $date }
+reports-maintenance-tasks = Instandhaltungsaufgaben
+reports-maintenance-tasks-help = Erzähl, wie es lief: Die Aufgabe bleibt offen, bis jemand sie als erledigt meldet.
+reports-maintenance-report = Berichten
+reports-maintenance-report-help = Konntest du sie erledigen? Wenn nicht, sag, was fehlt; die Aufgabe bleibt offen.
+reports-maintenance-could = Ich habe sie erledigt
+reports-maintenance-could-not = Ich konnte sie nicht fertigstellen
+reports-maintenance-note-help-done = Optional.
+reports-maintenance-note-help-open = Pflicht: was fehlt oder was passiert ist.
+reports-maintenance-reported-done = Danke: Die Aufgabe ist erledigt.
+reports-maintenance-reported-open = Danke: Die Aufgabe bleibt mit deiner Notiz offen.
+reports-no-duties-week = Diese Woche sind keine Aufgaben eingeteilt.

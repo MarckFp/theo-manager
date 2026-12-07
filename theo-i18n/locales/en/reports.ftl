@@ -333,3 +333,19 @@ reports-timer-notification-auto = Stopped by itself after 24 hours at { $time }
 
 reports-assignment-task = Task
 reports-assignment-until = until { $date }
+
+# Departments (duties, cleaning, maintenance)
+reports-assignment-cleaning = Cleaning
+reports-assignment-maintenance = Maintenance
+reports-assignment-overdue = { $title } · overdue since { $date }
+reports-maintenance-tasks = Maintenance tasks
+reports-maintenance-tasks-help = Tell how it went: the task stays open until someone reports it done.
+reports-maintenance-report = Report
+reports-maintenance-report-help = Could you do it? If not, say what is missing; the task stays open.
+reports-maintenance-could = I did it
+reports-maintenance-could-not = I could not finish it
+reports-maintenance-note-help-done = Optional.
+reports-maintenance-note-help-open = Required: what is missing or what happened.
+reports-maintenance-reported-done = Thank you: the task is done.
+reports-maintenance-reported-open = Thank you: the task stays open with your note.
+reports-no-duties-week = No duties assigned this week.

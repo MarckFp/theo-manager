@@ -116,6 +116,28 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_holds_every_collection_and_the_departments() {
+        let dir = crate::mock::demo_directory(40);
+        let backup = Backup::new(details(), dir.clone());
+        // Every collection of the congregation is a field of the backup's data.
+        let json = serde_json::to_value(&backup.directory).unwrap_or_default();
+        let fields: Vec<&str> = json.as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
+        for c in theo_core::collections::COLLECTIONS.iter().filter(|c| c.name != theo_core::collections::DETAILS) {
+            assert!(fields.contains(&c.name), "{} is not in backups", c.name);
+        }
+        // What the demo fills in comes back: users and privileges, territories, every department.
+        let back = open(&seal(&backup, "pw", FAST).unwrap_or_default(), "pw").map(|b| b.directory).unwrap_or_default();
+        assert!(back.people.iter().any(|p| !p.privileges.is_empty()));
+        assert!(!back.territories.is_empty() && !back.territory_assignments.is_empty());
+        assert!(!back.duty_types.is_empty() && !back.duty_meetings.is_empty());
+        assert!(back.duty_meetings.iter().any(|m| !m.sent_by.is_empty()));
+        assert!(!back.cleaning.schedules.is_empty());
+        assert!(!back.maintenance_tasks.is_empty() && !back.maintenance_settings.categories.is_empty() && !back.maintenance_reports.is_empty());
+        assert!(!back.custom_tasks.is_empty() && !back.weekend_weeks.is_empty() && !back.midweek_weeks.is_empty());
+        assert_eq!(back, dir);
+    }
+
+    #[test]
     fn a_backup_restores_everything_with_the_right_password() {
         let dir = crate::mock::demo_directory(40);
         let sealed = seal(&Backup::new(details(), dir.clone()), "demo", FAST).unwrap_or_default();

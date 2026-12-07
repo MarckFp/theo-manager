@@ -101,12 +101,14 @@ pub enum Privilege {
     FieldServiceMeeting,
     PublicWitnessing,
     ElderlyCare,
+    /// Kingdom Hall maintenance tasks (only people with it take part).
+    Maintenance,
 }
 
 use Privilege as P;
 
 /// (privilege, stored value, section, rule), in display order.
-const TABLE: [(Privilege, &str, Section, Rule); 33] = [
+const TABLE: [(Privilege, &str, Section, Rule); 34] = [
     (P::Prayer, "prayer", Section::BothMeetings, Rule::BaptisedMale),
     (P::MidweekChairman, "mw-chairman", Section::Midweek, Rule::BaptisedMale),
     (P::AuxiliaryChairman, "aux-chairman", Section::Midweek, Rule::BaptisedMale),
@@ -136,6 +138,7 @@ const TABLE: [(Privilege, &str, Section, Rule); 33] = [
     (P::Video, "video", Section::Duties, Rule::Baptised),
     (P::Microphones, "microphones", Section::Duties, Rule::Baptised),
     (P::Cleaning, "cleaning", Section::Duties, Rule::Anyone),
+    (P::Maintenance, "maintenance", Section::Duties, Rule::Anyone),
     (P::Hospitality, "hospitality", Section::Other, Rule::Baptised),
     (P::FieldServiceMeeting, "fs-meeting", Section::Other, Rule::Baptised),
     (P::PublicWitnessing, "public-witnessing", Section::Other, Rule::Baptised),
@@ -183,6 +186,7 @@ impl Privilege {
             P::Video => tr("people-privilege-video"),
             P::Microphones => tr("people-privilege-microphones"),
             P::Cleaning => tr("people-privilege-cleaning"),
+            P::Maintenance => tr("people-privilege-maintenance"),
             P::Hospitality => tr("people-privilege-hospitality"),
             P::FieldServiceMeeting => tr("common-meeting-for-field-service"),
             P::PublicWitnessing => tr("common-public-witnessing"),
@@ -264,7 +268,7 @@ mod tests {
         // Duties: baptised publishers, brothers and sisters.
         assert!(P::Audio.allowed_for(T::RegularPioneer, f));
         assert!(!P::Audio.allowed_for(T::UnbaptisedPublisher, m));
-        assert_eq!(Privilege::all().count(), 33);
+        assert_eq!(Privilege::all().count(), 34);
     }
 
     #[test]

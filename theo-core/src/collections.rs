@@ -68,6 +68,8 @@ pub const COLLECTIONS: &[Collection] = &[
     c("duty_meetings", SCHEDULE),
     c("cleaning", SCHEDULE),
     c("maintenance_tasks", SCHEDULE),
+    c("maintenance_settings", SCHEDULE),
+    c("maintenance_reports", SCHEDULE),
     // Territories (M-07).
     c("territories", TERRITORIES),
     c("territory_assignments", TERRITORIES),
@@ -123,6 +125,8 @@ pub fn label(collection: &str) -> String {
         "duty_meetings" => tr("settings-collection-duty-meetings"),
         "cleaning" => tr("settings-collection-cleaning"),
         "maintenance_tasks" => tr("settings-collection-maintenance-tasks"),
+        "maintenance_settings" => tr("settings-collection-maintenance-settings"),
+        "maintenance_reports" => tr("settings-collection-maintenance-reports"),
         "territories" => tr("settings-collection-territories"),
         "territory_assignments" => tr("settings-collection-territory-assignments"),
         "territory_settings" => tr("settings-collection-territory-settings"),

@@ -19,6 +19,10 @@ pub enum AssignmentKind {
     OutgoingTalk,
     /// A custom task on set days (Departments › Custom tasks).
     CustomTask,
+    /// A cleaning time (Departments › Cleaning): for the group's members or the people chosen.
+    Cleaning,
+    /// An open maintenance task the person looks after (Departments › Maintenance).
+    Maintenance,
 }
 
 impl AssignmentKind {
@@ -31,6 +35,8 @@ impl AssignmentKind {
             AssignmentKind::Duty => "reports-assignment-duty",
             AssignmentKind::OutgoingTalk => "reports-assignment-outgoing-talk",
             AssignmentKind::CustomTask => "reports-assignment-task",
+            AssignmentKind::Cleaning => "reports-assignment-cleaning",
+            AssignmentKind::Maintenance => "reports-assignment-maintenance",
         })
     }
 }
@@ -127,12 +133,18 @@ impl Directory {
             (!s.no_meeting && !roles.is_empty()).then(|| Assignment { kind: what, record: id, date: s.date.clone(), time, detail: roles.join(", ") })
         };
         v.extend(self.weekend_weeks.iter().filter_map(|w| w.sent.as_ref().and_then(|s| sent(AssignmentKind::WeekendMeeting, w.id, s, None))));
-        v.extend(self.duty_meetings.iter().filter_map(|m| {
-            m.sent.as_ref().and_then(|s| sent(AssignmentKind::Duty, m.id, s, None)).map(|mut a| {
+        // Duties: each department sends its own; older meetings were sent all together.
+        for m in &self.duty_meetings {
+            let plans: Vec<(u32, &crate::scheduling::SentPlan)> = if m.sent_by.is_empty() {
+                m.sent.iter().map(|s| (m.id, s)).collect()
+            } else {
+                m.sent_by.iter().map(|(d, s)| (m.record(*d), s)).collect()
+            };
+            v.extend(plans.into_iter().filter_map(|(record, s)| sent(AssignmentKind::Duty, record, s, None)).map(|mut a| {
                 a.detail = format!("{} · {}", m.meeting.label(), a.detail);
                 a
-            })
-        }));
+            }));
+        }
         v.extend(self.outgoing_talks.iter().filter_map(|t| t.sent.as_ref().and_then(|s| sent(AssignmentKind::OutgoingTalk, t.id, s, t.time.clone()))));
         // Custom tasks on set days: each time from a year ago to half a year ahead (a repeat may
         // have no end).
@@ -151,6 +163,34 @@ impl Directory {
                 // The start hour orders the day; the detail shows both hours.
                 v.push(Assignment { kind: AssignmentKind::CustomTask, record: t.id, date: from, time: schedule.start.clone(), detail });
             }
+        }
+        // Cleaning: the times the person cleans (not cancelled, not away), same window.
+        for t in self.cleaning_times(&first, &last).into_iter().filter(|t| !t.cancelled && t.people.contains(&person) && !t.away.contains(&person)) {
+            let Some(s) = self.cleaning_schedule(t.schedule) else { continue };
+            let mut detail = s.name.clone();
+            if let Some(g) = t.group.and_then(|g| self.groups.iter().find(|x| x.id == g)) {
+                detail = format!("{detail} · {}", g.name);
+            }
+            v.push(Assignment { kind: AssignmentKind::Cleaning, record: s.id, date: t.date, time: s.time.clone(), detail });
+        }
+        // Maintenance: the open tasks the person looks after, on their date (an overdue task
+        // stays on today, so it is not lost among past assignments).
+        for task in self.maintenance_tasks.iter().filter(|t| t.people.contains(&person)) {
+            if self.maintenance_state(task.id, &today) == crate::maintenance::TaskState::Done {
+                continue;
+            }
+            let next = self.maintenance_next(task.id);
+            let overdue = next.as_deref().is_some_and(|d| d < today.as_str());
+            let date = match &next {
+                Some(d) if !overdue => d.clone(),
+                _ => today.clone(),
+            };
+            let detail = if overdue {
+                theo_i18n::tr!("reports-assignment-overdue", title = task.title.as_str(), date = next.clone().unwrap_or_default())
+            } else {
+                task.title.clone()
+            };
+            v.push(Assignment { kind: AssignmentKind::Maintenance, record: task.id, date, time: None, detail });
         }
         v.sort_by(|a, b| (&a.date, &a.time).cmp(&(&b.date, &b.time)));
         v

@@ -384,6 +384,18 @@ impl Directory {
         (filled, left)
     }
 
+    /// Empties every place of the weeks except the public talk (speaker, talk number and
+    /// hospitality stay: they are arranged with the speakers).
+    pub fn clear_weekend(&mut self, mondays: &[String]) {
+        for w in self.weekend_weeks.iter_mut().filter(|w| mondays.contains(&w.monday)) {
+            w.chairman = None;
+            w.opening_prayer = None;
+            w.wt_conductor = None;
+            w.wt_reader = None;
+            w.closing_prayer = None;
+        }
+    }
+
     pub fn weekend_status(&self, w: &WeekendWeek, weekday: i64) -> SendStatus {
         scheduling::status(w.sent.as_ref(), &w.roles_with(&self.weekend_settings), w.no_meeting, &meeting_date(&w.monday, weekday))
     }
@@ -526,6 +538,11 @@ mod tests {
         let chairman = d.weekend_week(&weeks[0]).and_then(|w| w.chairman).unwrap_or(0);
         assert!(d.my_notices(chairman).iter().any(|n| n.kind == NoticeKind::New && n.what == AssignmentKind::WeekendMeeting));
         assert!(d.unsent_weekend(&weeks, SUNDAY).is_empty());
+        // Clearing keeps the talk, and the cleared week is changed (not sent).
+        let speaker_before = d.weekend_week(&weeks[1]).and_then(|w| w.speaker);
+        d.clear_weekend(&weeks[1..]);
+        assert!(d.weekend_week(&weeks[1]).is_some_and(|w| w.chairman.is_none() && w.wt_conductor.is_none() && w.speaker == speaker_before));
+        assert_eq!(d.unsent_weekend(&weeks, SUNDAY), vec![weeks[1].clone()]);
         assert!(d.all_my_assignments(chairman).iter().any(|a| a.kind == AssignmentKind::WeekendMeeting && a.date == "2026-12-13"));
         // The talk history sees talks of planned weeks.
         let local = with(&d, Privilege::PublicTalk)[0];

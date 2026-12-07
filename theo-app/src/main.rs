@@ -152,6 +152,20 @@ mod routes {
                 /// Meetings › Midweek meeting (docs/model/m03-midweek-meeting.md).
                 #[route("/meetings/midweek")]
                 MidweekPage {},
+                /// Departments › Audio, video and stage, Attendants, Microphones (docs/model/m05-duties.md).
+                #[route("/departments/audio-video")]
+                AudioVideoPage {},
+                #[route("/departments/attendants")]
+                AttendantsPage {},
+                #[route("/departments/microphones")]
+                MicrophonesPage {},
+                #[route("/departments/cleaning")]
+                CleaningPage {},
+                #[route("/departments/maintenance")]
+                MaintenancePage {},
+                /// Meetings › Weekend meeting (docs/model/m04-weekend-meeting.md).
+                #[route("/meetings/weekend")]
+                WeekendPage {},
                 /// Ministry › Field service reports (docs/model/m10-field-service-reports.md).
                 #[route("/ministry/reports")]
                 ReportsPage {},
@@ -264,6 +278,12 @@ pub fn route_for(id: &str) -> Route {
         Some(("meetings", "attendance")) => Route::AttendancePage {},
         Some(("meetings", "events")) => Route::EventsPage {},
         Some(("meetings", "midweek")) => Route::MidweekPage {},
+        Some(("meetings", "weekend")) => Route::WeekendPage {},
+        Some(("departments", "audio-video")) => Route::AudioVideoPage {},
+        Some(("departments", "attendants")) => Route::AttendantsPage {},
+        Some(("departments", "microphones")) => Route::MicrophonesPage {},
+        Some(("departments", "cleaning")) => Route::CleaningPage {},
+        Some(("departments", "maintenance")) => Route::MaintenancePage {},
         Some((section, page)) => Route::SectionPage { section: section.into(), page: page.into() },
         None => match id {
             "home" => Route::Dashboard {},

@@ -4,7 +4,8 @@ The plan of the weekend meeting: the chairman, the public talk (speaker and talk
 hospitality for a visiting speaker), the Watchtower Study conductor and reader, and the prayers.
 Sending works like the midweek meeting: only the people concerned get a notice.
 
-Status: first version, 2026-11-25 (model and rules in `theo-core/src/weekend.rs`; no screen yet).
+Status: first version, 2026-11-25 (model and rules in `theo-core/src/weekend.rs`). Screen since
+2026-12-07: *Meetings › Weekend meeting* (`theo-app/src/pages/weekend.rs`).
 Key domain: **schedule**.
 
 ## Records
@@ -66,6 +67,11 @@ Key domain: **schedule**.
 - **Send:** like the midweek meeting. Everyone sees the sent copy. People whose places are new,
   changed (also a changed date) or removed get a notice, and the week shows in *My assignments*.
 - **Statistics:** assignments per person in a period (`weekend_per_person`).
+- **Clear** (week or month) empties every place except the public talk: speaker, talk number and
+  hospitality stay, because they are arranged with the speakers.
+- **Times** on the screen, from the congregation's start time: opening song and prayer (5 min),
+  public talk (30), middle song (5), Watchtower Study (60; in the circuit overseer's visit 30,
+  then his service talk of 30), closing song and prayer (5).
 
 ## Open questions
 

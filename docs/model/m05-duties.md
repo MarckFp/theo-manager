@@ -6,7 +6,9 @@ The *Departments* section (D-28):
 - **Cleaning** goes round the field service groups.
 - **Maintenance** is a list of tasks with due dates.
 
-Status: first version, 2026-11-25 (model and rules in `theo-core/src/duties.rs`; no screens yet).
+Status: first version, 2026-11-25. Screens and the rules below since 2026-12-07: `theo-app/src/pages/departments.rs`
+(audio, video and stage; attendants; microphones), `cleaning.rs` and `maintenance.rs`; cleaning rules in
+`theo-core/src/cleaning.rs`, maintenance in `theo-core/src/maintenance.rs`.
 Key domain: **schedule**.
 
 ## Duty types are data (I-10)
@@ -85,3 +87,24 @@ before `start` or without groups.
 
 1. Should cleaning also be assignable to people (not only groups) for small congregations?
 2. Should maintenance tasks send reminders to their people when due?
+
+## Changes of 2026-12-07
+
+- **Default duty types:** audio, video and stage (one brother each); hall and entrance attendant
+  (one each) and a Zoom attendant that is **optional** (an empty optional place is not missing);
+  roving microphones (two). Everything at both meetings; congregations change them in *Duty types*.
+- **Each department sends its own duties** (`sent_by` per department; notices use the meeting id
+  × 10 + the department). Older meetings sent all together still show in *My assignments*.
+- **Busy** also counts the other meeting of the week ("Weekend meeting: Chairman"). Autofill
+  takes free people first, then people whose only other task is at the other meeting; never two
+  things at one meeting, never someone away.
+- **Cleaning schedules** replace the single rota (it is still read): any number, each with
+  *when* (after the meetings, every few weeks on a weekday, monthly on the first…last weekday)
+  and *who* (field service groups in turn, chosen people some at a time, or any publisher some at
+  a time). People away are skipped; a group's members who are away are shown. Single times can
+  be changed (group or people) or cancelled. Cleaning shows in *My assignments*.
+- **Maintenance:** only people with the new *Maintenance* privilege look after tasks (absences on
+  the date are shown). Tasks have a category and labels (`maintenance_settings`). The people
+  report from *My assignments* whether they could finish (a note is required if not); reports are
+  their own data (`maintenance_reports`, written by every member). A one-off task closes when it
+  is reported done; a repeating one is due again after its interval.
