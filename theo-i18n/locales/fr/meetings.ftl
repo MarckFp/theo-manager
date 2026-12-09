@@ -410,3 +410,39 @@ meetings-weekend-places-count = { $count ->
 meetings-weekend-prayers = Prières
 meetings-weekend-export-title = Exporter la réunion du week-end
 meetings-weekend-export-help = Chaque réunion des mois choisis, une ligne par réunion, avec le discours et qui a chaque attribution.
+meetings-weekend-study-not-found = Aucun article d’étude n’a été trouvé dans ce fichier.
+meetings-talk-number-title = N° { $number } · { $title }
+meetings-weekend-study-get = Obtenir les articles d’étude
+meetings-weekend-study-getting = Récupération des articles d’étude…
+meetings-weekend-study-updated = { $count ->
+    [one] 1 semaine avec son étude.
+   *[other] { $count } semaines avec leur étude.
+}
+meetings-weekend-study-read = { $count ->
+    [one] 1 article d’étude lu.
+   *[other] { $count } articles d’étude lus.
+}
+meetings-weekend-study-not-available = L’édition d’étude n’est pas encore disponible pour cette semaine.
+meetings-weekend-study-file-title = Obtenir l’édition d’étude à la main
+meetings-weekend-study-file-help = Le navigateur n’a pas pu la télécharger ({ $reason }). Téléchargez La Tour de Garde édition d’étude, puis choisissez le fichier : ses articles d’étude et ses cantiques sont lus sur cet appareil.
+meetings-weekend-main-conductor = Conducteur principal de La Tour de Garde
+meetings-weekend-main-conductor-help = Il conduit chaque semaine ; les autres ayant le privilège sont auxiliaires (quand il est absent ou occupé).
+meetings-weekend-no-main-conductor = Aucun (à tour de rôle)
+meetings-weekend-speaker-prays-week = L’orateur fait la prière de conclusion
+meetings-weekend-speaker-prays-week-help = Seulement s’il dit qu’il reste ; sinon, un autre frère est désigné.
+meetings-talks-subtitle = { $congregation } · les plans de discours publics et leurs titres
+meetings-talks-add = Ajouter un discours
+meetings-talks-search = Rechercher par numéro ou titre
+meetings-talks-last-given = Présenté ici pour la dernière fois { $when }
+meetings-talks-never-given = Pas encore présenté ici
+meetings-talks-not-in-use = Non utilisé
+meetings-talks-not-in-use-help = La réunion du week-end avertit quand il est choisi.
+meetings-talks-own-title = titre propre
+meetings-talks-no-match = Aucun discours ne correspond
+meetings-talks-no-match-help = Recherchez par le numéro ou par des mots du titre.
+meetings-talks-list-help = Les titres viennent avec l’application ; une assemblée peut en changer un ou ajouter un discours. Les planificateurs les modifient en choisissant un discours.
+meetings-talks-dialog-help = Le titre affiché avec ce numéro dans la réunion du week-end et ses exports.
+meetings-talks-title-help = Vide : le titre fourni avec l’application.
+meetings-talks-back-to-built-in = Revenir au titre de l’application : { $title }
+meetings-talks-saved = Discours enregistré.
+meetings-weekend-study-error-browser = les navigateurs ne peuvent pas télécharger l’édition d’étude eux-mêmes

@@ -410,3 +410,39 @@ meetings-weekend-places-count = { $count ->
 meetings-weekend-prayers = Oraciones
 meetings-weekend-export-title = Exportar la reunión del fin de semana
 meetings-weekend-export-help = Cada reunión de los meses elegidos, una línea por reunión, con el discurso y quién tiene cada asignación.
+meetings-weekend-study-not-found = No se encontraron artículos de estudio en este archivo.
+meetings-talk-number-title = N.º { $number } · { $title }
+meetings-weekend-study-get = Obtener artículos de estudio
+meetings-weekend-study-getting = Obteniendo los artículos de estudio…
+meetings-weekend-study-updated = { $count ->
+    [one] 1 semana con su estudio.
+   *[other] { $count } semanas con su estudio.
+}
+meetings-weekend-study-read = { $count ->
+    [one] 1 artículo de estudio leído.
+   *[other] { $count } artículos de estudio leídos.
+}
+meetings-weekend-study-not-available = La edición de estudio aún no está disponible para esta semana.
+meetings-weekend-study-file-title = Obtener la edición de estudio a mano
+meetings-weekend-study-file-help = El navegador no pudo descargarla ({ $reason }). Descarga La Atalaya edición de estudio y elige el archivo: sus artículos de estudio y canciones se leen en este dispositivo.
+meetings-weekend-main-conductor = Conductor principal de La Atalaya
+meetings-weekend-main-conductor-help = Conduce cada semana; los demás con el privilegio son auxiliares (cuando está ausente u ocupado).
+meetings-weekend-no-main-conductor = Ninguno (por turnos)
+meetings-weekend-speaker-prays-week = El orador hace la oración final
+meetings-weekend-speaker-prays-week-help = Solo cuando dice que se queda; si no, se asigna a otro hermano.
+meetings-talks-subtitle = { $congregation } · los bosquejos de discursos públicos y sus títulos
+meetings-talks-add = Añadir un discurso
+meetings-talks-search = Buscar por número o título
+meetings-talks-last-given = Presentado aquí por última vez { $when }
+meetings-talks-never-given = Aún no presentado aquí
+meetings-talks-not-in-use = No se usa
+meetings-talks-not-in-use-help = La reunión del fin de semana avisa cuando se elige.
+meetings-talks-own-title = título propio
+meetings-talks-no-match = Ningún discurso coincide
+meetings-talks-no-match-help = Busca por el número o por palabras del título.
+meetings-talks-list-help = Los títulos vienen con la aplicación; una congregación puede cambiar uno o añadir un discurso. Los planificadores los cambian eligiendo un discurso.
+meetings-talks-dialog-help = El título que se muestra con este número en la reunión del fin de semana y sus exportaciones.
+meetings-talks-title-help = Vacío: el título que viene con la aplicación.
+meetings-talks-back-to-built-in = Volver al título de la aplicación: { $title }
+meetings-talks-saved = Discurso guardado.
+meetings-weekend-study-error-browser = los navegadores no pueden descargar la edición de estudio por sí solos

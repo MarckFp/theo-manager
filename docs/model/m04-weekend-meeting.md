@@ -80,3 +80,20 @@ Key domain: **schedule**.
 1. **The circuit overseer's visit:** no Watchtower reader that week; only the conductor has a place.
 2. **Interpreter:** only for bilingual congregations. *Settings › Bilingual congregation* adds an
    interpreter place for the public talk (privilege *Interpreter*); other congregations never see it.
+
+## Changes of 2026-12-09
+
+- **Songs and study article from the Watchtower study edition**, as the midweek meeting reads its
+  workbook (`theo-core/src/watchtower.rs`): the EPUB of the study edition comes from jw.org's
+  public download links (on the web the user downloads it and picks the file). Each study article
+  gives its week, its number in the issue and its two songs: the weekend's **middle and closing
+  songs** and the **article** are filled where they are still empty. The **opening song stays
+  empty** for the planners; all three can be changed. The article's title is shown from the copy
+  on the device (not stored in the congregation's data).
+- **The closing prayer is decided per week** (`speaker_prays` of the week): normally someone is
+  assigned; when the speaker (local or visiting) says he stays, the planner switches it on and the
+  place is left out. The general setting is no longer used.
+- **Main Watchtower conductor** (*Settings*): autofill gives him every week and he comes first among
+  the candidates; the others with the privilege are auxiliary (when he is away or has another part
+  that meeting).
+- The public talk shows its number and title (M-06) and the visiting speaker's congregation.

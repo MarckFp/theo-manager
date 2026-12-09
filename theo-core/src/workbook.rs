@@ -113,6 +113,51 @@ fn iso(z: i64) -> String {
 // EPUB (zip) reading
 // ---------------------------------------------------------------------------------------------
 
+/// The pages (`.xhtml`) and package file of an EPUB, for the other readers (`watchtower.rs`).
+pub(crate) fn unzip_pages(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    unzip(bytes)
+}
+
+/// A stored (uncompressed) zip of `files`, for tests of the EPUB readers.
+#[cfg(test)]
+pub(crate) fn zip_for_tests(files: &[(String, String)]) -> Vec<u8> {
+    let mut zip = Vec::new();
+    let mut central = Vec::new();
+    for (name, data) in files {
+        let data = data.as_bytes();
+        let offset = zip.len() as u32;
+        let mut local = 0x0403_4b50u32.to_le_bytes().to_vec();
+        local.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        local.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        local.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        local.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        local.extend_from_slice(&0u16.to_le_bytes());
+        local.extend_from_slice(name.as_bytes());
+        zip.extend_from_slice(&local);
+        zip.extend_from_slice(data);
+        let mut c = 0x0201_4b50u32.to_le_bytes().to_vec();
+        c.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        c.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        c.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        c.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        c.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        c.extend_from_slice(&offset.to_le_bytes());
+        c.extend_from_slice(name.as_bytes());
+        central.extend_from_slice(&c);
+    }
+    let cd_offset = zip.len() as u32;
+    let n = files.len() as u16;
+    zip.extend_from_slice(&central);
+    zip.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    zip.extend_from_slice(&[0, 0, 0, 0]);
+    zip.extend_from_slice(&n.to_le_bytes());
+    zip.extend_from_slice(&n.to_le_bytes());
+    zip.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    zip.extend_from_slice(&cd_offset.to_le_bytes());
+    zip.extend_from_slice(&[0, 0]);
+    zip
+}
+
 /// The files of a zip archive (stored or deflated), by name. At most 40 MB unpacked in all.
 fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let u16_at = |i: usize| -> Option<usize> { Some(u16::from_le_bytes([*bytes.get(i)?, *bytes.get(i + 1)?]) as usize) };

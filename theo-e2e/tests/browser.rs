@@ -94,6 +94,7 @@ fn every_page_opens_with_its_texts() -> Result<(), String> {
         "/app/users/moved-away",
         "/app/meetings/midweek",
         "/app/meetings/weekend",
+        "/app/meetings/talks",
         "/app/departments/audio-video",
         "/app/departments/attendants",
         "/app/departments/microphones",
@@ -966,3 +967,58 @@ fn departments_export_their_schedules() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Public talks: the built-in titles, search, and a congregation's own title.
+#[test]
+fn public_talks_have_titles_that_can_be_changed() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1400)?;
+    b.go("/app/meetings/talks")?;
+    b.wait("document.body.innerText.includes('No. 1 · How Well Do You Know God?')", 15).map_err(|e| format!("no built-in titles: {e}"))?;
+    b.type_into("main input[type=search]", 0, "Survivor")?;
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let shown = b.eval("document.querySelectorAll('main li, main [role=listitem], main button').length")?;
+    if !b.eval("document.body.innerText.includes('No. 2 · Will You Be a Survivor') && !document.body.innerText.includes('No. 1 · How Well')")?.as_bool().unwrap_or(false) {
+        return Err(format!("the search did not narrow the list ({shown})"));
+    }
+    b.eval("[...document.querySelectorAll('main button')].find(x => x.innerText.includes('No. 2 ·')).click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
+    b.type_into("[role=dialog] input[type=text]", 0, "Our congregation's title")?;
+    b.click("Save")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    // The search still says "Survivor": look for the new title.
+    b.type_into("main input[type=search]", 0, "congregation's title")?;
+    b.wait("document.body.innerText.includes(\"No. 2 · Our congregation's title\") && document.body.innerText.includes('own title')", 10)
+        .map_err(|e| format!("the title was not saved: {e}"))?;
+    Ok(())
+}
+
+/// Weekend meeting: the talk with its number and title, the closing prayer decided per week, and
+/// the main Watchtower conductor in the settings.
+#[test]
+fn the_weekend_talk_has_a_title_and_the_prayer_is_per_week() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size(1280, 1600)?;
+    b.go("/app/meetings/weekend")?;
+    b.wait("/No\\. [0-9]+ · /.test(document.body.innerText)", 15).map_err(|e| format!("the talk has no title: {e}"))?;
+    // The speaker stays and prays this week: the closing prayer is by him.
+    b.wait("document.body.innerText.includes('The speaker says the closing prayer')", 10)?;
+    b.eval("[...document.querySelectorAll('label')].find(l => l.innerText.includes('The speaker says the closing prayer')).querySelector('input').click(); true")?;
+    b.wait("document.body.innerText.includes('By the speaker')", 10).map_err(|e| format!("the switch did not change the prayer: {e}"))?;
+    b.eval("[...document.querySelectorAll('label')].find(l => l.innerText.includes('The speaker says the closing prayer')).querySelector('input').click(); true")?;
+    b.wait("!document.body.innerText.includes('By the speaker')", 10)?;
+    // Settings: the main conductor.
+    b.click("Settings")?;
+    b.wait("document.body.innerText.includes('Main Watchtower conductor')", 10).map_err(|e| format!("no main conductor setting: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("page errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+

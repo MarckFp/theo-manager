@@ -39,8 +39,6 @@ ignore = [
     # wry); it never runs in the app, and the unsound case needs a custom logger that uses rand.
     # Every copy of rand that runs in the app (0.8.8, 0.9.5, 0.10.4) is patched.
     { id = "RUSTSEC-2026-0097", reason = "rand 0.7.3 is a build-time dependency only (phf_codegen via wry); the runtime rand versions are patched" },
-    # chrono: unmaintained (no vulnerability). Only zxcvbn uses it (dates inside passwords).
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; only zxcvbn uses it" },
     # Unmaintained (no vulnerability), brought by the Dioxus desktop stack; they change when it does.
     # proc-macro-error and paste only run while compiling; fxhash is a hash in the webview's HTML
     # selector library (wry).

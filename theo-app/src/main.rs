@@ -163,6 +163,9 @@ mod routes {
                 CleaningPage {},
                 #[route("/departments/maintenance")]
                 MaintenancePage {},
+                /// Meetings › Public talks (docs/model/m06-public-talks.md).
+                #[route("/meetings/talks")]
+                TalksPage {},
                 /// Meetings › Weekend meeting (docs/model/m04-weekend-meeting.md).
                 #[route("/meetings/weekend")]
                 WeekendPage {},
@@ -279,6 +282,7 @@ pub fn route_for(id: &str) -> Route {
         Some(("meetings", "events")) => Route::EventsPage {},
         Some(("meetings", "midweek")) => Route::MidweekPage {},
         Some(("meetings", "weekend")) => Route::WeekendPage {},
+        Some(("meetings", "talks")) => Route::TalksPage {},
         Some(("departments", "audio-video")) => Route::AudioVideoPage {},
         Some(("departments", "attendants")) => Route::AttendantsPage {},
         Some(("departments", "microphones")) => Route::MicrophonesPage {},

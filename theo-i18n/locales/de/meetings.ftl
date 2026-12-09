@@ -410,3 +410,39 @@ meetings-weekend-places-count = { $count ->
 meetings-weekend-prayers = Gebete
 meetings-weekend-export-title = Wochenendzusammenkunft exportieren
 meetings-weekend-export-help = Jede Zusammenkunft der gewählten Monate, eine Zeile pro Zusammenkunft, mit dem Vortrag und wer welche Aufgabe hat.
+meetings-weekend-study-not-found = In dieser Datei wurden keine Studienartikel gefunden.
+meetings-talk-number-title = Nr. { $number } · { $title }
+meetings-weekend-study-get = Studienartikel holen
+meetings-weekend-study-getting = Studienartikel werden geholt…
+meetings-weekend-study-updated = { $count ->
+    [one] 1 Woche mit ihrem Studium.
+   *[other] { $count } Wochen mit ihrem Studium.
+}
+meetings-weekend-study-read = { $count ->
+    [one] 1 Studienartikel gelesen.
+   *[other] { $count } Studienartikel gelesen.
+}
+meetings-weekend-study-not-available = Die Studienausgabe ist für diese Woche noch nicht verfügbar.
+meetings-weekend-study-file-title = Studienausgabe von Hand holen
+meetings-weekend-study-file-help = Der Browser konnte sie nicht herunterladen ({ $reason }). Lade den Wachtturm (Studienausgabe) herunter und wähle die Datei: Ihre Studienartikel und Lieder werden auf diesem Gerät gelesen.
+meetings-weekend-main-conductor = Hauptleiter des Wachtturm-Studiums
+meetings-weekend-main-conductor-help = Er leitet jede Woche; die anderen mit dem Vorrecht sind Hilfsleiter (wenn er abwesend oder verplant ist).
+meetings-weekend-no-main-conductor = Keiner (im Wechsel)
+meetings-weekend-speaker-prays-week = Der Redner spricht das Schlussgebet
+meetings-weekend-speaker-prays-week-help = Nur wenn er sagt, dass er bleibt; sonst wird jemand anderes eingeteilt.
+meetings-talks-subtitle = { $congregation } · die Dispositionen der öffentlichen Vorträge und ihre Titel
+meetings-talks-add = Vortrag hinzufügen
+meetings-talks-search = Nach Nummer oder Titel suchen
+meetings-talks-last-given = Zuletzt hier gehalten { $when }
+meetings-talks-never-given = Hier noch nicht gehalten
+meetings-talks-not-in-use = Nicht in Gebrauch
+meetings-talks-not-in-use-help = Die Wochenendzusammenkunft warnt, wenn er gewählt wird.
+meetings-talks-own-title = eigener Titel
+meetings-talks-no-match = Kein Vortrag passt
+meetings-talks-no-match-help = Suche nach der Nummer oder nach Wörtern des Titels.
+meetings-talks-list-help = Die Titel kommen mit der App; eine Versammlung kann einen ändern oder einen Vortrag hinzufügen. Planer ändern sie, indem sie einen Vortrag wählen.
+meetings-talks-dialog-help = Der Titel, der mit dieser Nummer in der Wochenendzusammenkunft und ihren Exporten angezeigt wird.
+meetings-talks-title-help = Leer: der Titel, der mit der App kommt.
+meetings-talks-back-to-built-in = Zurück zum Titel der App: { $title }
+meetings-talks-saved = Vortrag gespeichert.
+meetings-weekend-study-error-browser = Browser können die Studienausgabe nicht selbst herunterladen

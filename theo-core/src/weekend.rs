@@ -50,6 +50,9 @@ pub struct WeekendWeek {
     pub wt_reader: Option<u32>,
     /// Who interprets the public talk (bilingual congregations, `WeekendSettings::interpreter`).
     pub interpreter: Option<u32>,
+    /// The speaker (local or visiting) says the closing prayer this week: its place is left out.
+    /// Decided per week, as the speaker says whether he stays.
+    pub speaker_prays: bool,
     /// The circuit overseer's visit: he gives the public talk and a service talk at the end.
     pub co_visit: bool,
     /// No meeting this week (for example a convention).
@@ -124,15 +127,18 @@ impl WeRole {
 pub struct WeekendSettings {
     /// The chairman also says the opening prayer (new weeks leave that place out).
     pub chairman_prays: bool,
-    /// The speaker also says the closing prayer.
+    /// No longer used: the closing prayer is decided per week (`WeekendWeek::speaker_prays`).
     pub speaker_prays: bool,
+    /// The main Watchtower Study conductor: autofill gives him every week; the others with the
+    /// privilege are auxiliary (when he is away or busy).
+    pub main_conductor: Option<u32>,
     /// A bilingual congregation: the public talk has an interpreter (privilege *Interpreter*).
     pub interpreter: bool,
 }
 
 impl Default for WeekendSettings {
     fn default() -> Self {
-        WeekendSettings { chairman_prays: false, speaker_prays: true, interpreter: false }
+        WeekendSettings { chairman_prays: false, speaker_prays: true, main_conductor: None, interpreter: false }
     }
 }
 
@@ -172,11 +178,15 @@ impl WeekendWeek {
         if !self.co_visit {
             v.push((WeRole::WtReader, self.wt_reader));
         }
-        let speaker_prays = settings.speaker_prays && !self.co_visit && matches!(self.speaker, Some(Speaker::Local(_)));
-        if !speaker_prays {
+        if !self.speaker_says_prayer() {
             v.push((WeRole::ClosingPrayer, self.closing_prayer));
         }
         v
+    }
+
+    /// The speaker says the closing prayer this week (not the circuit overseer's week).
+    pub fn speaker_says_prayer(&self) -> bool {
+        self.speaker_prays && !self.co_visit && self.speaker.is_some()
     }
 
     /// The places with the default settings.
@@ -200,7 +210,7 @@ impl WeekendWeek {
 
     /// (person, what they do) of the week.
     pub fn roles_with(&self, settings: &WeekendSettings) -> Vec<(u32, String)> {
-        let speaker_prays = settings.speaker_prays && matches!(self.speaker, Some(Speaker::Local(_)));
+        let speaker_prays = self.speaker_says_prayer();
         self.places_with(settings)
             .into_iter()
             .filter_map(|(r, p)| {
@@ -279,6 +289,21 @@ impl Directory {
                 w.host = None;
             }
         }
+    }
+
+    /// Whether the speaker says the closing prayer this week.
+    pub fn set_weekend_speaker_prays(&mut self, monday: &str, on: bool) {
+        if let Some(w) = self.weekend_week_mut(monday) {
+            w.speaker_prays = on;
+            if on {
+                w.closing_prayer = None;
+            }
+        }
+    }
+
+    /// The main Watchtower conductor (someone with the privilege), or none.
+    pub fn set_main_conductor(&mut self, person: Option<u32>) {
+        self.weekend_settings.main_conductor = person.filter(|p| self.person(*p).is_some_and(|x| x.moved_away.is_none() && x.privileges.contains(&Privilege::WatchtowerConductor)));
     }
 
     pub fn set_weekend_header(&mut self, monday: &str, songs: [Option<u16>; 3], watchtower: Option<WatchtowerRef>, note: &str) {
@@ -376,6 +401,14 @@ impl Directory {
             })
             .collect();
         scheduling::sort(self, &mut v);
+        // The main Watchtower conductor first (when he is not away): the others are auxiliary.
+        if role == WeRole::WtConductor
+            && let Some(main) = self.weekend_settings.main_conductor
+            && let Some(i) = v.iter().position(|c| c.person == main && c.fit == Fit::Available)
+        {
+            let c = v.remove(i);
+            v.insert(0, c);
+        }
         v
     }
 
@@ -387,7 +420,9 @@ impl Directory {
         order.sort();
         for monday in order {
             let Some(w) = self.weekend_week(&monday) else { continue };
-            let empty: Vec<WeRole> = w.places_with(&self.weekend_settings).into_iter().filter(|(r, p)| p.is_none() && *r != WeRole::Speaker).map(|(r, _)| r).collect();
+            let mut empty: Vec<WeRole> = w.places_with(&self.weekend_settings).into_iter().filter(|(r, p)| p.is_none() && *r != WeRole::Speaker).map(|(r, _)| r).collect();
+            // The study first, so the main conductor is not taken for another place.
+            empty.sort_by_key(|r| *r != WeRole::WtConductor);
             for role in empty {
                 match self.weekend_candidates(&monday, role, weekday).into_iter().find(Candidate::is_free) {
                     Some(c) => {
@@ -447,7 +482,13 @@ impl Directory {
         if w.co_visit {
             return tr("meetings-circuit-overseer");
         }
-        let talk = w.talk.map(|n| theo_i18n::tr!("meetings-talk-number", number = n)).unwrap_or_else(|| tr("meetings-talk-not-chosen"));
+        let talk = match w.talk {
+            Some(n) => match self.talk_title(n) {
+                Some(title) => theo_i18n::tr!("meetings-talk-number-title", number = n, title = title),
+                None => theo_i18n::tr!("meetings-talk-number", number = n),
+            },
+            None => tr("meetings-talk-not-chosen"),
+        };
         match w.speaker {
             Some(s) => format!("{talk} · {}", self.speaker_name(s, prefs)),
             None => theo_i18n::tr!("meetings-talk-no-speaker", talk = talk),
@@ -503,11 +544,16 @@ mod tests {
         let local = with(&d, Privilege::PublicTalk)[0];
         assert!(d.set_weekend_talk("2026-12-07", &TalkDraft { speaker: Some(Speaker::Local(local)), talk: Some(12), host: Some(3) }).is_ok());
         let w = d.weekend_week("2026-12-07").cloned().unwrap_or_default();
-        // Local speaker: no hospitality, and he says the closing prayer.
+        // Local speaker: no hospitality; someone says the closing prayer unless the speaker does.
         let roles: Vec<WeRole> = w.places().iter().map(|(r, _)| *r).collect();
-        assert_eq!(roles, [WeRole::Chairman, WeRole::OpeningPrayer, WeRole::Speaker, WeRole::WtConductor, WeRole::WtReader]);
+        assert_eq!(roles, [WeRole::Chairman, WeRole::OpeningPrayer, WeRole::Speaker, WeRole::WtConductor, WeRole::WtReader, WeRole::ClosingPrayer]);
         assert_eq!(w.host, None);
+        // This week the speaker stays and prays: no closing prayer place.
+        d.set_weekend_speaker_prays("2026-12-07", true);
+        let w = d.weekend_week("2026-12-07").cloned().unwrap_or_default();
+        assert!(!w.places().iter().any(|(r, _)| *r == WeRole::ClosingPrayer));
         assert!(w.roles_with(&d.weekend_settings).contains(&(local, "Public talk 12 and closing prayer".into())));
+        d.set_weekend_speaker_prays("2026-12-07", false);
         // A visiting speaker brings hospitality and a closing prayer place.
         let lake = d.save_other_congregation(None, &OtherCongregationDraft { name: "Lakeside".into(), ..Default::default() }).unwrap_or(0);
         let v = d.save_visiting_speaker(None, &VisitingSpeakerDraft { first_name: "Sam".into(), last_name: "Visitor".into(), congregation: Some(lake), ..Default::default() }).unwrap_or(0);
@@ -517,6 +563,36 @@ mod tests {
         // Someone without the privilege cannot speak.
         let sister = d.people.iter().find(|p| p.gender == crate::people::Gender::Female).map(|p| p.id).unwrap_or(0);
         assert!(d.set_weekend_talk("2026-12-07", &TalkDraft { speaker: Some(Speaker::Local(sister)), talk: None, host: None }).is_err());
+    }
+
+    #[test]
+    fn the_main_conductor_comes_first_and_autofill_gives_him_the_study() {
+        let mut d = setup();
+        let conductors = with(&d, Privilege::WatchtowerConductor);
+        if conductors.len() < 2 {
+            return;
+        }
+        let main = conductors[conductors.len() - 1];
+        d.set_main_conductor(Some(main));
+        let weeks: Vec<String> = ["2026-12-07", "2026-12-14", "2026-12-21"].iter().map(|s| s.to_string()).collect();
+        for w in &weeks {
+            d.add_weekend_week(w, SUNDAY);
+        }
+        assert_eq!(d.weekend_candidates(&weeks[0], WeRole::WtConductor, SUNDAY).first().map(|c| c.person), Some(main));
+        d.autofill_weekend(&weeks, SUNDAY);
+        for w in &weeks {
+            assert_eq!(d.weekend_week(w).and_then(|x| x.wt_conductor), Some(main), "week {w}");
+        }
+        // Away: an auxiliary conductor takes the study.
+        d.absences.push(crate::absences::Absence { id: 99, person: Some(main), from: "2026-12-27".into(), to: "2026-12-27".into(), notes: None, event: None });
+        d.add_weekend_week("2026-12-21", SUNDAY);
+        d.assign_weekend("2026-12-21", WeRole::WtConductor, None);
+        d.autofill_weekend(&["2026-12-21".to_string()], SUNDAY);
+        assert!(d.weekend_week("2026-12-21").and_then(|x| x.wt_conductor).is_some_and(|c| c != main));
+        // Someone without the privilege cannot be the main conductor.
+        let sister = d.people.iter().find(|p| p.gender == crate::people::Gender::Female).map(|p| p.id);
+        d.set_main_conductor(sister);
+        assert_eq!(d.weekend_settings.main_conductor, None);
     }
 
     #[test]

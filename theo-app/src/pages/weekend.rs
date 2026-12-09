@@ -114,6 +114,41 @@ fn watchtower_text(r: &WatchtowerRef) -> String {
     tr!("meetings-weekend-wt-article", issue = issue, article = r.article)
 }
 
+/// The jw.org language of the congregation (for its study edition).
+fn study_language(state: &AppState) -> &'static str {
+    crate::workbook::jw_language(&state.active_congregation().map(|c| c.language).unwrap_or_default())
+}
+
+/// The title of a week's study article, from the study edition on this device.
+fn study_title(state: &AppState, r: &WatchtowerRef) -> Option<String> {
+    state.study_edition(&r.issue, study_language(state))?.articles.into_iter().find(|a| a.article == r.article).map(|a| a.title)
+}
+
+/// Downloads the study edition that holds the week of `monday` (trying the issues that may hold
+/// it), keeps it on this device and, for planners, puts its songs and articles into the weeks.
+async fn pull_study(mut state: AppState, monday: String, planner: bool, lang: &'static str, weekday: i64) -> Result<usize, crate::workbook::DownloadError> {
+    let mut last = None;
+    for issue in theo_core::watchtower::study_issues_for(&monday) {
+        match crate::workbook::download_study(&issue, lang).await {
+            Ok(edition) => {
+                state.store_study_edition(&edition);
+                let has = edition.week(&monday).is_some();
+                let n = if planner { state.update_directory(|d| d.import_study_edition(&edition, weekday, true)) } else { 0 };
+                if has {
+                    return Ok(n);
+                }
+            }
+            Err(e) => {
+                if e.epub_url.is_some() {
+                    return Err(e);
+                }
+                last = Some(e);
+            }
+        }
+    }
+    Err(last.unwrap_or(crate::workbook::DownloadError { message: tr("meetings-weekend-study-not-available"), epub_url: None }))
+}
+
 /// `/app/meetings/weekend`
 #[component]
 pub fn WeekendPage() -> Element {
@@ -140,6 +175,58 @@ pub fn WeekendPage() -> Element {
     let monday = chosen_monday().unwrap_or_else(|| next_monday(wd));
     let month = chosen_month().unwrap_or_else(this_month);
     let t = tab();
+    let lang = study_language(&state);
+    // The study edition (songs and article of the study), fetched in the background when the shown
+    // week has no article yet; once per issue and session. On the web the browser may refuse the
+    // file: then the page offers to download and pick it.
+    let mut downloading = use_signal(|| false);
+    let mut need_file = use_signal(|| None::<(String, String, String)>);
+    let mut tried = use_signal(std::collections::BTreeSet::<String>::new);
+    let needed = {
+        let has_article = dir.weekend_week(&monday).is_some_and(|w| w.watchtower.is_some() || w.no_meeting);
+        let cached = theo_core::watchtower::study_issues_for(&monday).iter().any(|i| state.study_edition(i, lang).is_some_and(|e| e.week(&monday).is_some()));
+        let issue = theo_core::watchtower::study_issues_for(&monday).first().cloned().unwrap_or_default();
+        t == "week" && !(has_article && cached) && !(cached && !planner) && !downloading() && !tried.read().contains(&issue)
+    };
+    use_effect(use_reactive!(|needed, monday| {
+        if !needed {
+            return;
+        }
+        tried.write().insert(theo_core::watchtower::study_issues_for(&monday).first().cloned().unwrap_or_default());
+        downloading.set(true);
+        spawn(async move {
+            match pull_study(state, monday.clone(), planner, lang, wd).await {
+                Ok(_) => need_file.set(None),
+                Err(e) => {
+                    if let Some(url) = e.epub_url {
+                        need_file.set(Some((monday.clone(), url, e.message)));
+                    }
+                }
+            }
+            downloading.set(false);
+        });
+    }));
+    let pull_now = {
+        let monday = monday.clone();
+        move |_| {
+            let monday = monday.clone();
+            downloading.set(true);
+            spawn(async move {
+                match pull_study(state, monday.clone(), planner, lang, wd).await {
+                    Ok(n) => {
+                        need_file.set(None);
+                        toaster.success(tr!("meetings-weekend-study-updated", count = n));
+                    }
+                    Err(e) => match e.epub_url {
+                        Some(url) => need_file.set(Some((monday.clone(), url, e.message))),
+                        None => toaster.error(e.message),
+                    },
+                }
+                downloading.set(false);
+            });
+        }
+    };
+    let file_help = need_file().filter(|(m, _, _)| *m == monday && t == "week");
 
     let scope: Vec<String> = if t == "month" { mondays_in(month, wd) } else { vec![monday.clone()] };
     let unsent = dir.unsent_weekend(&scope, wd);
@@ -174,6 +261,14 @@ pub fn WeekendPage() -> Element {
         ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
         if planner {
             ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("common-settings"), onclick: move |_| settings.set(true) }
+            ActionButton {
+                action: Action::Regenerate,
+                variant: ButtonVariant::Secondary,
+                label: tr(if downloading() { "meetings-weekend-study-getting" } else { "meetings-weekend-study-get" }),
+                loading: downloading(),
+                disabled: downloading(),
+                onclick: pull_now,
+            }
             MenuButton {
                 label: tr("meetings-autofill"),
                 icon: Icon::Magic,
@@ -218,6 +313,9 @@ pub fn WeekendPage() -> Element {
                     MonthPicker { value: month, min: crate::reports::shift(this_month(), -24), max: crate::reports::shift(this_month(), 6), today: this_month(), full_width: true, onchange: move |m| chosen_month.set(Some(m)) }
                 }
             }
+            if let Some((_, url, message)) = file_help {
+                StudyFileNeeded { monday: monday.clone(), url, message, planner, onclose: move |_| need_file.set(None) }
+            }
             match t.as_str() {
                 "statistics" => rsx! { StatisticsTab {} },
                 "month" => rsx! { MonthTab { month, planner, on_open: move |m: String| { chosen_monday.set(Some(m)); tab.set("week".into()); } } },
@@ -245,10 +343,60 @@ pub fn WeekendPage() -> Element {
     }
 }
 
+/// Shown when the browser cannot download the study edition: the official file, then pick it.
+#[component]
+fn StudyFileNeeded(monday: String, url: String, message: String, planner: bool, onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let lang = study_language(&state);
+    let wd = weekday(&state);
+    rsx! {
+        Alert { tone: Tone::Info, title: tr("meetings-weekend-study-file-title"),
+            Stack { gap: Gap::Sm,
+                Text { {tr!("meetings-weekend-study-file-help", reason = message.clone())} }
+                Cluster { gap: Gap::Sm,
+                    LinkButton { href: url.clone(), label: tr("meetings-file-download"), icon: Icon::Download }
+                    FileButton {
+                        label: tr("meetings-file-choose"),
+                        icon: Icon::Upload,
+                        accept: ".epub",
+                        on_file: move |(file, bytes): (String, Vec<u8>)| {
+                            let (issue, l) = theo_core::watchtower::issue_from_file_name(&file)
+                                .unwrap_or_else(|| (theo_core::watchtower::study_issues_for(&monday).first().cloned().unwrap_or_default(), lang.to_string()));
+                            match theo_core::watchtower::read_study_epub(&bytes, &issue, &l) {
+                                Ok(edition) => {
+                                    state.store_study_edition(&edition);
+                                    if planner {
+                                        state.update_directory(|d| d.import_study_edition(&edition, wd, true));
+                                    }
+                                    toaster.success(tr!("meetings-weekend-study-read", count = edition.articles.len()));
+                                    onclose.call(());
+                                }
+                                Err(e) => toaster.error(e),
+                            }
+                        },
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[component]
 fn SettingsDialog(onclose: EventHandler<()>) -> Element {
     let mut state = use_app_state();
-    let s = state.directory().weekend_settings;
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let s = dir.weekend_settings.clone();
+    // People who may conduct the study: one of them can be the main conductor.
+    let conductors: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("meetings-weekend-no-main-conductor")))
+        .chain(
+            dir.people
+                .iter()
+                .filter(|p| p.moved_away.is_none() && p.privileges.contains(&theo_core::privileges::Privilege::WatchtowerConductor))
+                .map(|p| SelectOption::new(p.id.to_string(), p.display_name(&prefs))),
+        )
+        .collect();
     rsx! {
         Dialog {
             open: true,
@@ -262,11 +410,12 @@ fn SettingsDialog(onclose: EventHandler<()>) -> Element {
                     description: tr("meetings-weekend-chairman-prays-help"),
                     onchange: move |v: bool| state.update_directory(|d| d.weekend_settings.chairman_prays = v),
                 }
-                Switch {
-                    checked: s.speaker_prays,
-                    label: tr("meetings-weekend-speaker-prays"),
-                    description: tr("meetings-weekend-speaker-prays-help"),
-                    onchange: move |v: bool| state.update_directory(|d| d.weekend_settings.speaker_prays = v),
+                Field { label: tr("meetings-weekend-main-conductor"), help: tr("meetings-weekend-main-conductor-help"),
+                    Select {
+                        value: s.main_conductor.map(|p| p.to_string()).unwrap_or_default(),
+                        options: conductors,
+                        onchange: move |v: String| state.update_directory(|d| d.set_main_conductor(v.parse().ok())),
+                    }
                 }
                 Switch {
                     checked: s.interpreter,
@@ -341,7 +490,12 @@ fn WeekTab(monday: String, planner: bool) -> Element {
         _ => Vec::new(),
     };
     let visiting = matches!(w.speaker, Some(Speaker::Visiting(_)));
-    let local_prays = settings.speaker_prays && !w.co_visit && matches!(w.speaker, Some(Speaker::Local(_)));
+    let local_prays = w.speaker_says_prayer();
+    let can_pray = w.speaker.is_some() && !w.co_visit;
+    let study = w.watchtower.as_ref().map(|r| match study_title(&state, r) {
+        Some(title) => format!("{} · {title}", watchtower_text(r)),
+        None => watchtower_text(r),
+    });
     let study_minutes = if w.co_visit { 30 } else { 60 };
     let m = monday.clone();
     let m2 = monday.clone();
@@ -367,8 +521,8 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                     Stack { gap: Gap::Xs,
                         Heading { level: HeadingLevel::H3, "{day_title(&prefs, &date)} · {at(0)} – {at(END_AT)}" }
                         Text { tone: TextTone::Muted,
-                            match &w.watchtower {
-                                Some(r) => rsx! { "{watchtower_text(r)}" },
+                            match &study {
+                                Some(r) => rsx! { "{r}" },
                                 None => rsx! { {tr("meetings-weekend-wt-not-set")} },
                             }
                             if w.songs.iter().any(Option::is_some) {
@@ -457,6 +611,15 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                     for (i, text) in warnings.iter().enumerate() {
                         Alert { key: "{i}", tone: Tone::Warning, "{text}" }
                     }
+                    // Whether the speaker stays and says the closing prayer: asked each time.
+                    if planner && can_pray {
+                        Switch {
+                            checked: w.speaker_prays,
+                            label: tr("meetings-weekend-speaker-prays-week"),
+                            description: tr("meetings-weekend-speaker-prays-week-help"),
+                            onchange: { let m = m.clone(); move |v: bool| state.update_directory(|d| d.set_weekend_speaker_prays(&m, v)) },
+                        }
+                    }
                 }
                 if has(WeRole::Interpreter) {
                     AssignmentRow {
@@ -478,7 +641,7 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                 AssignmentRow {
                     number: "",
                     icon: Icon::BookOpen,
-                    title: w.watchtower.as_ref().map(watchtower_text).unwrap_or_else(|| tr("meetings-weekend-wt-study")),
+                    title: study.clone().unwrap_or_else(|| tr("meetings-weekend-wt-study")),
                     minutes: tr!("meetings-time-minutes", time = at(STUDY_AT), minutes = study_minutes),
                     // No reader in the circuit overseer's week (only the conductor).
                     slots: std::iter::once(slot(&dir, &prefs, &w, WeRole::WtConductor, tr("meetings-weekend-conductor"), planner, &date))
@@ -628,6 +791,7 @@ fn TalkDialog(monday: String, onclose: EventHandler<()>) -> Element {
     let number: Option<u16> = talk().trim().parse().ok();
     let warnings = number.map(|n| dir.talk_warnings(&monday, speaker, n)).unwrap_or_default();
     let their_talks = speaker.map(|s| dir.talks_of(s)).filter(|t| !t.is_empty()).map(|t| tr!("meetings-weekend-gives-talks", talks = talks_text(&t)));
+    let title_of_number = number.and_then(|n| dir.talk_title(n));
     let mut locals: Vec<(u32, String)> = dir.local_speakers().into_iter().map(|p| (p, name(&dir, &prefs, p))).collect();
     locals.sort_by_cached_key(|(_, n)| crate::people::fold(n));
     let local_options: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("meetings-weekend-choose-speaker"))).chain(locals.iter().map(|(p, n)| SelectOption::new(p.to_string(), n.clone()))).collect();
@@ -704,6 +868,9 @@ fn TalkDialog(monday: String, onclose: EventHandler<()>) -> Element {
                 }
                 Field { label: tr("meetings-weekend-talk-number-label"), help: their_talks.unwrap_or_else(|| tr("meetings-weekend-talk-number-help")),
                     TextInput { kind: InputKind::Count, value: talk(), oninput: move |v| { talk.set(v); error.set(None); } }
+                }
+                if let Some(title) = title_of_number {
+                    Text { tone: TextTone::Strong, "{title}" }
                 }
                 for (i, text) in warnings.iter().enumerate() {
                     Alert { key: "{i}", tone: Tone::Warning, "{text}" }

@@ -2155,6 +2155,18 @@ impl AppState {
         crate::platform::device_get(&format!("theo-manager.workbook.{key}")).and_then(|j| serde_json::from_str(&j).ok())
     }
 
+    /// A Watchtower study edition on this device (the weekend's study articles: titles, songs).
+    pub fn study_edition(&self, issue: &str, lang: &str) -> Option<theo_core::watchtower::StudyEdition> {
+        crate::platform::device_get(&format!("theo-manager.study.w{issue}-{lang}")).and_then(|j| serde_json::from_str(&j).ok())
+    }
+
+    /// Keeps a study edition on this device.
+    pub fn store_study_edition(&self, e: &theo_core::watchtower::StudyEdition) {
+        if let Ok(json) = serde_json::to_string(e) {
+            crate::platform::device_set(&format!("theo-manager.study.{}", e.key()), Some(&json));
+        }
+    }
+
     /// Keeps a workbook on this device (and in this browser for the next time).
     pub fn store_workbook(&mut self, wb: crate::workbook::Workbook) {
         if let Ok(json) = serde_json::to_string(&wb) {

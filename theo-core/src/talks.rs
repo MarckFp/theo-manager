@@ -36,12 +36,36 @@ pub struct TalkSettings {
     pub max_outgoing_per_month: u8,
     /// Talk numbers not to schedule (for example withdrawn outlines).
     pub not_in_use: BTreeSet<u16>,
+    /// The congregation's own titles: a changed built-in title, or a talk the list does not have.
+    pub titles: std::collections::BTreeMap<u16, String>,
 }
 
 impl Default for TalkSettings {
     fn default() -> Self {
-        TalkSettings { repeat_months: 6, max_outgoing_per_month: 1, not_in_use: BTreeSet::new() }
+        TalkSettings { repeat_months: 6, max_outgoing_per_month: 1, not_in_use: BTreeSet::new(), titles: Default::default() }
     }
+}
+
+/// The built-in lists of public talk titles (`talk_titles/*.txt`, "N. Title" per line), by app
+/// language. German has no list yet: English is shown until a congregation types its titles.
+const TITLE_LISTS: [(&str, &str); 3] = [("en", include_str!("talk_titles/en.txt")), ("es", include_str!("talk_titles/es.txt")), ("fr", include_str!("talk_titles/fr.txt"))];
+
+fn list_of(lang: &str) -> &'static str {
+    TITLE_LISTS.iter().find(|(l, _)| *l == lang).or_else(|| TITLE_LISTS.first()).map(|(_, t)| *t).unwrap_or("")
+}
+
+/// (number, title) of a built-in list.
+fn parse_titles(text: &str) -> impl Iterator<Item = (u16, &str)> {
+    text.lines().filter_map(|l| {
+        let (n, t) = l.split_once(". ")?;
+        Some((n.trim().parse().ok()?, t.trim()))
+    })
+}
+
+/// The built-in title of a talk in a language (English when that language has no list or not
+/// that talk).
+pub fn built_in_title(number: u16, lang: &str) -> Option<String> {
+    parse_titles(list_of(lang)).find(|(n, _)| *n == number).or_else(|| parse_titles(list_of("en")).find(|(n, _)| *n == number)).map(|(_, t)| t.to_string())
 }
 
 /// Another congregation (`other_congregation`): where visiting speakers come from and where
@@ -285,6 +309,34 @@ impl Directory {
     }
 
     /// The talks a speaker gives.
+    /// The title of a talk: the congregation's own, else the built-in one in the language in use.
+    pub fn talk_title(&self, number: u16) -> Option<String> {
+        self.talk_settings.titles.get(&number).cloned().or_else(|| built_in_title(number, theo_i18n::language()))
+    }
+
+    /// Every talk number with a title (built-in and the congregation's own), in order.
+    pub fn talk_numbers(&self) -> Vec<u16> {
+        let mut v: BTreeSet<u16> = parse_titles(list_of(theo_i18n::language())).map(|(n, _)| n).collect();
+        v.extend(parse_titles(list_of("en")).map(|(n, _)| n));
+        v.extend(self.talk_settings.titles.keys().copied());
+        v.into_iter().collect()
+    }
+
+    /// Sets the congregation's title of a talk; empty or the same as the built-in one goes back
+    /// to the built-in title.
+    pub fn set_talk_title(&mut self, number: u16, title: &str) -> Result<(), String> {
+        if !(1..=MAX_TALK_NUMBER).contains(&number) {
+            return Err(theo_i18n::tr!("meetings-error-not-talk-number", number = number.to_string()));
+        }
+        let title = title.trim();
+        if title.is_empty() || built_in_title(number, theo_i18n::language()).as_deref() == Some(title) {
+            self.talk_settings.titles.remove(&number);
+        } else {
+            self.talk_settings.titles.insert(number, title.to_string());
+        }
+        Ok(())
+    }
+
     pub fn talks_of(&self, speaker: Speaker) -> BTreeSet<u16> {
         match speaker {
             Speaker::Local(p) => self.speaker_talks.get(&p).cloned().unwrap_or_default(),
@@ -439,6 +491,35 @@ impl Directory {
             }
         }
         todo.len()
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::*;
+
+    #[test]
+    fn titles_are_built_in_and_can_be_changed() {
+        // The lists are complete enough and have no broken lines.
+        for (lang, text) in TITLE_LISTS {
+            let n = parse_titles(text).count();
+            assert!(n >= 180, "{lang}: {n} titles");
+            assert_eq!(n, text.lines().filter(|l| !l.trim().is_empty()).count(), "{lang}: every line is N. Title");
+        }
+        assert_eq!(built_in_title(1, "es").as_deref(), Some("¿Conoce bien a Dios?"));
+        // German has no list yet: English.
+        assert_eq!(built_in_title(1, "de"), built_in_title(1, "en"));
+        let mut d = crate::demo::demo_directory(10);
+        let original = d.talk_title(5);
+        assert!(original.is_some());
+        assert!(d.set_talk_title(5, "Our own title").is_ok());
+        assert_eq!(d.talk_title(5).as_deref(), Some("Our own title"));
+        assert!(d.set_talk_title(5, " ").is_ok());
+        assert_eq!(d.talk_title(5), original);
+        // A talk the list does not have.
+        assert!(d.set_talk_title(250, "A new outline").is_ok());
+        assert!(d.talk_numbers().contains(&250));
+        assert!(d.set_talk_title(0, "x").is_err());
     }
 }
 

@@ -32,5 +32,6 @@ pub mod store;
 pub mod talks;
 pub mod tasks;
 pub mod territories;
+pub mod watchtower;
 pub mod weekend;
 pub mod workbook;

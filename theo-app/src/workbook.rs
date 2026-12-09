@@ -19,3 +19,18 @@ pub async fn download(issue: &str, lang: &str) -> Result<Workbook, DownloadError
     let bytes = crate::platform::fetch_bytes(&url).await.map_err(|e| fail(theo_i18n::tr!("meetings-workbook-error-download", error = e.to_string()), Some(url.clone())))?;
     read_epub(&bytes, issue, lang).map_err(|e| fail(e, None))
 }
+
+/// Downloads and reads the Watchtower study edition of `issue` in `lang` (the weekend meeting's
+/// study), like [`download`]: directly on desktop and phones; on the web only the address (the
+/// user downloads the file and picks it).
+pub async fn download_study(issue: &str, lang: &str) -> Result<theo_core::watchtower::StudyEdition, DownloadError> {
+    use theo_core::watchtower::{epub_url_from_links, links_url, read_study_epub};
+    let fail = |message: String, epub_url: Option<String>| DownloadError { message, epub_url };
+    let links = crate::platform::fetch_bytes(&links_url(issue, lang)).await.map_err(|e| fail(theo_i18n::tr!("meetings-workbook-error-unreachable", error = e.to_string()), None))?;
+    let url = epub_url_from_links(&String::from_utf8_lossy(&links), lang).ok_or_else(|| fail(theo_i18n::tr("meetings-weekend-study-not-available"), None))?;
+    if cfg!(target_arch = "wasm32") {
+        return Err(fail(theo_i18n::tr("meetings-weekend-study-error-browser"), Some(url)));
+    }
+    let bytes = crate::platform::fetch_bytes(&url).await.map_err(|e| fail(theo_i18n::tr!("meetings-workbook-error-download", error = e.to_string()), Some(url.clone())))?;
+    read_study_epub(&bytes, issue, lang).map_err(|e| fail(e, None))
+}

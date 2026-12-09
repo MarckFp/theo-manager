@@ -411,3 +411,39 @@ meetings-weekend-places-count = { $count ->
 meetings-weekend-prayers = Prayers
 meetings-weekend-export-title = Export the weekend meeting
 meetings-weekend-export-help = Every meeting of the chosen months, one line per meeting, with the talk and who has each place.
+meetings-weekend-study-not-found = No study articles were found in this file.
+meetings-talk-number-title = No. { $number } · { $title }
+meetings-weekend-study-get = Get study articles
+meetings-weekend-study-getting = Getting the study articles…
+meetings-weekend-study-updated = { $count ->
+    [one] 1 week with its study.
+   *[other] { $count } weeks with their study.
+}
+meetings-weekend-study-read = { $count ->
+    [one] 1 study article read.
+   *[other] { $count } study articles read.
+}
+meetings-weekend-study-not-available = The study edition is not available for this week yet.
+meetings-weekend-study-file-title = Get the study edition by hand
+meetings-weekend-study-file-help = The browser could not download it ({ $reason }). Download the Watchtower study edition, then choose the file: its study articles and songs are read on this device.
+meetings-weekend-main-conductor = Main Watchtower conductor
+meetings-weekend-main-conductor-help = He conducts every week; the others with the privilege are auxiliary (when he is away or busy).
+meetings-weekend-no-main-conductor = None (take turns)
+meetings-weekend-speaker-prays-week = The speaker says the closing prayer
+meetings-weekend-speaker-prays-week-help = Only when he says he stays; otherwise someone else is assigned.
+meetings-talks-subtitle = { $congregation } · the public talk outlines and their titles
+meetings-talks-add = Add a talk
+meetings-talks-search = Search by number or title
+meetings-talks-last-given = Last given here { $when }
+meetings-talks-never-given = Not given here yet
+meetings-talks-not-in-use = Not in use
+meetings-talks-not-in-use-help = The weekend meeting warns when it is chosen.
+meetings-talks-own-title = own title
+meetings-talks-no-match = No talk matches
+meetings-talks-no-match-help = Search by the number or by words of the title.
+meetings-talks-list-help = The titles come with the app; a congregation can change one or add a talk. Planners change them by choosing a talk.
+meetings-talks-dialog-help = The title shown with this number in the weekend meeting and its exports.
+meetings-talks-title-help = Empty: the title that comes with the app.
+meetings-talks-back-to-built-in = Back to the app’s title: { $title }
+meetings-talks-saved = Talk saved.
+meetings-weekend-study-error-browser = browsers cannot download the study edition by themselves

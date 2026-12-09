@@ -11,11 +11,21 @@ The **incoming** schedule is the public talk of each weekend meeting (M-04).
 Status: first version, 2026-11-25 (model and rules in `theo-core/src/talks.rs`; no screens yet).
 Key domain: **schedule**.
 
-## Talks are numbers (decided 2026-11-25)
+## Talk titles (decided 2026-12-09, replaces "talks are numbers" of 2026-11-25)
 
-The app stores talk **numbers** only (1 to 999). Titles are never stored or committed, because
-the outlines are not ours to publish. Lists can be typed as `1, 5, 12-14`, and are shown with
-runs joined (`1-3, 7`).
+The app comes with the list of public talk titles (`theo-core/src/talk_titles/`, "N. Title" per
+line), by app language, so the weekend meeting shows "No. 33 · title". The owner decided this on
+2026-12-09, knowing it publishes the titles in the public repository. A congregation can change a
+title or add a talk (`talk_settings.titles`, its own data) in *Meetings › Public talks*, and mark
+talks *not in use*.
+
+- **English and Spanish:** 192 titles from the Watchtower Online Library's index of public talks
+  (newest revision of each number), checked against a second list.
+- **French:** 189 titles from form S-99-F of 2/24 (one source); a few later revisions may be
+  missing (for example 83, 103, 115, 166).
+- **German:** no published list was found; German shows the English titles until a congregation
+  types its own.
+- Retired numbers are left out (47; 82, replaced by 129). Lists can still be typed as `1, 5, 12-14`.
 
 ## Records
 
