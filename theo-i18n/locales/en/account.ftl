@@ -156,6 +156,7 @@ account-on-server = On { $server }
 account-on-server-help = The server of your account. It stores only encrypted data, and only the members of the congregation can reach it.
 account-cloud-account-needed = A Cloud account is needed
 account-cloud-account-needed-help = Cloud congregations live on the server of your account. Sign up or log in with a Cloud account to create one.
+account-cloud-use-account = Sign up or log in with Cloud
 account-no-recovery = Nobody can recover this password
 account-no-recovery-help = It encrypts all congregation data. If it is lost, the data cannot be opened by anyone, including us. Write it down and keep it safe.
 account-generated-password = Your generated password

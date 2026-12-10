@@ -156,6 +156,7 @@ account-on-server = En { $server }
 account-on-server-help = El servidor de tu cuenta. Solo guarda datos cifrados, y solo los miembros de la congregación pueden acceder a ella.
 account-cloud-account-needed = Se necesita una cuenta en la nube
 account-cloud-account-needed-help = Las congregaciones en la nube están en el servidor de tu cuenta. Regístrate o inicia sesión con una cuenta en la nube para crear una.
+account-cloud-use-account = Registrarse o iniciar sesión en la nube
 account-no-recovery = Nadie puede recuperar esta contraseña
 account-no-recovery-help = Cifra todos los datos de la congregación. Si se pierde, nadie podrá abrir los datos, ni siquiera nosotros. Anótala y guárdala en un lugar seguro.
 account-generated-password = Tu contraseña generada

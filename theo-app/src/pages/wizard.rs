@@ -105,6 +105,8 @@ pub fn NewCongregation() -> Element {
     // A Cloud congregation lives on the signed-in Cloud account's server: no address to type.
     let cloud_server = state.cloud_server();
     let has_cloud = cloud_server.is_some();
+    // The Cloud choice exists only in builds with a Cloud service (`cloud.rs`).
+    let cloud_build = crate::cloud::available();
     // Step 4
     let mut generated = use_signal(crate::password::generate);
     let mut own = use_signal(|| false);
@@ -163,6 +165,10 @@ pub fn NewCongregation() -> Element {
                 onsubmit: move |_| {
                     tried.set(true);
                     if !step_valid(step()) {
+                        // Cloud without a Cloud account: say why Next does nothing.
+                        if step() == 3 && mode() == "cloud" {
+                            toaster.error(tr("account-cloud-account-needed"));
+                        }
                         return;
                     }
                     tried.set(false);
@@ -349,12 +355,15 @@ pub fn NewCongregation() -> Element {
                         ChoiceCards {
                             value: mode(),
                             onchange: move |v| mode.set(v),
-                            choices: vec![
-                                Choice { value: "local".into(), title: tr("account-local"), icon: Icon::Local,
-                                    description: tr("account-local-choice-help") },
-                                Choice { value: "cloud".into(), title: tr("account-cloud"), icon: Icon::Cloud,
-                                    description: tr("account-cloud-choice-help") },
-                            ],
+                            choices: {
+                                let mut c = vec![Choice { value: "local".into(), title: tr("account-local"), icon: Icon::Local,
+                                    description: tr("account-local-choice-help") }];
+                                if cloud_build {
+                                    c.push(Choice { value: "cloud".into(), title: tr("account-cloud"), icon: Icon::Cloud,
+                                        description: tr("account-cloud-choice-help") });
+                                }
+                                c
+                            },
                         }
                         if mode() == "cloud" {
                             if let Some(url) = cloud_server.clone() {
@@ -363,7 +372,20 @@ pub fn NewCongregation() -> Element {
                                 }
                             } else {
                                 Alert { tone: Tone::Warning, title: tr("account-cloud-account-needed"),
-                                    {tr("account-cloud-account-needed-help")}
+                                    Stack { gap: Gap::Sm,
+                                        {tr("account-cloud-account-needed-help")}
+                                        Cluster {
+                                            ActionButton {
+                                                action: Action::Add,
+                                                variant: ButtonVariant::Secondary,
+                                                label: tr("account-cloud-use-account"),
+                                                onclick: move |_| {
+                                                    state.sign_out();
+                                                    nav.replace(Route::Signup {});
+                                                },
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

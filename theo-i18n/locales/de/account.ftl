@@ -156,6 +156,7 @@ account-on-server = Auf { $server }
 account-on-server-help = Der Server deines Kontos. Er speichert nur verschlüsselte Daten, und nur die Mitglieder der Versammlung haben Zugriff.
 account-cloud-account-needed = Ein Cloud-Konto ist nötig
 account-cloud-account-needed-help = Cloud-Versammlungen liegen auf dem Server deines Kontos. Registriere dich oder melde dich mit einem Cloud-Konto an, um eine zu erstellen.
+account-cloud-use-account = Mit Cloud registrieren oder anmelden
 account-no-recovery = Niemand kann dieses Passwort wiederherstellen
 account-no-recovery-help = Es verschlüsselt alle Daten der Versammlung. Geht es verloren, kann niemand die Daten öffnen, auch wir nicht. Schreib es auf und bewahre es sicher auf.
 account-generated-password = Dein erzeugtes Passwort

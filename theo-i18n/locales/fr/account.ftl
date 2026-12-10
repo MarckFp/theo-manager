@@ -156,6 +156,7 @@ account-on-server = Sur { $server }
 account-on-server-help = Le serveur de votre compte. Il ne stocke que des données chiffrées, et seuls les membres de l’assemblée peuvent y accéder.
 account-cloud-account-needed = Un compte Cloud est nécessaire
 account-cloud-account-needed-help = Les assemblées dans le Cloud se trouvent sur le serveur de votre compte. Inscrivez-vous ou connectez-vous avec un compte Cloud pour en créer une.
+account-cloud-use-account = S'inscrire ou se connecter au Cloud
 account-no-recovery = Personne ne peut récupérer ce mot de passe
 account-no-recovery-help = Il chiffre toutes les données de l’assemblée. S’il est perdu, personne ne pourra ouvrir les données, pas même nous. Notez-le et gardez-le en lieu sûr.
 account-generated-password = Votre mot de passe généré
