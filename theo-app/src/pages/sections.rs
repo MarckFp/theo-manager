@@ -179,7 +179,7 @@ pub fn SettingsPage() -> Element {
     let can_edit = state.can_write("settings");
     let (mode_title, mode_sub) = match &c.mode {
         StorageMode::Local => (tr("settings-mode-local"), tr("settings-mode-local-help")),
-        StorageMode::Cloud { server } => (tr("settings-mode-cloud"), server.clone()),
+        StorageMode::Cloud { .. } => (tr("settings-mode-cloud"), tr("account-on-server")),
     };
     let subtitle = tr!("settings-subtitle", congregation = c.name.as_str());
     let example = tr!("settings-example", example = preview(&c.defaults));

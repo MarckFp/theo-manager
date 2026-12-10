@@ -366,8 +366,9 @@ pub fn NewCongregation() -> Element {
                             },
                         }
                         if mode() == "cloud" {
-                            if let Some(url) = cloud_server.clone() {
-                                Alert { tone: Tone::Info, title: tr!("account-on-server", server = url.as_str()),
+                            // The server's address is never shown (it is not for users to see).
+                            if has_cloud {
+                                Alert { tone: Tone::Info, title: tr("account-on-server"),
                                     {tr("account-on-server-help")}
                                 }
                             } else {
@@ -430,7 +431,7 @@ pub fn NewCongregation() -> Element {
                             items: vec![
                                 ListEntry { icon: Icon::Congregation, title: name().trim().to_string(), subtitle: if number().is_empty() { tr("account-no-number") } else { tr!("account-number", number = number()) }, meta: languages().into_iter().find(|o| o.value == language()).map(|o| o.label).unwrap_or_else(|| language().to_uppercase()) },
                                 ListEntry { icon: Icon::Meetings, title: tr!("account-review-midweek", day = theo_i18n::weekday_from_english(&mid_day()), time = mid_time()), subtitle: tr!("account-review-weekend", day = theo_i18n::weekday_from_english(&wk_day()), time = wk_time()), meta: tz() },
-                                ListEntry { icon: storage.icon(), title: storage.label(), subtitle: match &storage { StorageMode::Cloud { server } => server.clone(), StorageMode::Local => tr("account-nothing-leaves-device") }, meta: String::new() },
+                                ListEntry { icon: storage.icon(), title: storage.label(), subtitle: match &storage { StorageMode::Cloud { .. } => tr("account-on-server"), StorageMode::Local => tr("account-nothing-leaves-device") }, meta: String::new() },
                                 ListEntry { icon: Icon::Key, title: tr("account-congregation-password"), subtitle: if own() { tr("account-own-password-short") } else { tr("account-generated-passphrase") }, meta: tr!("account-characters", count = final_password.chars().count()) },
                             ],
                         }

@@ -44,7 +44,7 @@ pub(crate) async fn post(url: &str, headers: &[(&str, String)], body: String) ->
                 for (k, v) in &headers {
                     req = req.header(k.as_str(), v.as_str());
                 }
-                let mut resp = req.send(body).map_err(|e| e.to_string())?;
+                let mut resp = req.send(body).map_err(|e| hide_address(&e.to_string(), &url))?;
                 let status = resp.status().as_u16();
                 let text = resp.body_mut().with_config().limit(256 * 1024 * 1024).read_to_string().map_err(|e| e.to_string())?;
                 Ok((status, text))
@@ -53,6 +53,14 @@ pub(crate) async fn post(url: &str, headers: &[(&str, String)], body: String) ->
         });
         rx.await.map_err(|_| DbError::Storage(theo_i18n::tr("account-net-stopped")))?.map_err(|e| DbError::Unreachable(theo_i18n::tr!("account-net-unreachable-detail", error = e.to_string())))
     }
+}
+
+/// An error text without the server's address (the URL, or just its host): users never see it.
+#[cfg(not(target_arch = "wasm32"))]
+fn hide_address(text: &str, url: &str) -> String {
+    let host = url.split("://").nth(1).unwrap_or(url).split(['/', ':']).next().unwrap_or_default();
+    let text = text.replace(url, "server");
+    if host.is_empty() { text } else { text.replace(host, "server") }
 }
 
 /// The HTTP client for desktop and phone: TLS through rustls on *ring*, with the Mozilla root
@@ -70,4 +78,17 @@ pub fn agent(status_as_error: bool) -> ureq::Agent {
         .unversioned_rustls_crypto_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
         .build();
     ureq::Agent::config_builder().tls_config(tls).http_status_as_error(status_as_error).build().into()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::hide_address;
+
+    #[test]
+    fn error_texts_do_not_name_the_server() {
+        let url = "https://db.example.org/signin";
+        let shown = hide_address("io: failed to lookup address db.example.org: no such host (https://db.example.org/signin)", url);
+        assert!(!shown.contains("example"), "{shown}");
+        assert!(shown.contains("no such host"));
+    }
 }
