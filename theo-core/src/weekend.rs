@@ -655,7 +655,7 @@ mod tests {
         let local = with(&d, Privilege::PublicTalk)[0];
         let _ = d.set_weekend_talk(&weeks[0], &TalkDraft { speaker: Some(Speaker::Local(local)), talk: Some(12), host: None });
         assert_eq!(d.talk_history(12).len(), 1);
-        assert!(!d.talk_warnings(&weeks[1], None, 12).is_empty());
-        assert!(d.talk_warnings("2028-01-03", None, 12).is_empty());
+        assert!(!d.talk_warnings(&weeks[1], None, 12, &Preferences::default()).is_empty());
+        assert!(d.talk_warnings("2028-01-03", None, 12, &Preferences::default()).is_empty());
     }
 }

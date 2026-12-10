@@ -8,7 +8,9 @@ Public talks by **number only**:
 
 The **incoming** schedule is the public talk of each weekend meeting (M-04).
 
-Status: first version, 2026-11-25 (model and rules in `theo-core/src/talks.rs`; no screens yet).
+Status: **built** (screens 2026-12-10, D-87). *Meetings › Public talks* has three tabs (talks,
+speakers, congregations) and the talk settings; *Meetings › Outgoing talks* plans, warns and sends
+by month. Model and rules: `theo-core/src/talks.rs`.
 Key domain: **schedule**.
 
 ## Talk titles (decided 2026-12-09, replaces "talks are numbers" of 2026-11-25)
@@ -88,7 +90,8 @@ sends them a *cancelled* notice.
 
 ## Open questions
 
-1. Where does *Other congregations* live in the menu (D-26)? Proposal: a tab of *Public talks*.
+1. ~~Where does *Other congregations* live in the menu (D-26)?~~ **Decided 2026-12-10:** a tab of
+   *Public talks* (D-87).
 2. ~~Should the coordinator's details be shared between congregations that both use Theo Manager?~~
    **Decided 2026-12-07: no.** Contact details stay in each congregation's own data; nothing is
    published or shared between congregations.

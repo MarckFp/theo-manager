@@ -714,7 +714,7 @@ impl AppState {
             // Kept for when they join (permissions count only for linked accounts).
             d.access.insert(person, access);
         });
-        self.log(&format!("Invited {name} ({label})."));
+        self.log(&tr!("settings-log-invited", name = name.clone(), kind = label.clone()));
         Ok(link)
     }
 
@@ -733,7 +733,7 @@ impl AppState {
             d.set_account(person, crate::people::AccountLink::None);
             d.access.remove(&person);
         });
-        self.log(&format!("Cancelled the invite of {name}."));
+        self.log(&tr!("settings-log-invite-cancelled", name = name.clone()));
         Ok(())
     }
 
@@ -848,7 +848,7 @@ impl AppState {
         self.set_unlocked(&c.id);
         self.remember_account(None);
         self.save_session_secret();
-        self.log("Moved the congregation to the Cloud.");
+        self.log(&tr("settings-log-moved-to-cloud"));
         // 3. The copy on this device goes last, once nothing here uses it any more.
         let config = crate::local::db_config(&c.id);
         dioxus::core::spawn_forever(async move {
@@ -933,7 +933,7 @@ impl AppState {
         self.set_unlocked(&c.id);
         self.remember_account(Some(&device_user));
         self.save_session_secret();
-        self.log("Moved the congregation from the Cloud to this device.");
+        self.log(&tr("settings-log-moved-to-device"));
         deleted.map_err(|e| tr!("account-moved-cloud-copy-left", error = e.to_string()))
     }
 
@@ -1051,7 +1051,7 @@ impl AppState {
             d.set_account(person, crate::people::AccountLink::None);
             d.access.remove(&person);
         });
-        self.log(&format!("Removed the account of {name} (@{username}); their keys were replaced{}.", if full { ", with a new congregation password" } else { "" }));
+        self.log(&tr!(if full { "settings-log-account-removed-new-password" } else { "settings-log-account-removed" }, name = name.clone(), username = username.clone()));
         Ok(())
     }
 
@@ -1731,7 +1731,7 @@ impl AppState {
         let after = self.active_congregation();
         if before != after {
             self.persist();
-            self.log("Changed the congregation details.");
+            self.log(&tr("settings-log-details-changed"));
         }
     }
 
@@ -1835,6 +1835,11 @@ impl AppState {
         let Some(store) = self.stores.peek().get(&id).cloned() else { return false };
         let pulled = match store.pull().await {
             Ok(p) => p,
+            Err(e @ StoreError::TooNew(_)) => {
+                // Another device saved with a newer app: this one no longer saves (the banner says why).
+                *SAVE_ERROR.write() = Some(e.to_string());
+                return false;
+            }
             Err(e) => {
                 dioxus::logger::tracing::warn!("reading other devices' changes failed: {e}");
                 return false;
@@ -1852,6 +1857,70 @@ impl AppState {
         }
         self.directories.write().insert(id, dir);
         true
+    }
+
+    /// Can this account change the open congregation's password or delete it: an administrator
+    /// of a stored congregation who holds its root key (a Local one; a Cloud one's owner or
+    /// full-access members; deleting a Cloud one is for its owner, checked by the server).
+    pub fn can_manage_congregation(&self) -> bool {
+        let Some(c) = self.active_congregation().filter(|c| c.stored) else { return false };
+        self.really_admin() && self.impersonating.read().is_none() && self.stores.read().get(&c.id).is_some_and(|s| s.has_root())
+    }
+
+    /// Changes the open congregation's password. Only the vault header changes: the data, the
+    /// passkey and *Stay unlocked* keep working; whoever opens it with the password needs the
+    /// new one.
+    pub async fn change_congregation_password(&mut self, current: &str, new: &str) -> Result<(), String> {
+        if !self.can_manage_congregation() {
+            return Err(tr("account-move-admin-only"));
+        }
+        let c = self.active_congregation().ok_or_else(|| tr("account-unlock-again"))?;
+        let store = self.stores.peek().get(&c.id).cloned().ok_or_else(|| tr("account-unlock-again"))?;
+        if !store.password_ok(current).await {
+            return Err(tr("account-wrong-congregation-password"));
+        }
+        store.change_password(current, new, theo_crypto::KdfParams::DEFAULT).await.map_err(|e| e.to_string())?;
+        self.log(&tr("settings-log-password-changed"));
+        Ok(())
+    }
+
+    /// Deletes the open congregation and all its data, after checking its password: from this
+    /// device (Local), or from the server for everyone (Cloud; its owner only). Cannot be undone.
+    pub async fn delete_congregation(&mut self, password: &str) -> Result<(), String> {
+        if !self.can_manage_congregation() {
+            return Err(tr("account-move-admin-only"));
+        }
+        let c = self.active_congregation().ok_or_else(|| tr("account-unlock-again"))?;
+        let store = self.stores.peek().get(&c.id).cloned().ok_or_else(|| tr("account-unlock-again"))?;
+        if !store.password_ok(password).await {
+            return Err(tr("account-wrong-congregation-password"));
+        }
+        match c.mode {
+            StorageMode::Local => {
+                let gone = c.id.clone();
+                crate::local::Registry::update(|r| r.congregations.retain(|x| x.id != gone));
+                theo_db::Db::destroy(crate::local::db_config(&c.id)).await.map_err(|e| e.to_string())?;
+            }
+            StorageMode::Cloud { .. } => {
+                let account = self.cloud.peek().clone().ok_or_else(|| tr("account-sign-in-again"))?;
+                let rid = theo_db::RecordId::from_hex(&c.id).ok_or_else(|| tr("account-invalid-congregation-id"))?;
+                account.session.delete_congregation(rid).await.map_err(|e| e.to_string())?;
+            }
+        }
+        self.forget_session();
+        self.congregations.write().retain(|x| x.id != c.id);
+        self.directories.write().remove(&c.id);
+        self.stores.write().remove(&c.id);
+        self.layouts.write().remove(&c.id);
+        self.impersonating.set(None);
+        self.unlocked.set(None);
+        if matches!(c.mode, StorageMode::Cloud { .. }) {
+            self.remember_account(None);
+        }
+        for key in [backup_key(&c.id), backup_since_key(&c.id), first_steps_key(&c.id), layout_key(&c.id)] {
+            crate::platform::device_set(&key, None);
+        }
+        Ok(())
     }
 
     // ----- backup (docs/design/local-sharing.md, "Backup") -----
@@ -1912,7 +1981,7 @@ impl AppState {
         self.report_month.set(None);
         self.report_query.set(String::new());
         self.report_filters.set(FilterSelection::new());
-        self.log(&format!("Restored a backup made on {} UTC.", b.created));
+        self.log(&tr!("settings-log-backup-restored", date = b.created.clone()));
     }
 
     /// Adds a line to the activity log, as the signed-in user.
@@ -2031,6 +2100,62 @@ impl AppState {
     // ----- demo -----
 
     /// Creates the demo account with two congregations and signs in.
+    /// In the demo: made-up congregations, nothing kept.
+    pub fn in_demo(&self) -> bool {
+        self.session.read().as_deref() == Some(crate::mock::DEMO_USER)
+    }
+
+    /// A Local congregation not exported for [`BACKUP_DAYS`] (counted from the first day it was
+    /// opened on this device when it was never exported): its only copy is on this device.
+    pub fn backup_due(&self) -> bool {
+        let Some(c) = self.active_congregation() else { return false };
+        if c.mode != StorageMode::Local || !c.stored || self.in_demo() || !self.really_admin() {
+            return false;
+        }
+        let today = crate::people::today_iso();
+        let last = crate::platform::device_get(&backup_key(&c.id)).or_else(|| crate::platform::device_get(&backup_since_key(&c.id)));
+        match last {
+            Some(day) => crate::events::days_between(&day, &today).is_some_and(|d| d >= BACKUP_DAYS),
+            None => {
+                crate::platform::device_set(&backup_since_key(&c.id), Some(&today));
+                false
+            }
+        }
+    }
+
+    /// Whether the open congregation was ever exported on this device.
+    pub fn backup_made(&self) -> bool {
+        self.unlocked.read().as_ref().is_some_and(|id| crate::platform::device_get(&backup_key(id)).is_some())
+    }
+
+    /// Remembers an export of the open congregation (today).
+    pub fn note_backup(&self) {
+        if let Some(id) = self.unlocked.read().clone() {
+            crate::platform::device_set(&backup_key(&id), Some(&crate::people::today_iso()));
+        }
+    }
+
+    /// Asks again about a backup in a week.
+    pub fn snooze_backup(&self) {
+        if let Some(id) = self.unlocked.read().clone() {
+            let today = crate::people::today_iso();
+            let day = crate::events::add_days(&today, 7 - BACKUP_DAYS).unwrap_or(today);
+            let key = if crate::platform::device_get(&backup_key(&id)).is_some() { backup_key(&id) } else { backup_since_key(&id) };
+            crate::platform::device_set(&key, Some(&day));
+        }
+    }
+
+    /// The first-steps list of the home page was hidden on this device.
+    pub fn first_steps_hidden(&self) -> bool {
+        self.unlocked.read().as_ref().is_none_or(|id| crate::platform::device_get(&first_steps_key(id)).is_some())
+    }
+
+    pub fn hide_first_steps(&self) {
+        if let Some(id) = self.unlocked.read().clone() {
+            crate::platform::device_set(&first_steps_key(&id), Some("hidden"));
+        }
+    }
+
     pub fn start_demo(&mut self) {
         if !self.accounts.read().iter().any(|a| a.username == crate::mock::DEMO_USER) {
             self.accounts.write().push(Account {
@@ -2127,6 +2252,22 @@ const THEME_KEY: &str = "theo-manager.theme";
 
 /// *Stay unlocked*, in minutes (0: lock when the app is closed or reloaded).
 const STAY_KEY: &str = "theo-manager.stay-unlocked";
+
+/// Days without an export before a Local congregation's home page reminds of a backup.
+pub const BACKUP_DAYS: i64 = 30;
+
+fn backup_key(congregation: &str) -> String {
+    format!("theo-manager.backup.{congregation}")
+}
+
+/// The first day a never-exported congregation was opened here (the reminder counts from it).
+fn backup_since_key(congregation: &str) -> String {
+    format!("theo-manager.backup-since.{congregation}")
+}
+
+fn first_steps_key(congregation: &str) -> String {
+    format!("theo-manager.first-steps.{congregation}")
+}
 
 /// The choices of *Stay unlocked*, in minutes.
 pub const STAY_UNLOCKED: [u32; 5] = [0, 5, 15, 60, 480];

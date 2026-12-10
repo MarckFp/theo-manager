@@ -18,6 +18,7 @@ mod state;
 mod territories;
 mod territory_card;
 mod reminders;
+mod time_zones;
 mod timer;
 mod widgets;
 // The domain lives in theo-core; these keep the `crate::module` paths the screens use.
@@ -166,6 +167,9 @@ mod routes {
                 /// Meetings › Public talks (docs/model/m06-public-talks.md).
                 #[route("/meetings/talks")]
                 TalksPage {},
+                /// Meetings › Outgoing talks (docs/model/m06-public-talks.md).
+                #[route("/meetings/outgoing")]
+                OutgoingPage {},
                 /// Meetings › Weekend meeting (docs/model/m04-weekend-meeting.md).
                 #[route("/meetings/weekend")]
                 WeekendPage {},
@@ -287,6 +291,7 @@ pub fn route_for(id: &str) -> Route {
         Some(("meetings", "midweek")) => Route::MidweekPage {},
         Some(("meetings", "weekend")) => Route::WeekendPage {},
         Some(("meetings", "talks")) => Route::TalksPage {},
+        Some(("meetings", "outgoing")) => Route::OutgoingPage {},
         Some(("departments", "audio-video")) => Route::AudioVideoPage {},
         Some(("departments", "attendants")) => Route::AttendantsPage {},
         Some(("departments", "microphones")) => Route::MicrophonesPage {},

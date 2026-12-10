@@ -57,6 +57,7 @@ pub fn Dashboard() -> Element {
     let mut state = use_app_state();
     let navigator = navigator();
     let mut editing = use_signal(|| false);
+    let mut refresh = use_signal(|| 0u32);
     let name = state.account().map(|a| a.display_name).unwrap_or_default();
     let first = name.split_whitespace().next().unwrap_or("").to_string();
     let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
@@ -79,6 +80,23 @@ pub fn Dashboard() -> Element {
     let hidden: Vec<&widgets::WidgetDef> = widgets::ALL.iter().filter(|d| widgets::allowed(d.id, can) && !shown.iter().any(|s| s == d.id)).collect();
     let any_congregation = widgets::ALL.iter().any(|d| !d.personal && widgets::allowed(d.id, can));
     let (p_now, c_now) = (personal.clone(), congregation_widgets.clone());
+    // Hiding the list or snoozing the reminder changes what this device remembers: draw again.
+    let _ = refresh();
+    let backup_due = state.backup_due();
+    let steps = first_steps(&state);
+    let steps_done = steps.iter().filter(|s| s.done).count();
+    let show_steps = !steps.is_empty() && steps_done < steps.len() && !state.first_steps_hidden() && !editing();
+    let step_routes: Vec<crate::Route> = steps.iter().map(|s| s.route.clone()).collect();
+    let step_entries: Vec<ListEntry> = steps
+        .iter()
+        .map(|s| ListEntry {
+            icon: if s.done { Icon::Check } else { s.icon },
+            title: s.label.clone(),
+            subtitle: String::new(),
+            meta: tr(if s.done { "reports-first-steps-done" } else { "reports-first-steps-todo" }),
+        })
+        .collect();
+    let n_steps = steps.len();
 
     rsx! {
         Page {
@@ -118,6 +136,28 @@ pub fn Dashboard() -> Element {
             if editing() {
                 Alert { tone: Tone::Info, {tr("reports-customize-help")} }
             }
+            if backup_due && !editing() {
+                Alert { tone: Tone::Warning, title: tr("reports-backup-title"),
+                    Stack { gap: Gap::Sm,
+                        {tr("reports-backup-due")}
+                        Cluster {
+                            ActionButton { action: Action::Export, label: tr("reports-backup-export"), onclick: move |_| { navigator.push(crate::Route::SettingsPage {}); } }
+                            ActionButton { action: Action::Cancel, variant: ButtonVariant::Ghost, label: tr("reports-backup-later"), onclick: move |_| { state.snooze_backup(); refresh += 1; } }
+                        }
+                    }
+                }
+            }
+            if show_steps {
+                Card { title: tr("reports-first-steps-title"), icon: Icon::Check,
+                    Stack { gap: Gap::Sm,
+                        Text { tone: TextTone::Muted, {tr!("reports-first-steps-help", done = steps_done, total = n_steps)} }
+                        ItemList { items: step_entries, on_select: move |i: usize| if let Some(r) = step_routes.get(i) { navigator.push(r.clone()); } }
+                        Cluster {
+                            ActionButton { action: Action::Cancel, variant: ButtonVariant::Ghost, label: tr("reports-first-steps-hide"), onclick: move |_| { state.hide_first_steps(); refresh += 1; } }
+                        }
+                    }
+                }
+            }
             if any_congregation {
                 Heading { level: HeadingLevel::H2, {tr("reports-for-you")} }
             }
@@ -144,6 +184,37 @@ pub fn Dashboard() -> Element {
 }
 
 /// "Your … appear here when your account is linked": `text` is the whole sentence.
+/// One step of the first-steps list of a new congregation.
+struct Step {
+    label: String,
+    icon: Icon,
+    route: crate::Route,
+    done: bool,
+}
+
+/// What an administrator sets up first, each done or not, read from the data. Empty for others
+/// and in the demo.
+fn first_steps(state: &AppState) -> Vec<Step> {
+    if state.in_demo() || !state.really_admin() {
+        return Vec::new();
+    }
+    let cloud = state.active_congregation().is_some_and(|c| matches!(c.mode, crate::state::StorageMode::Cloud { .. }));
+    state.with_directory(|d| {
+        let mut steps = vec![
+            Step { label: tr("reports-first-steps-people"), icon: Icon::Users, route: crate::Route::UserList {}, done: d.people.len() > 1 },
+            Step { label: tr("reports-first-steps-privileges"), icon: Icon::Privilege, route: crate::Route::PrivilegesPage {}, done: d.people.iter().any(|p| !p.privileges.is_empty()) },
+            Step { label: tr("reports-first-steps-groups"), icon: Icon::Group, route: crate::Route::GroupList {}, done: !d.groups.is_empty() },
+            Step { label: tr("reports-first-steps-meetings"), icon: Icon::Meetings, route: crate::Route::MidweekPage {}, done: !d.midweek_weeks.is_empty() || !d.weekend_weeks.is_empty() },
+        ];
+        if cloud {
+            steps.push(Step { label: tr("reports-first-steps-invite"), icon: Icon::Permission, route: crate::Route::UserList {}, done: d.accounts().len() > 1 });
+        } else {
+            steps.push(Step { label: tr("reports-first-steps-backup"), icon: Icon::Download, route: crate::Route::SettingsPage {}, done: state.backup_made() });
+        }
+        steps
+    })
+}
+
 fn not_linked(text: String) -> Element {
     rsx! { Text { tone: TextTone::Muted, "{text}" } }
 }

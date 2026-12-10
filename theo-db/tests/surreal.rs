@@ -163,6 +163,22 @@ fn invites_roles_grants_and_the_audit_log() -> Result<(), String> {
         a.set_member_writes(cong, &bob, &["events".to_string(), "people".to_string()]).await.map_err(err)?;
         bobs.put(&theo_db::NewRecord { collection: "people", record_id: rid, scope_id: None, envelope: b"ok" }, Some(1)).await.map_err(err)?;
 
+        // Change numbers only go up: a member cannot set the counter or a record back, which
+        // would hide changes from the others' live updates.
+        let last = db.last_seq().await.map_err(err)?;
+        let seqs: Vec<(RecordId, u64)> = db.changes(0).await.map_err(err)?.iter().map(|r| (r.record_id, r.seq)).collect();
+        let _ = b.query_raw("UPDATE counter SET seq = 0;").await;
+        let _ = b.query_raw("UPDATE item SET seq = 1;").await;
+        if db.last_seq().await.map_err(err)? < last {
+            return Err("a member set the change counter back".into());
+        }
+        let after = db.changes(0).await.map_err(err)?;
+        if seqs.iter().any(|(id, seq)| after.iter().any(|r| r.record_id == *id && r.seq < *seq)) {
+            return Err("a member set a record's change number back".into());
+        }
+        // Normal writes still work after that.
+        bobs.put(&theo_db::NewRecord { collection: "people", record_id: rid, scope_id: None, envelope: b"ok2" }, Some(2)).await.map_err(err)?;
+
         // Members and grants, as the owner sees them; a grant to bob, and ann's root grant.
         let members = a.members(cong).await.map_err(err)?;
         if members.len() != 2 || !members.iter().any(|m| m.username == bob && m.role == "member") {

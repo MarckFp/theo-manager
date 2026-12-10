@@ -5,10 +5,12 @@
 # The tag gives the version (a leading "v" is optional).
 #
 # Signing (REQUIREMENTS.md R-704): the Android .apk and .aab are signed with the release key when
-# the repository has the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+# the `release` environment has the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 # ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (how to make them: docs/release-signing.md). Without
-# them the .apk uses a debug key and the .aab is unsigned. Desktop installers and the iOS .ipa are
-# not signed yet.
+# them the .apk uses a debug key and the .aab is unsigned. Signing is a job of its own
+# (`sign-android`): the builds run the project's code and its dependencies' build scripts, and
+# never see the keys; the signing job runs no project code. Desktop installers and the iOS .ipa
+# are not signed yet.
 #
 # Icons: only theo-app/icons/icon.svg is in the repository. scripts/icons.sh generates every
 # platform icon from it (Tauri CLI `icon` command). dx 0.7 has no setting for Android and iOS
@@ -50,7 +52,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout 🛎️
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -88,7 +90,7 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
       - name: Checkout 🛎️
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set version 📝
         run: sed -i "0,/^version = \".*\"/s//version = \"$VERSION\"/" theo-app/Cargo.toml
@@ -97,7 +99,7 @@ jobs:
         run: rustup target add wasm32-unknown-unknown
 
       - name: Install Cargo Binstall 🛠️
-        uses: cargo-bins/cargo-binstall@main
+        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
 
       - name: Install Dioxus CLI 🛠️
         run: cargo binstall "dioxus-cli@$DX_VERSION" -y --force
@@ -130,7 +132,7 @@ jobs:
           gh release upload "$TAG" "theo-manager_${VERSION}_web.zip" --clobber
 
       - name: Upload GitHub Pages 📤
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: target/dx/theo-manager/release/web/public/
 
@@ -147,15 +149,13 @@ jobs:
     steps:
       - name: Deploy 🚀
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   bundle:
     name: ${{ matrix.name }}
     needs: check
     runs-on: ${{ matrix.os }}
-    # Signing secrets live only in the protected `release` environment (R-704); give it a
-    # required reviewer so a release waits for approval before it can use them.
-    environment: release
+    # No signing secrets here: the Android packages are signed by `sign-android`.
     permissions:
       contents: write # attach the packages to the release
     env:
@@ -179,7 +179,7 @@ jobs:
           - { name: "iOS 📱", os: macos-26, platform: ios, target: aarch64-apple-ios, label: ios }
     steps:
       - name: Checkout 🛎️
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set version 📝
         shell: bash
@@ -200,14 +200,14 @@ jobs:
 
       - name: Setup Java ☕
         if: matrix.platform == 'android'
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: corretto
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Setup Android 🤖
         if: matrix.platform == 'android'
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Install Android NDK and build tools 🤖
         if: matrix.platform == 'android'
@@ -216,7 +216,7 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Install Cargo Binstall 🛠️
-        uses: cargo-bins/cargo-binstall@main
+        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
 
       - name: Install Dioxus CLI 🛠️
         shell: bash
@@ -263,15 +263,11 @@ jobs:
 
       # dx writes its default launcher icons into the Android project, always uses version code 1
       # and only copies the .aab. Put our icons in, set the version code from the tag (Android
-      # only installs an update with a higher one), build again with Gradle (the Rust libraries
-      # are already in the project), and sign the .apk and the .aab with the release key.
-      - name: Android icons, version and signing 🤖
+      # only installs an update with a higher one) and build again with Gradle (the Rust libraries
+      # are already in the project): the unsigned release .apk and .aab, and a debug .apk for
+      # repositories without a release key. `sign-android` signs them.
+      - name: Android icons and version 🤖
         if: matrix.platform == 'android'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           project=target/dx/theo-manager/release/android/app
           res="$project/app/src/main/res"
@@ -289,38 +285,28 @@ jobs:
           echo "Android version code: $code"
 
           rm -f dist/*.aab dist/*.apk
+          (cd "$project" && chmod +x gradlew && ./gradlew --no-daemon assembleRelease assembleDebug bundleRelease)
           out="$project/app/build/outputs"
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
-            # Keys made with Java 9 or later (PKCS12) have no password of their own: the key
-            # password is the keystore password.
-            export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
-            (cd "$project" && chmod +x gradlew && ./gradlew --no-daemon assembleRelease bundleRelease)
-            keystore="$RUNNER_TEMP/release.jks"
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
-            tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
-            "$tools/zipalign" -p -f 4 "$out/apk/release/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
-            "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
-              --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
-              --out dist/theo-manager.apk "$RUNNER_TEMP/aligned.apk"
-            "$tools/apksigner" verify dist/theo-manager.apk
-            jarsigner -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
-              -sigalg SHA256withRSA -digestalg SHA-256 \
-              -signedjar dist/theo-manager.aab "$out/bundle/release/app-release.aab" "$ANDROID_KEY_ALIAS"
-            jarsigner -verify dist/theo-manager.aab > /dev/null
-            rm -f "$keystore"
-          else
-            echo "::warning::No Android signing secrets: the .apk uses a debug key (a new one every build, so it cannot update an earlier install) and the .aab is unsigned. See docs/release-signing.md."
-            (cd "$project" && chmod +x gradlew && ./gradlew --no-daemon assembleDebug bundleRelease)
-            cp "$out/apk/debug/app-debug.apk" dist/theo-manager.apk
-            cp "$out/bundle/release/app-release.aab" dist/theo-manager.aab
-          fi
+          mkdir -p android-unsigned
+          cp "$out/apk/release/app-release-unsigned.apk" android-unsigned/
+          cp "$out/apk/debug/app-debug.apk" android-unsigned/
+          cp "$out/bundle/release/app-release.aab" android-unsigned/
 
           # Phones need the app's code for arm64: stop here if the .apk does not have it.
-          unzip -l dist/theo-manager.apk | grep -q "lib/arm64-v8a/libmain.so" || {
+          unzip -l android-unsigned/app-release-unsigned.apk | grep -q "lib/arm64-v8a/libmain.so" || {
             echo "::error::The .apk has no arm64 code (lib/arm64-v8a/libmain.so): phones cannot install it."
-            unzip -l dist/theo-manager.apk | grep " lib/" || true
+            unzip -l android-unsigned/app-release-unsigned.apk | grep " lib/" || true
             exit 1
           }
+
+      - name: Hand the Android packages to signing 📤
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: android-unsigned/
+          if-no-files-found: error
+          retention-days: 1
 
       # dx 0.7 builds the iOS app without an icon: compile an asset catalog with the 1024 px icon
       # into the app and merge its Info.plist keys.
@@ -355,6 +341,7 @@ jobs:
           done
 
       - name: Attach to the release 📦
+        if: matrix.platform != 'android'
         shell: bash
         run: |
           shopt -s nullglob
@@ -385,3 +372,73 @@ jobs:
             exit 1
           fi
           gh release upload "$TAG" "${files[@]}" --clobber
+
+  # Signs the Android packages built by `bundle` and attaches them to the release. The signing
+  # secrets live only in the protected `release` environment (R-704); give it a required reviewer
+  # so a release waits for approval before they are used. Nothing of the project runs here.
+  sign-android:
+    name: Sign Android 🔏
+    needs: [check, bundle]
+    runs-on: ubuntu-26.04
+    environment: release
+    permissions:
+      contents: write # attach the packages to the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Unsigned packages 📥
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned
+          path: unsigned
+
+      - name: Setup Java ☕
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: corretto
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android 🤖
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Build tools 🤖
+        run: sdkmanager "build-tools;$ANDROID_BUILD_TOOLS"
+
+      - name: Sign 🔏
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p upload
+          apk="upload/theo-manager_${VERSION}_android.apk"
+          aab="upload/theo-manager_${VERSION}_android.aab"
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            # Keys made with Java 9 or later (PKCS12) have no password of their own: the key
+            # password is the keystore password.
+            export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            keystore="$RUNNER_TEMP/release.jks"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+            tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+            "$tools/zipalign" -p -f 4 unsigned/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" verify "$apk"
+            jarsigner -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
+              -sigalg SHA256withRSA -digestalg SHA-256 \
+              -signedjar "$aab" unsigned/app-release.aab "$ANDROID_KEY_ALIAS"
+            jarsigner -verify "$aab" > /dev/null
+            rm -f "$keystore"
+          else
+            echo "::warning::No Android signing secrets: the .apk uses a debug key (a new one every build, so it cannot update an earlier install) and the .aab is unsigned. See docs/release-signing.md."
+            cp unsigned/app-debug.apk "$apk"
+            cp unsigned/app-release.aab "$aab"
+          fi
+          ls -la upload
+
+      - name: Attach to the release 📦
+        run: gh release upload "$TAG" upload/* --clobber --repo "$GITHUB_REPOSITORY"

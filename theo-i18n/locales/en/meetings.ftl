@@ -447,3 +447,78 @@ meetings-talks-title-help = Empty: the title that comes with the app.
 meetings-talks-back-to-built-in = Back to the app’s title: { $title }
 meetings-talks-saved = Talk saved.
 meetings-weekend-study-error-browser = browsers cannot download the study edition by themselves
+## Outgoing talks
+meetings-outgoing-subtitle = { $congregation } · local speakers giving talks in other congregations
+meetings-outgoing-add = Plan a talk
+meetings-outgoing-empty-title = No outgoing talks this month
+meetings-outgoing-empty-help = Plan when a local speaker gives a talk in another congregation. Once sent, he sees it in My assignments.
+meetings-outgoing-empty-reader = Nothing has been sent for this month.
+meetings-outgoing-send-title = Send the outgoing talks of { $month }?
+meetings-outgoing-send-message = Each speaker gets a notice and sees his talk in My assignments. A changed talk tells the former speaker it is cancelled.
+meetings-outgoing-sent = { $count ->
+    [one] 1 talk sent.
+   *[other] { $count } talks sent.
+}
+meetings-outgoing-choose-congregation = Choose a congregation
+meetings-outgoing-no-speakers = No brother has the privilege “{ $privilege }” yet. Give it in Users › Privileges.
+meetings-outgoing-no-congregations = There are no other congregations yet. Add them in Public talks › Congregations.
+meetings-outgoing-their-meeting = Their meeting: { $time }
+meetings-outgoing-speaker-help = Brothers with the privilege “{ $privilege }”.
+meetings-outgoing-congregation = Congregation
+meetings-outgoing-dialog-help = A local speaker’s public talk in another congregation.
+meetings-outgoing-saved = Outgoing talk saved.
+meetings-outgoing-delete-title = Delete this outgoing talk?
+meetings-outgoing-delete-message = It is removed from the plan.
+meetings-outgoing-delete-sent-message = It is removed from the plan, and the speaker gets a notice that it is cancelled.
+meetings-outgoing-deleted = Outgoing talk deleted.
+## Public talks: tabs, settings, speakers, congregations
+meetings-talks-tab-talks = Talks
+meetings-talks-tab-speakers = Speakers
+meetings-talks-tab-congregations = Congregations
+meetings-talks-settings-title = Public talk settings
+meetings-talks-repeat-months = Months before a talk is repeated
+meetings-talks-repeat-months-help = A talk given here more recently than this gets a warning (0: never).
+meetings-talks-max-outgoing = Outgoing talks per speaker and month
+meetings-talks-max-outgoing-help = More than this gets a warning.
+meetings-talks-settings-error = Enter whole numbers: up to 60 months, and at least 1 talk a month.
+meetings-talks-settings-saved = Settings saved.
+meetings-speakers-no-talks = No talks set
+meetings-speakers-gives = Talks { $talks }
+meetings-speakers-local = Local speakers
+meetings-speakers-no-local = No brother has the public talk privilege yet. Give it in Users › Privileges.
+meetings-speakers-local-help = Brothers with the public talk privilege. Choose one to set the talks he gives.
+meetings-speakers-local-dialog-help = The talks this brother gives. The weekend meeting and outgoing talks warn when another is chosen.
+meetings-speakers-talks = Talks he gives
+meetings-speakers-talks-help = Numbers, with ranges: 1, 5, 12-14.
+meetings-speakers-visiting = Visiting speakers
+meetings-speakers-visiting-one = Visiting speaker
+meetings-speakers-visiting-help = A speaker of another congregation who comes to give talks here.
+meetings-speakers-add = Add a speaker
+meetings-speakers-no-visiting = No visiting speakers yet
+meetings-speakers-no-visiting-help = Add the speakers of other congregations who come to give talks. Add their congregation first.
+meetings-speakers-needs-congregation = Add the speaker’s congregation first, in the Congregations tab.
+meetings-speakers-saved = Speaker saved.
+meetings-speakers-delete-title = Delete { $name }?
+meetings-speakers-delete-message = Weekends not sent yet lose him as speaker; sent weekends keep what was sent.
+meetings-speakers-deleted = Speaker deleted.
+meetings-congregations-add = Add a congregation
+meetings-congregations-empty = No other congregations yet
+meetings-congregations-empty-help = Add the congregations your speakers visit and where visiting speakers come from.
+meetings-congregations-dialog-help = Where visiting speakers come from and where local speakers go. Nothing here is shared with that congregation.
+meetings-congregations-number = Congregation number
+meetings-congregations-meeting-time = Weekend meeting
+meetings-congregations-meeting-time-help = As text, for example “Sunday 10:00”.
+meetings-congregations-coordinator = Public talk coordinator
+meetings-congregations-coordinator-is = Coordinator: { $name }
+meetings-congregations-speakers = { $count ->
+    [one] 1 speaker
+   *[other] { $count } speakers
+}
+meetings-congregations-outgoing = { $count ->
+    [one] 1 outgoing talk
+   *[other] { $count } outgoing talks
+}
+meetings-congregations-saved = Congregation saved.
+meetings-congregations-delete-title = Delete { $name }?
+meetings-congregations-delete-message = Only possible while no visiting speaker or outgoing talk belongs to it.
+meetings-congregations-deleted = Congregation deleted.

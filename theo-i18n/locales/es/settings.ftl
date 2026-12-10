@@ -39,8 +39,16 @@ settings-display-defaults = Formato predeterminado
 settings-display-defaults-help = Toda la congregación usa estos valores, salvo quien elija los suyos en su perfil.
 settings-defaults-saved = Valores predeterminados de la congregación guardados.
 settings-activity-log = Registro de actividad
-settings-activity-log-empty = Aún no hay cambios registrados. Aquí se registran los cambios de permisos; más tipos de cambios vendrán después.
+settings-activity-log-empty = Aún no hay cambios registrados. Aquí se registran los permisos, las invitaciones, los traslados, las exportaciones y las copias restauradas.
 settings-log-exported = Exportó la congregación.
+settings-log-invited = Invitó a { $name } ({ $kind }).
+settings-log-invite-cancelled = Canceló la invitación de { $name }.
+settings-log-moved-to-cloud = Pasó la congregación a la nube.
+settings-log-moved-to-device = Pasó la congregación de la nube a este dispositivo.
+settings-log-account-removed = Quitó la cuenta de { $name } (@{ $username }); sus claves se cambiaron.
+settings-log-account-removed-new-password = Quitó la cuenta de { $name } (@{ $username }); sus claves se cambiaron, con una nueva contraseña de la congregación.
+settings-log-details-changed = Cambió los datos de la congregación.
+settings-log-backup-restored = Restauró una copia de seguridad del { $date } UTC.
 settings-log-permissions = Permisos de { $name }: { $changes }.
 
 ## Detalles y horarios de reunión
@@ -348,3 +356,19 @@ settings-reminder-title = Recordatorio: { $what }
 
 settings-collection-care-kinds = Tipos de ayuda a mayores
 settings-collection-care-tasks = Ayuda a mayores
+settings-log-password-changed = Cambió la contraseña de la congregación.
+settings-congregation-security = Contraseña de la congregación
+settings-congregation-security-help = La contraseña abre esta congregación en este dispositivo. Eliminar la congregación borra todos sus datos de este dispositivo.
+settings-congregation-security-help-cloud = La contraseña de la congregación es para los administradores. Eliminar la congregación borra todos sus datos del servidor, para todos (solo su propietario).
+settings-change-password = Cambiar la contraseña
+settings-change-password-help = Todo queda como está: solo cambia la contraseña que abre la congregación. Comunica la nueva a los demás administradores.
+settings-current-password = Contraseña de la congregación
+settings-new-password = Nueva contraseña
+settings-new-password-help = Al menos «Fuerte». Anótala: sin ella nadie puede abrir la congregación con contraseña.
+settings-password-changed = Contraseña cambiada.
+settings-delete-congregation = Eliminar la congregación
+settings-delete-congregation-title = ¿Eliminar { $congregation }?
+settings-delete-congregation-local = Todas sus personas, programas e informes se borran de este dispositivo. No se puede deshacer: exporta antes una copia de seguridad si puedes necesitarlos.
+settings-delete-congregation-cloud = Todas sus personas, programas e informes se borran del servidor, para todos los miembros. No se puede deshacer: exporta antes una copia de seguridad si puedes necesitarlos.
+settings-delete-type-name = Escribe «{ $congregation }» para confirmar
+settings-congregation-deleted = Congregación eliminada.

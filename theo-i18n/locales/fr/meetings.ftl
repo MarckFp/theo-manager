@@ -446,3 +446,78 @@ meetings-talks-title-help = Vide : le titre fourni avec l’application.
 meetings-talks-back-to-built-in = Revenir au titre de l’application : { $title }
 meetings-talks-saved = Discours enregistré.
 meetings-weekend-study-error-browser = les navigateurs ne peuvent pas télécharger l’édition d’étude eux-mêmes
+## Outgoing talks
+meetings-outgoing-subtitle = { $congregation } · orateurs locaux qui donnent des discours dans d’autres assemblées
+meetings-outgoing-add = Prévoir un discours
+meetings-outgoing-empty-title = Aucun discours à l’extérieur ce mois-ci
+meetings-outgoing-empty-help = Prévoyez quand un orateur local donne un discours dans une autre assemblée. Une fois envoyé, il le voit dans Mes attributions.
+meetings-outgoing-empty-reader = Rien n’a été envoyé pour ce mois.
+meetings-outgoing-send-title = Envoyer les discours à l’extérieur de { $month } ?
+meetings-outgoing-send-message = Chaque orateur reçoit un avis et voit son discours dans Mes attributions. Si un discours a changé, l’orateur précédent apprend qu’il est annulé.
+meetings-outgoing-sent = { $count ->
+    [one] 1 discours envoyé.
+   *[other] { $count } discours envoyés.
+}
+meetings-outgoing-choose-congregation = Choisissez une assemblée
+meetings-outgoing-no-speakers = Aucun frère n’a encore le privilège « { $privilege } ». Donnez-le dans Utilisateurs › Privilèges.
+meetings-outgoing-no-congregations = Il n’y a pas encore d’autres assemblées. Ajoutez-les dans Discours publics › Assemblées.
+meetings-outgoing-their-meeting = Leur réunion : { $time }
+meetings-outgoing-speaker-help = Frères avec le privilège « { $privilege } ».
+meetings-outgoing-congregation = Assemblée
+meetings-outgoing-dialog-help = Le discours public d’un orateur local dans une autre assemblée.
+meetings-outgoing-saved = Discours à l’extérieur enregistré.
+meetings-outgoing-delete-title = Supprimer ce discours à l’extérieur ?
+meetings-outgoing-delete-message = Il est retiré du programme.
+meetings-outgoing-delete-sent-message = Il est retiré du programme, et l’orateur reçoit un avis d’annulation.
+meetings-outgoing-deleted = Discours à l’extérieur supprimé.
+## Public talks: tabs, settings, speakers, congregations
+meetings-talks-tab-talks = Discours
+meetings-talks-tab-speakers = Orateurs
+meetings-talks-tab-congregations = Assemblées
+meetings-talks-settings-title = Paramètres des discours publics
+meetings-talks-repeat-months = Mois avant de répéter un discours
+meetings-talks-repeat-months-help = Un discours donné ici plus récemment reçoit un avertissement (0 : jamais).
+meetings-talks-max-outgoing = Discours à l’extérieur par orateur et par mois
+meetings-talks-max-outgoing-help = Au-delà, un avertissement s’affiche.
+meetings-talks-settings-error = Saisissez des nombres entiers : jusqu’à 60 mois, et au moins 1 discours par mois.
+meetings-talks-settings-saved = Paramètres enregistrés.
+meetings-speakers-no-talks = Aucun discours indiqué
+meetings-speakers-gives = Discours { $talks }
+meetings-speakers-local = Orateurs locaux
+meetings-speakers-no-local = Aucun frère n’a encore le privilège de discours public. Donnez-le dans Utilisateurs › Privilèges.
+meetings-speakers-local-help = Frères avec le privilège de discours public. Choisissez-en un pour indiquer les discours qu’il donne.
+meetings-speakers-local-dialog-help = Les discours que donne ce frère. La réunion du week-end et les discours à l’extérieur avertissent si un autre est choisi.
+meetings-speakers-talks = Discours qu’il donne
+meetings-speakers-talks-help = Numéros, avec des plages : 1, 5, 12-14.
+meetings-speakers-visiting = Orateurs visiteurs
+meetings-speakers-visiting-one = Orateur visiteur
+meetings-speakers-visiting-help = Un orateur d’une autre assemblée qui vient donner des discours ici.
+meetings-speakers-add = Ajouter un orateur
+meetings-speakers-no-visiting = Pas encore d’orateurs visiteurs
+meetings-speakers-no-visiting-help = Ajoutez les orateurs d’autres assemblées qui viennent donner des discours. Ajoutez d’abord leur assemblée.
+meetings-speakers-needs-congregation = Ajoutez d’abord l’assemblée de l’orateur, dans l’onglet Assemblées.
+meetings-speakers-saved = Orateur enregistré.
+meetings-speakers-delete-title = Supprimer { $name } ?
+meetings-speakers-delete-message = Les week-ends pas encore envoyés le perdent comme orateur ; ceux envoyés restent tels quels.
+meetings-speakers-deleted = Orateur supprimé.
+meetings-congregations-add = Ajouter une assemblée
+meetings-congregations-empty = Pas encore d’autres assemblées
+meetings-congregations-empty-help = Ajoutez les assemblées que visitent vos orateurs et d’où viennent les orateurs visiteurs.
+meetings-congregations-dialog-help = D’où viennent les orateurs visiteurs et où vont les orateurs locaux. Rien n’est partagé avec cette assemblée.
+meetings-congregations-number = Numéro d’assemblée
+meetings-congregations-meeting-time = Réunion du week-end
+meetings-congregations-meeting-time-help = En texte, par exemple « Dimanche 10:00 ».
+meetings-congregations-coordinator = Coordinateur des discours publics
+meetings-congregations-coordinator-is = Coordinateur : { $name }
+meetings-congregations-speakers = { $count ->
+    [one] 1 orateur
+   *[other] { $count } orateurs
+}
+meetings-congregations-outgoing = { $count ->
+    [one] 1 discours à l’extérieur
+   *[other] { $count } discours à l’extérieur
+}
+meetings-congregations-saved = Assemblée enregistrée.
+meetings-congregations-delete-title = Supprimer { $name } ?
+meetings-congregations-delete-message = Possible seulement si aucun orateur visiteur ni discours à l’extérieur n’y est lié.
+meetings-congregations-deleted = Assemblée supprimée.

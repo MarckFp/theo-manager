@@ -370,7 +370,7 @@ impl Directory {
 
     /// Why a talk may not be a good choice for the week of `monday`: not in the speaker's list,
     /// not in use, or given here less than `repeat_months` ago (before or after).
-    pub fn talk_warnings(&self, monday: &str, speaker: Option<Speaker>, talk: u16) -> Vec<String> {
+    pub fn talk_warnings(&self, monday: &str, speaker: Option<Speaker>, talk: u16, prefs: &Preferences) -> Vec<String> {
         let mut out = Vec::new();
         if self.talk_settings.not_in_use.contains(&talk) {
             out.push(theo_i18n::tr!("meetings-warning-talk-not-in-use", number = talk));
@@ -388,7 +388,8 @@ impl Directory {
             .filter(|(m, _)| m != monday)
             .find(|(m, _)| crate::events::days_between(m, monday).is_some_and(|d| d.abs() < window))
         {
-            out.push(theo_i18n::tr!("meetings-warning-talk-repeated", number = talk, week = when));
+            let week = crate::people::parse_date(&when).map(|d| prefs.format_date(d)).unwrap_or(when);
+            out.push(theo_i18n::tr!("meetings-warning-talk-repeated", number = talk, week = week));
         }
         out
     }
@@ -448,7 +449,8 @@ impl Directory {
             out.push(tr("meetings-warning-speaker-weekend-part"));
         }
         let month = t.date.get(..7).unwrap_or(&t.date);
-        let same_month = self.outgoing_talks.iter().filter(|x| x.speaker == t.speaker && x.date.starts_with(month)).count();
+        // This talk, and the speaker's others that month (a talk not saved yet counts too).
+        let same_month = 1 + self.outgoing_talks.iter().filter(|x| x.id != t.id && x.speaker == t.speaker && x.date.starts_with(month)).count();
         if same_month > usize::from(self.talk_settings.max_outgoing_per_month) {
             out.push(theo_i18n::tr!("meetings-warning-outgoing-per-month", count = same_month));
         }
@@ -459,6 +461,20 @@ impl Directory {
             }
         }
         out
+    }
+
+    /// The warnings of the outgoing-talk form, before it is saved (`id` None: a new talk).
+    pub fn outgoing_draft_warnings(&self, id: Option<u32>, d: &OutgoingDraft) -> Vec<String> {
+        let (Some(speaker), Some(_)) = (d.speaker, crate::people::parse_date(d.date.trim())) else {
+            return Vec::new();
+        };
+        let t = OutgoingTalk { id: id.unwrap_or(0), date: d.date.trim().into(), time: opt(&d.time), speaker, congregation: d.congregation.unwrap_or(0), talk: d.talk, notes: None, sent: None };
+        self.outgoing_warnings(&t)
+    }
+
+    /// The local speakers who give talks in other congregations.
+    pub fn outgoing_speakers(&self) -> Vec<u32> {
+        self.people.iter().filter(|p| p.moved_away.is_none() && p.privileges.contains(&Privilege::PublicTalkAway)).map(|p| p.id).collect()
     }
 
     fn outgoing_title(&self, t: &OutgoingTalk) -> String {
@@ -580,7 +596,11 @@ mod tests {
         assert_eq!(d.send_outgoing_talks(&[id]), 1);
         assert_eq!(d.my_notices(speaker).first().map(|n| (n.kind, n.what)), Some((NoticeKind::New, AssignmentKind::OutgoingTalk)));
         assert!(d.all_my_assignments(speaker).iter().any(|a| a.kind == AssignmentKind::OutgoingTalk && a.date == "2026-12-06"));
-        // A second talk the same month is over the limit.
+        // A second talk the same month is over the limit, already in the form before it is saved.
+        let over = |w: &Vec<String>| w.iter().any(|w| w.contains("this month"));
+        assert!(over(&d.outgoing_draft_warnings(None, &OutgoingDraft { date: "2026-12-20".into(), ..draft.clone() })));
+        assert!(!over(&d.outgoing_draft_warnings(Some(id), &draft)), "a talk does not count twice");
+        assert!(d.outgoing_speakers().contains(&speaker));
         let second = d.save_outgoing_talk(None, &OutgoingDraft { date: "2026-12-20".into(), ..draft.clone() }).unwrap_or(0);
         assert!(d.outgoing_talk(second).is_some_and(|t| d.outgoing_warnings(t).iter().any(|w| w.contains("this month"))));
         d.mark_notices_seen(speaker);

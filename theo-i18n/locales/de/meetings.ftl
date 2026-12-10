@@ -446,3 +446,78 @@ meetings-talks-title-help = Leer: der Titel, der mit der App kommt.
 meetings-talks-back-to-built-in = Zurück zum Titel der App: { $title }
 meetings-talks-saved = Vortrag gespeichert.
 meetings-weekend-study-error-browser = Browser können die Studienausgabe nicht selbst herunterladen
+## Outgoing talks
+meetings-outgoing-subtitle = { $congregation } · eigene Redner, die in anderen Versammlungen Vorträge halten
+meetings-outgoing-add = Vortrag planen
+meetings-outgoing-empty-title = Keine auswärtigen Vorträge in diesem Monat
+meetings-outgoing-empty-help = Plane, wann ein eigener Redner in einer anderen Versammlung einen Vortrag hält. Nach dem Senden sieht er ihn unter Meine Aufgaben.
+meetings-outgoing-empty-reader = Für diesen Monat wurde nichts gesendet.
+meetings-outgoing-send-title = Auswärtige Vorträge für { $month } senden?
+meetings-outgoing-send-message = Jeder Redner bekommt eine Mitteilung und sieht seinen Vortrag unter Meine Aufgaben. Bei einer Änderung erfährt der vorherige Redner, dass er abgesagt ist.
+meetings-outgoing-sent = { $count ->
+    [one] 1 Vortrag gesendet.
+   *[other] { $count } Vorträge gesendet.
+}
+meetings-outgoing-choose-congregation = Versammlung wählen
+meetings-outgoing-no-speakers = Noch kein Bruder hat die Aufgabe „{ $privilege }“. Vergib sie unter Benutzer › Aufgaben.
+meetings-outgoing-no-congregations = Es gibt noch keine anderen Versammlungen. Füge sie unter Öffentliche Vorträge › Versammlungen hinzu.
+meetings-outgoing-their-meeting = Ihre Zusammenkunft: { $time }
+meetings-outgoing-speaker-help = Brüder mit der Aufgabe „{ $privilege }“.
+meetings-outgoing-congregation = Versammlung
+meetings-outgoing-dialog-help = Der öffentliche Vortrag eines eigenen Redners in einer anderen Versammlung.
+meetings-outgoing-saved = Auswärtiger Vortrag gespeichert.
+meetings-outgoing-delete-title = Diesen auswärtigen Vortrag löschen?
+meetings-outgoing-delete-message = Er wird aus dem Plan entfernt.
+meetings-outgoing-delete-sent-message = Er wird aus dem Plan entfernt, und der Redner bekommt eine Absage.
+meetings-outgoing-deleted = Auswärtiger Vortrag gelöscht.
+## Public talks: tabs, settings, speakers, congregations
+meetings-talks-tab-talks = Vorträge
+meetings-talks-tab-speakers = Redner
+meetings-talks-tab-congregations = Versammlungen
+meetings-talks-settings-title = Einstellungen der öffentlichen Vorträge
+meetings-talks-repeat-months = Monate, bevor ein Vortrag wiederholt wird
+meetings-talks-repeat-months-help = Ein Vortrag, der hier kürzlicher gehalten wurde, bekommt eine Warnung (0: nie).
+meetings-talks-max-outgoing = Auswärtige Vorträge pro Redner und Monat
+meetings-talks-max-outgoing-help = Mehr ergibt eine Warnung.
+meetings-talks-settings-error = Gib ganze Zahlen ein: bis zu 60 Monate und mindestens 1 Vortrag pro Monat.
+meetings-talks-settings-saved = Einstellungen gespeichert.
+meetings-speakers-no-talks = Keine Vorträge angegeben
+meetings-speakers-gives = Vorträge { $talks }
+meetings-speakers-local = Eigene Redner
+meetings-speakers-no-local = Noch kein Bruder hat die Aufgabe für öffentliche Vorträge. Vergib sie unter Benutzer › Aufgaben.
+meetings-speakers-local-help = Brüder mit der Aufgabe für öffentliche Vorträge. Wähle einen, um seine Vorträge anzugeben.
+meetings-speakers-local-dialog-help = Die Vorträge, die dieser Bruder hält. Die Zusammenkunft am Wochenende und die auswärtigen Vorträge warnen, wenn ein anderer gewählt wird.
+meetings-speakers-talks = Seine Vorträge
+meetings-speakers-talks-help = Nummern, mit Bereichen: 1, 5, 12-14.
+meetings-speakers-visiting = Gastredner
+meetings-speakers-visiting-one = Gastredner
+meetings-speakers-visiting-help = Ein Redner einer anderen Versammlung, der hier Vorträge hält.
+meetings-speakers-add = Redner hinzufügen
+meetings-speakers-no-visiting = Noch keine Gastredner
+meetings-speakers-no-visiting-help = Füge die Redner anderer Versammlungen hinzu, die hier Vorträge halten. Füge zuerst ihre Versammlung hinzu.
+meetings-speakers-needs-congregation = Füge zuerst die Versammlung des Redners im Tab Versammlungen hinzu.
+meetings-speakers-saved = Redner gespeichert.
+meetings-speakers-delete-title = { $name } löschen?
+meetings-speakers-delete-message = Noch nicht gesendete Wochenenden verlieren ihn als Redner; gesendete bleiben, wie sie gesendet wurden.
+meetings-speakers-deleted = Redner gelöscht.
+meetings-congregations-add = Versammlung hinzufügen
+meetings-congregations-empty = Noch keine anderen Versammlungen
+meetings-congregations-empty-help = Füge die Versammlungen hinzu, die eure Redner besuchen und aus denen Gastredner kommen.
+meetings-congregations-dialog-help = Woher Gastredner kommen und wohin eigene Redner gehen. Nichts davon wird mit dieser Versammlung geteilt.
+meetings-congregations-number = Versammlungsnummer
+meetings-congregations-meeting-time = Zusammenkunft am Wochenende
+meetings-congregations-meeting-time-help = Als Text, zum Beispiel „Sonntag 10:00“.
+meetings-congregations-coordinator = Koordinator für öffentliche Vorträge
+meetings-congregations-coordinator-is = Koordinator: { $name }
+meetings-congregations-speakers = { $count ->
+    [one] 1 Redner
+   *[other] { $count } Redner
+}
+meetings-congregations-outgoing = { $count ->
+    [one] 1 auswärtiger Vortrag
+   *[other] { $count } auswärtige Vorträge
+}
+meetings-congregations-saved = Versammlung gespeichert.
+meetings-congregations-delete-title = { $name } löschen?
+meetings-congregations-delete-message = Nur möglich, solange kein Gastredner und kein auswärtiger Vortrag zu ihr gehört.
+meetings-congregations-deleted = Versammlung gelöscht.

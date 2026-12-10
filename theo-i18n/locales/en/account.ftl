@@ -407,3 +407,7 @@ account-device-none = There is no congregation on this device yet. Create one: n
 account-no-account-needed = No account needed
 account-device-signup-help = You say who you are when you create the congregation, and its password protects it on this device. Choose Cloud to share it with others.
 account-unlock-device-subtitle = Your data is encrypted; choose the congregation to open.
+account-demo-banner-title = This is the demo
+account-demo-banner = The people and plans are made up. Your changes are kept until you close or reload the app.
+account-demo-start-own = Start my own congregation
+account-data-too-new = This congregation was saved by a newer version of Theo Manager. Update the app to open it; this version could lose what the newer one added.

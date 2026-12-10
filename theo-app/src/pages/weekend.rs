@@ -486,7 +486,7 @@ fn WeekTab(monday: String, planner: bool) -> Element {
     // The public talk: number, speaker (and congregation), warnings for the planners.
     let talk_line = dir.weekend_talk_line(&w, &prefs);
     let warnings: Vec<String> = match (planner, w.talk) {
-        (true, Some(n)) if !w.co_visit => dir.talk_warnings(&monday, w.speaker, n),
+        (true, Some(n)) if !w.co_visit => dir.talk_warnings(&monday, w.speaker, n, &prefs),
         _ => Vec::new(),
     };
     let visiting = matches!(w.speaker, Some(Speaker::Visiting(_)));
@@ -789,7 +789,7 @@ fn TalkDialog(monday: String, onclose: EventHandler<()>) -> Element {
         _ => None,
     };
     let number: Option<u16> = talk().trim().parse().ok();
-    let warnings = number.map(|n| dir.talk_warnings(&monday, speaker, n)).unwrap_or_default();
+    let warnings = number.map(|n| dir.talk_warnings(&monday, speaker, n, &prefs)).unwrap_or_default();
     let their_talks = speaker.map(|s| dir.talks_of(s)).filter(|t| !t.is_empty()).map(|t| tr!("meetings-weekend-gives-talks", talks = talks_text(&t)));
     let title_of_number = number.and_then(|n| dir.talk_title(n));
     let mut locals: Vec<(u32, String)> = dir.local_speakers().into_iter().map(|p| (p, name(&dir, &prefs, p))).collect();

@@ -39,8 +39,16 @@ settings-display-defaults = Affichage par défaut
 settings-display-defaults-help = Toute l’assemblée utilise ces réglages, sauf ceux qui choisissent les leurs dans leur profil.
 settings-defaults-saved = Réglages par défaut de l’assemblée enregistrés.
 settings-activity-log = Journal d’activité
-settings-activity-log-empty = Aucune modification enregistrée pour l’instant. Les modifications des autorisations sont enregistrées ici ; d’autres types suivront.
+settings-activity-log-empty = Aucune modification enregistrée pour l’instant. Les autorisations, invitations, déplacements, exportations et sauvegardes restaurées sont enregistrés ici.
 settings-log-exported = A exporté l’assemblée.
+settings-log-invited = A invité { $name } ({ $kind }).
+settings-log-invite-cancelled = A annulé l’invitation de { $name }.
+settings-log-moved-to-cloud = A déplacé l’assemblée vers le Cloud.
+settings-log-moved-to-device = A déplacé l’assemblée du Cloud vers cet appareil.
+settings-log-account-removed = A retiré le compte de { $name } (@{ $username }) ; ses clés ont été remplacées.
+settings-log-account-removed-new-password = A retiré le compte de { $name } (@{ $username }) ; ses clés ont été remplacées, avec un nouveau mot de passe d’assemblée.
+settings-log-details-changed = A modifié les informations de l’assemblée.
+settings-log-backup-restored = A restauré une sauvegarde du { $date } UTC.
 settings-log-permissions = Autorisations de { $name } : { $changes }.
 
 ## Détails et horaires des réunions
@@ -348,3 +356,19 @@ settings-reminder-title = Rappel : { $what }
 
 settings-collection-care-kinds = Types d’aide aux personnes âgées
 settings-collection-care-tasks = Aide aux personnes âgées
+settings-log-password-changed = A changé le mot de passe de l’assemblée.
+settings-congregation-security = Mot de passe de l’assemblée
+settings-congregation-security-help = Le mot de passe ouvre cette assemblée sur cet appareil. Supprimer l’assemblée efface toutes ses données de cet appareil.
+settings-congregation-security-help-cloud = Le mot de passe de l’assemblée est pour les administrateurs. Supprimer l’assemblée efface toutes ses données du serveur, pour tous (son propriétaire seulement).
+settings-change-password = Changer le mot de passe
+settings-change-password-help = Tout reste tel quel : seul le mot de passe qui ouvre l’assemblée change. Communiquez le nouveau aux autres administrateurs.
+settings-current-password = Mot de passe de l’assemblée
+settings-new-password = Nouveau mot de passe
+settings-new-password-help = Au moins « Fort ». Notez-le : sans lui, personne ne peut ouvrir l’assemblée avec un mot de passe.
+settings-password-changed = Mot de passe changé.
+settings-delete-congregation = Supprimer l’assemblée
+settings-delete-congregation-title = Supprimer { $congregation } ?
+settings-delete-congregation-local = Toutes ses personnes, programmes et rapports sont effacés de cet appareil. C’est irréversible : exportez d’abord une sauvegarde si vous pourriez en avoir besoin.
+settings-delete-congregation-cloud = Toutes ses personnes, programmes et rapports sont effacés du serveur, pour tous les membres. C’est irréversible : exportez d’abord une sauvegarde si vous pourriez en avoir besoin.
+settings-delete-type-name = Saisissez « { $congregation } » pour confirmer
+settings-congregation-deleted = Assemblée supprimée.

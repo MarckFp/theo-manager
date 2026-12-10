@@ -407,3 +407,7 @@ account-device-none = Auf diesem Gerät gibt es noch keine Versammlung. Erstelle
 account-no-account-needed = Kein Konto nötig
 account-device-signup-help = Beim Erstellen der Versammlung gibst du an, wer du bist, und ihr Passwort schützt sie auf diesem Gerät. Wähle Cloud, um sie mit anderen zu teilen.
 account-unlock-device-subtitle = Deine Daten sind verschlüsselt; wähle die Versammlung, die du öffnen möchtest.
+account-demo-banner-title = Das ist die Demo
+account-demo-banner = Die Personen und Pläne sind erfunden. Deine Änderungen bleiben, bis du die App schließt oder neu lädst.
+account-demo-start-own = Eigene Versammlung erstellen
+account-data-too-new = Diese Versammlung wurde mit einer neueren Version von Theo Manager gespeichert. Aktualisiere die App, um sie zu öffnen; diese Version könnte verlieren, was die neuere hinzugefügt hat.

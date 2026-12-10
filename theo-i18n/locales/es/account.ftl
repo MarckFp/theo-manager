@@ -407,3 +407,7 @@ account-device-none = Aún no hay ninguna congregación en este dispositivo. Cre
 account-no-account-needed = No hace falta cuenta
 account-device-signup-help = Dices quién eres al crear la congregación, y su contraseña la protege en este dispositivo. Elige Nube para compartirla con otros.
 account-unlock-device-subtitle = Tus datos están cifrados; elige la congregación que quieres abrir.
+account-demo-banner-title = Esto es la demostración
+account-demo-banner = Las personas y los programas son inventados. Tus cambios se mantienen hasta que cierres o recargues la aplicación.
+account-demo-start-own = Crear mi propia congregación
+account-data-too-new = Esta congregación se guardó con una versión más reciente de Theo Manager. Actualiza la aplicación para abrirla; esta versión podría perder lo que añadió la más reciente.

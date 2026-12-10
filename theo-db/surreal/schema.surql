@@ -191,13 +191,14 @@ DEFINE FIELD OVERWRITE key_version ON keyring TYPE int;
 DEFINE FIELD OVERWRITE public_key ON keyring TYPE string;
 DEFINE FIELD OVERWRITE wrapped_secret ON keyring TYPE string;
 
--- The change number of a congregation (every write takes the next one).
+-- The change number of a congregation (every write takes the next one). It only goes up: a
+-- member who set it back would hide later changes from the others' live updates.
 DEFINE TABLE OVERWRITE counter SCHEMAFULL
     PERMISSIONS
         FOR select, update WHERE fn::role(congregation) != NONE,
         FOR create, delete WHERE congregation.owner = $auth.id;
 DEFINE FIELD OVERWRITE congregation ON counter TYPE record<congregation> READONLY;
-DEFINE FIELD OVERWRITE seq ON counter TYPE int;
+DEFINE FIELD OVERWRITE seq ON counter TYPE int ASSERT $value >= ($before ?? 0);
 
 -- The records. `author` and `updated_at` are set by the server, so clients cannot fake them (R-243).
 -- Every member reads every record but decrypts only the domains it holds keys for (R-247); it
@@ -212,7 +213,9 @@ DEFINE FIELD OVERWRITE collection ON item TYPE string READONLY;
 DEFINE FIELD OVERWRITE record_id ON item TYPE string READONLY;
 DEFINE FIELD OVERWRITE scope_id ON item TYPE option<string>;
 DEFINE FIELD OVERWRITE version ON item TYPE int;
-DEFINE FIELD OVERWRITE seq ON item TYPE int;
+-- The change number of the record's last write: higher on every write (live updates read the
+-- records changed after the last number they saw).
+DEFINE FIELD OVERWRITE seq ON item TYPE int ASSERT $value > ($before ?? 0);
 DEFINE FIELD OVERWRITE deleted ON item TYPE bool;
 DEFINE FIELD OVERWRITE envelope ON item TYPE string;
 DEFINE FIELD OVERWRITE updated_at ON item TYPE int VALUE math::floor(time::unix(time::now()) / 60) * 60;

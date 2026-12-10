@@ -67,15 +67,18 @@ keystore and the key. Keep the file **outside** the repository folder.
 
 ## 4. Release
 
-Publish a release as usual. The Android job then:
+Publish a release as usual. Two jobs handle Android:
 
-1. sets the Android version code from the tag (`v1.2.3` → `10203`; Android installs an update only
-   when the number is higher),
-2. builds the release `.apk` and `.aab`,
-3. signs the `.apk` (`zipalign` and `apksigner`) and the `.aab` (`jarsigner`) and checks both
-   signatures.
+1. **Android** (the build, without the secrets) sets the Android version code from the tag
+   (`v1.2.3` → `10203`; Android installs an update only when the number is higher) and builds
+   the unsigned release `.apk` and `.aab`, plus a debug `.apk`.
+2. **Sign Android** (in the `release` environment, the only job that gets the secrets) signs the
+   `.apk` (`zipalign` and `apksigner`) and the `.aab` (`jarsigner`), checks both signatures and
+   attaches them to the release. It runs no code of the project, so a build script of a
+   dependency can never read the key.
 
-If you added a required reviewer, approve the waiting jobs in the run (**Review deployments**).
+If you added a required reviewer, approve the waiting **Sign Android** job in the run
+(**Review deployments**).
 
 ## If a phone does not install the `.apk`
 

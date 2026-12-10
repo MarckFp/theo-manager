@@ -22,6 +22,14 @@ fn active_of(route: &Route) -> (String, Option<String>) {
         Route::AbsencesPage {} => ("users".into(), Some("absences".into())),
         Route::CustomTasksPage {} => ("departments".into(), Some("custom-tasks".into())),
         Route::ElderlyCarePage {} => ("users".into(), Some("elderly-care".into())),
+        Route::OutgoingPage {} => ("meetings".into(), Some("outgoing".into())),
+        Route::WeekendPage {} => ("meetings".into(), Some("weekend".into())),
+        Route::TalksPage {} => ("meetings".into(), Some("talks".into())),
+        Route::AudioVideoPage {} => ("departments".into(), Some("audio-video".into())),
+        Route::AttendantsPage {} => ("departments".into(), Some("attendants".into())),
+        Route::MicrophonesPage {} => ("departments".into(), Some("microphones".into())),
+        Route::CleaningPage {} => ("departments".into(), Some("cleaning".into())),
+        Route::MaintenancePage {} => ("departments".into(), Some("maintenance".into())),
         Route::MovedAway {} => ("users".into(), Some("moved-away".into())),
         Route::GroupList {} | Route::GroupNew {} | Route::GroupDetail { .. } => ("ministry".into(), Some("groups".into())),
         Route::SectionHub { section } => (section.clone(), None),
@@ -116,6 +124,24 @@ pub fn AppLayout() -> Element {
                                 onclick: move |_| {
                                     state.impersonate(None);
                                     navigator.push(Route::UserList {});
+                                },
+                            }
+                        }
+                    }
+                }
+            }
+            if state.in_demo() {
+                Alert { tone: Tone::Info, title: theo_i18n::tr("account-demo-banner-title"),
+                    Stack { gap: Gap::Sm,
+                        {theo_i18n::tr("account-demo-banner")}
+                        Cluster {
+                            ActionButton {
+                                action: Action::Add,
+                                variant: ButtonVariant::Secondary,
+                                label: theo_i18n::tr("account-demo-start-own"),
+                                onclick: move |_| {
+                                    state.sign_out();
+                                    navigator.replace(Route::Signup {});
                                 },
                             }
                         }

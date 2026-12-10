@@ -191,7 +191,7 @@ pub fn SettingsPage() -> Element {
                     ItemList {
                         items: vec![
                             ListEntry { icon: Icon::Congregation, title: c.name.clone(), subtitle: if c.number.is_empty() { tr("settings-no-number") } else { tr!("settings-number", number = c.number.as_str()) }, meta: c.language.to_uppercase() },
-                            ListEntry { icon: Icon::Clock, title: c.time_zone.clone(), subtitle: tr("settings-time-zone"), meta: String::new() },
+                            ListEntry { icon: Icon::Clock, title: crate::time_zones::label(&c.time_zone), subtitle: tr("settings-time-zone"), meta: String::new() },
                             ListEntry { icon: c.mode.icon(), title: mode_title, subtitle: mode_sub, meta: String::new() },
                         ],
                     }
@@ -221,6 +221,9 @@ pub fn SettingsPage() -> Element {
             }
             if state.can_manage_data() {
                 DataCard {}
+            }
+            if state.can_manage_congregation() {
+                CongregationSecurityCard {}
             }
             if let Some(part) = editing() {
                 EditDetailsDialog { part, onclose: move |_| editing.set(None) }
@@ -375,7 +378,7 @@ fn EditDetailsDialog(part: EditPart, onclose: EventHandler<()>) -> Element {
     // A time zone not in the list (set elsewhere) is kept as a choice.
     let mut zones = super::wizard::time_zones();
     if !zones.iter().any(|o| o.value == tz()) {
-        zones.insert(0, SelectOption::new(tz(), tz()));
+        zones.insert(0, SelectOption::new(tz(), crate::time_zones::label(&tz())));
     }
     let save = move |_| {
         submitted.set(true);
@@ -507,6 +510,149 @@ fn DataCard() -> Element {
     }
 }
 
+/// The congregation password, and deleting the congregation (administrators with its root key).
+#[component]
+fn CongregationSecurityCard() -> Element {
+    let mut changing = use_signal(|| false);
+    let mut deleting = use_signal(|| false);
+    let state = use_app_state();
+    let cloud = state.active_congregation().is_some_and(|c| matches!(c.mode, StorageMode::Cloud { .. }));
+    rsx! {
+        Card { title: tr("settings-congregation-security"), icon: Icon::Shield,
+            Text { tone: TextTone::Muted, {tr(if cloud { "settings-congregation-security-help-cloud" } else { "settings-congregation-security-help" })} }
+            Cluster { gap: Gap::Sm,
+                ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("settings-change-password"), onclick: move |_| changing.set(true) }
+                ActionButton { action: Action::Delete, variant: ButtonVariant::Ghost, label: tr("settings-delete-congregation"), onclick: move |_| deleting.set(true) }
+            }
+        }
+        if changing() {
+            ChangePasswordDialog { onclose: move |_| changing.set(false) }
+        }
+        if deleting() {
+            DeleteCongregationDialog { onclose: move |_| deleting.set(false) }
+        }
+    }
+}
+
+#[component]
+fn ChangePasswordDialog(onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let mut current = use_signal(String::new);
+    let mut new = use_signal(String::new);
+    let mut repeat = use_signal(String::new);
+    let mut error = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
+    let name = state.active_congregation().map(|c| c.name).unwrap_or_default();
+    let score = crate::password::strength(&new(), &[name.as_str()]);
+    let save = move |_| {
+        if score < 3 {
+            error.set(Some(tr("account-password-too-weak")));
+            return;
+        }
+        if repeat() != new() {
+            error.set(Some(tr("account-passwords-differ")));
+            return;
+        }
+        busy.set(true);
+        spawn(async move {
+            // Let the spinner appear before the (deliberately slow) key derivation.
+            theo_ui::sleep(std::time::Duration::from_millis(60)).await;
+            let r = state.change_congregation_password(&current(), &new()).await;
+            busy.set(false);
+            match r {
+                Ok(()) => {
+                    toaster.success(tr("settings-password-changed"));
+                    onclose.call(());
+                }
+                Err(e) => error.set(Some(e)),
+            }
+        });
+    };
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title: tr("settings-change-password"),
+            description: tr("settings-change-password-help"),
+            actions: rsx! {
+                ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
+                ActionButton { action: Action::Save, loading: busy(), disabled: busy(), onclick: save }
+            },
+            Stack {
+                if let Some(e) = error() {
+                    Alert { tone: Tone::Error, "{e}" }
+                }
+                Field { label: tr("settings-current-password"), required: true,
+                    PasswordInput { value: current(), oninput: move |v| { current.set(v); error.set(None); }, autocomplete: "current-password" }
+                }
+                Field { label: tr("settings-new-password"), required: true, help: tr("settings-new-password-help"),
+                    PasswordInput { value: new(), oninput: move |v| { new.set(v); error.set(None); }, autocomplete: "new-password", strength: Some(score) }
+                }
+                Field { label: tr("account-repeat-password"), required: true,
+                    PasswordInput { value: repeat(), oninput: move |v| { repeat.set(v); error.set(None); }, autocomplete: "new-password" }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn DeleteCongregationDialog(onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let nav = navigator();
+    let mut typed = use_signal(String::new);
+    let mut password = use_signal(String::new);
+    let mut error = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
+    let c = state.active_congregation();
+    let name = c.as_ref().map(|c| c.name.clone()).unwrap_or_default();
+    let cloud = c.as_ref().is_some_and(|c| matches!(c.mode, StorageMode::Cloud { .. }));
+    let matches = typed().trim() == name.trim() && !password().is_empty();
+    let delete = move |_| {
+        if !matches {
+            return;
+        }
+        busy.set(true);
+        spawn(async move {
+            theo_ui::sleep(std::time::Duration::from_millis(60)).await;
+            let r = state.delete_congregation(&password()).await;
+            busy.set(false);
+            match r {
+                Ok(()) => {
+                    toaster.success(tr("settings-congregation-deleted"));
+                    nav.replace(crate::Route::Unlock {});
+                }
+                Err(e) => error.set(Some(e)),
+            }
+        });
+    };
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title: tr!("settings-delete-congregation-title", congregation = name.clone()),
+            actions: rsx! {
+                ActionButton { action: Action::Cancel, onclick: move |_| onclose.call(()) }
+                ActionButton { action: Action::Delete, loading: busy(), disabled: !matches || busy(), onclick: delete }
+            },
+            Stack {
+                Alert { tone: Tone::Error, {tr(if cloud { "settings-delete-congregation-cloud" } else { "settings-delete-congregation-local" })} }
+                if let Some(e) = error() {
+                    Alert { tone: Tone::Error, "{e}" }
+                }
+                Field { label: tr!("settings-delete-type-name", congregation = name.clone()), required: true,
+                    TextInput { value: typed(), oninput: move |v| { typed.set(v); error.set(None); } }
+                }
+                Field { label: tr("settings-current-password"), required: true,
+                    PasswordInput { value: password(), oninput: move |v| { password.set(v); error.set(None); }, autocomplete: "current-password" }
+                }
+            }
+        }
+    }
+}
+
 /// Exports the open congregation: always encrypted, with a generated passphrase (default) or a
 /// strong password of your own. Not the congregation password: the file may be handed on.
 #[component]
@@ -544,6 +690,7 @@ fn ExportDialog(onclose: EventHandler<()>) -> Element {
                     match crate::platform::save_file(&file, "application/octet-stream", &bytes) {
                         Ok(msg) => {
                             state.log(&tr("settings-log-exported"));
+                            state.note_backup();
                             toaster.success(msg);
                             onclose.call(());
                         }

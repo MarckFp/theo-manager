@@ -46,6 +46,8 @@ pub use landing::Landing;
 pub use midweek::MidweekPage;
 pub use weekend::WeekendPage;
 pub use talks::TalksPage;
+mod outgoing;
+pub use outgoing::OutgoingPage;
 pub use departments::{AttendantsPage, AudioVideoPage, MicrophonesPage};
 pub use cleaning::CleaningPage;
 pub use maintenance::MaintenancePage;

@@ -41,20 +41,13 @@ pub(super) fn languages() -> Vec<SelectOption> {
     ])
 }
 
+/// Every zone of the list, with the device's own first when the list does not have it.
 pub(super) fn time_zones() -> Vec<SelectOption> {
-    options(&[
-        ("Europe/London", "Europe/London"),
-        ("Europe/Madrid", "Europe/Madrid"),
-        ("Europe/Paris", "Europe/Paris"),
-        ("Europe/Berlin", "Europe/Berlin"),
-        ("Europe/Copenhagen", "Europe/Copenhagen"),
-        ("America/New_York", "America/New_York"),
-        ("America/Chicago", "America/Chicago"),
-        ("America/Los_Angeles", "America/Los_Angeles"),
-        ("America/Mexico_City", "America/Mexico_City"),
-        ("America/Sao_Paulo", "America/Sao_Paulo"),
-        ("UTC", "UTC"),
-    ])
+    let mut v: Vec<SelectOption> = crate::time_zones::TIME_ZONES.iter().map(|z| SelectOption::new(*z, crate::time_zones::label(z))).collect();
+    if let Some(own) = crate::time_zones::device_zone().filter(|z| !crate::time_zones::TIME_ZONES.contains(&z.as_str())) {
+        v.insert(0, SelectOption::new(own.clone(), crate::time_zones::label(&own)));
+    }
+    v
 }
 
 /// Days stored in English (`"Thursday"`), shown in the language in use (with a capital letter:
@@ -96,7 +89,7 @@ pub fn NewCongregation() -> Element {
         let device = crate::prefs::device_language_code();
         if languages().iter().any(|o| o.value == device) { device } else { "en".to_string() }
     });
-    let mut tz = use_signal(|| "Europe/London".to_string());
+    let mut tz = use_signal(crate::time_zones::default_zone);
     // About you: the creator becomes a person of the congregation (All users), its administrator.
     let account_name = state.account().map(|a| a.display_name).unwrap_or_default();
     let mut my_first = use_signal(|| account_name.split_whitespace().next().unwrap_or("").to_string());

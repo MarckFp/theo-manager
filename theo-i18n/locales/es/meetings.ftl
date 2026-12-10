@@ -446,3 +446,78 @@ meetings-talks-title-help = Vacío: el título que viene con la aplicación.
 meetings-talks-back-to-built-in = Volver al título de la aplicación: { $title }
 meetings-talks-saved = Discurso guardado.
 meetings-weekend-study-error-browser = los navegadores no pueden descargar la edición de estudio por sí solos
+## Outgoing talks
+meetings-outgoing-subtitle = { $congregation } · oradores locales que dan discursos en otras congregaciones
+meetings-outgoing-add = Programar un discurso
+meetings-outgoing-empty-title = No hay discursos fuera este mes
+meetings-outgoing-empty-help = Programa cuándo un orador local da un discurso en otra congregación. Cuando se envía, lo ve en Mis asignaciones.
+meetings-outgoing-empty-reader = No se ha enviado nada para este mes.
+meetings-outgoing-send-title = ¿Enviar los discursos fuera de { $month }?
+meetings-outgoing-send-message = Cada orador recibe un aviso y ve su discurso en Mis asignaciones. Si un discurso cambió, el orador anterior recibe que se canceló.
+meetings-outgoing-sent = { $count ->
+    [one] 1 discurso enviado.
+   *[other] { $count } discursos enviados.
+}
+meetings-outgoing-choose-congregation = Elige una congregación
+meetings-outgoing-no-speakers = Ningún hermano tiene aún el privilegio «{ $privilege }». Dáselo en Usuarios › Privilegios.
+meetings-outgoing-no-congregations = Aún no hay otras congregaciones. Añádelas en Discursos públicos › Congregaciones.
+meetings-outgoing-their-meeting = Su reunión: { $time }
+meetings-outgoing-speaker-help = Hermanos con el privilegio «{ $privilege }».
+meetings-outgoing-congregation = Congregación
+meetings-outgoing-dialog-help = El discurso público de un orador local en otra congregación.
+meetings-outgoing-saved = Discurso fuera guardado.
+meetings-outgoing-delete-title = ¿Eliminar este discurso fuera?
+meetings-outgoing-delete-message = Se quita del programa.
+meetings-outgoing-delete-sent-message = Se quita del programa, y el orador recibe un aviso de que se canceló.
+meetings-outgoing-deleted = Discurso fuera eliminado.
+## Public talks: tabs, settings, speakers, congregations
+meetings-talks-tab-talks = Discursos
+meetings-talks-tab-speakers = Oradores
+meetings-talks-tab-congregations = Congregaciones
+meetings-talks-settings-title = Ajustes de los discursos públicos
+meetings-talks-repeat-months = Meses antes de repetir un discurso
+meetings-talks-repeat-months-help = Un discurso dado aquí hace menos tiempo recibe un aviso (0: nunca).
+meetings-talks-max-outgoing = Discursos fuera por orador y mes
+meetings-talks-max-outgoing-help = Si hay más, se avisa.
+meetings-talks-settings-error = Escribe números enteros: hasta 60 meses, y al menos 1 discurso al mes.
+meetings-talks-settings-saved = Ajustes guardados.
+meetings-speakers-no-talks = Sin discursos
+meetings-speakers-gives = Discursos { $talks }
+meetings-speakers-local = Oradores locales
+meetings-speakers-no-local = Ningún hermano tiene aún el privilegio de discurso público. Dáselo en Usuarios › Privilegios.
+meetings-speakers-local-help = Hermanos con el privilegio de discurso público. Elige uno para indicar los discursos que da.
+meetings-speakers-local-dialog-help = Los discursos que da este hermano. La reunión del fin de semana y los discursos fuera avisan si se elige otro.
+meetings-speakers-talks = Discursos que da
+meetings-speakers-talks-help = Números, con intervalos: 1, 5, 12-14.
+meetings-speakers-visiting = Oradores visitantes
+meetings-speakers-visiting-one = Orador visitante
+meetings-speakers-visiting-help = Un orador de otra congregación que viene a dar discursos aquí.
+meetings-speakers-add = Añadir un orador
+meetings-speakers-no-visiting = Aún no hay oradores visitantes
+meetings-speakers-no-visiting-help = Añade a los oradores de otras congregaciones que vienen a dar discursos. Añade primero su congregación.
+meetings-speakers-needs-congregation = Añade primero la congregación del orador, en la pestaña Congregaciones.
+meetings-speakers-saved = Orador guardado.
+meetings-speakers-delete-title = ¿Eliminar a { $name }?
+meetings-speakers-delete-message = Los fines de semana aún no enviados lo pierden como orador; los enviados se quedan como se enviaron.
+meetings-speakers-deleted = Orador eliminado.
+meetings-congregations-add = Añadir una congregación
+meetings-congregations-empty = Aún no hay otras congregaciones
+meetings-congregations-empty-help = Añade las congregaciones que visitan tus oradores y de donde vienen los oradores visitantes.
+meetings-congregations-dialog-help = De donde vienen los oradores visitantes y adonde van los oradores locales. Nada de esto se comparte con esa congregación.
+meetings-congregations-number = Número de congregación
+meetings-congregations-meeting-time = Reunión del fin de semana
+meetings-congregations-meeting-time-help = Como texto, por ejemplo «Domingo 10:00».
+meetings-congregations-coordinator = Coordinador de discursos públicos
+meetings-congregations-coordinator-is = Coordinador: { $name }
+meetings-congregations-speakers = { $count ->
+    [one] 1 orador
+   *[other] { $count } oradores
+}
+meetings-congregations-outgoing = { $count ->
+    [one] 1 discurso fuera
+   *[other] { $count } discursos fuera
+}
+meetings-congregations-saved = Congregación guardada.
+meetings-congregations-delete-title = ¿Eliminar { $name }?
+meetings-congregations-delete-message = Solo es posible si ningún orador visitante ni discurso fuera pertenece a ella.
+meetings-congregations-deleted = Congregación eliminada.

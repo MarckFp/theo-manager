@@ -407,3 +407,7 @@ account-device-none = Il n’y a encore aucune assemblée sur cet appareil. Cré
 account-no-account-needed = Aucun compte nécessaire
 account-device-signup-help = Vous indiquez qui vous êtes en créant l’assemblée, et son mot de passe la protège sur cet appareil. Choisissez Cloud pour la partager avec d’autres.
 account-unlock-device-subtitle = Vos données sont chiffrées ; choisissez l’assemblée à ouvrir.
+account-demo-banner-title = Ceci est la démo
+account-demo-banner = Les personnes et les programmes sont inventés. Vos modifications sont gardées jusqu’à la fermeture ou au rechargement de l’application.
+account-demo-start-own = Créer ma propre assemblée
+account-data-too-new = Cette assemblée a été enregistrée par une version plus récente de Theo Manager. Mettez l’application à jour pour l’ouvrir ; cette version pourrait perdre ce que la plus récente a ajouté.

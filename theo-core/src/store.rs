@@ -43,6 +43,34 @@ const WHOLE: &str = "";
 /// The key of a split collection's order record.
 const ORDER: &str = "#order";
 
+/// The format of the stored data. Raise it in a release that stores something an older release
+/// would lose or misread when it saves (a new field, a new value of an enum): older apps then
+/// refuse to open or save the congregation and ask to be updated, instead of damaging it. It is
+/// kept in the details (`data_format`); data without it is format 0.
+pub const DATA_FORMAT: u64 = 1;
+const FORMAT_FIELD: &str = "data_format";
+
+/// Takes the format out of the details (the app never sees it); refuses a newer format.
+fn check_format(mut details: Value) -> Result<Value, StoreError> {
+    let format = details.get(FORMAT_FIELD).and_then(Value::as_u64).unwrap_or(0);
+    if format > DATA_FORMAT {
+        return Err(StoreError::TooNew(format));
+    }
+    if let Some(o) = details.as_object_mut() {
+        o.remove(FORMAT_FIELD);
+    }
+    Ok(details)
+}
+
+/// The details as stored: with this app's format.
+fn with_format(details: &Value) -> Value {
+    let mut d = details.clone();
+    if let Some(o) = d.as_object_mut() {
+        o.insert(FORMAT_FIELD.into(), DATA_FORMAT.into());
+    }
+    d
+}
+
 /// Why the store could not open or save.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StoreError {
@@ -56,6 +84,8 @@ pub enum StoreError {
     NoCongregation,
     /// There is already a congregation in this database.
     Exists,
+    /// The data was saved by a newer app (its data format): update the app.
+    TooNew(u64),
 }
 
 impl std::fmt::Display for StoreError {
@@ -67,6 +97,7 @@ impl std::fmt::Display for StoreError {
             StoreError::Data(e) => f.write_str(&theo_i18n::tr!("account-data-unreadable", error = e.as_str())),
             StoreError::NoCongregation => f.write_str(&theo_i18n::tr("account-no-congregation-here")),
             StoreError::Exists => f.write_str(&theo_i18n::tr("account-congregation-exists")),
+            StoreError::TooNew(_) => f.write_str(&theo_i18n::tr("account-data-too-new")),
         }
     }
 }
@@ -128,6 +159,8 @@ pub struct Store {
     seen: Cell<u64>,
     /// Counts local changes ([`Store::touch`]): a pull that ran across one is not used.
     touched: Cell<u64>,
+    /// Another device saved a newer data format while this one was open: no more saves.
+    too_new: Cell<bool>,
 }
 
 impl std::fmt::Debug for Store {
@@ -261,6 +294,7 @@ impl Store {
             pending: RefCell::new(None),
             seen: Cell::new(0),
             touched: Cell::new(0),
+            too_new: Cell::new(false),
         }
     }
 
@@ -315,6 +349,7 @@ impl Store {
             items.push((r.collection, key, value));
         }
         let (details, dir) = assemble(items)?;
+        let details = check_format(details)?;
         Ok((store, details, dir))
     }
 
@@ -498,13 +533,25 @@ impl Store {
             .iter()
             .filter_map(|((collection, _), c)| c.plain.as_deref().and_then(|p| decode(p).ok()).map(|(k, v)| (collection.clone(), k, v)))
             .collect();
-        assemble(items).map(Some)
+        let (details, dir) = assemble(items)?;
+        match check_format(details) {
+            Ok(details) => Ok(Some((details, dir))),
+            Err(e) => {
+                // A newer app saved this congregation meanwhile: saving from here could lose
+                // what it added.
+                self.too_new.set(true);
+                Err(e)
+            }
+        }
     }
 
     /// Saves the details and the directory: writes what changed, deletes what is gone. Returns
     /// how many records were written or deleted. While a save runs, a new one is queued and done
     /// right after (only the newest one).
     pub async fn save(&self, details: Value, dir: &Directory) -> Result<usize, StoreError> {
+        if self.too_new.get() {
+            return Err(StoreError::TooNew(DATA_FORMAT + 1));
+        }
         *self.pending.borrow_mut() = Some((details, dir.clone()));
         if self.saving.get() {
             return Ok(0);
@@ -519,7 +566,7 @@ impl Store {
             // change wins for the records it changed). Without it every later save would fail.
             let mut tries = 0;
             let outcome = loop {
-                match self.write(&details, &dir).await {
+                match self.write(&with_format(&details), &dir).await {
                     Err(StoreError::Db(DbError::Conflict { .. })) if tries < 2 => tries += 1,
                     other => break other,
                 }
@@ -578,6 +625,7 @@ impl Store {
         }
     }
 
+    /// Writes the details (with their format, [`with_format`]) and the directory.
     async fn write(&self, details: &Value, dir: &Directory) -> Result<usize, StoreError> {
         let items = split(details, dir)?;
         let mut live: BTreeSet<(String, String)> = BTreeSet::new();
@@ -821,6 +869,28 @@ mod tests {
             let (_, _, back) = Store::open(db, CONG, "pw").await?;
             assert_eq!(back.people.first().and_then(|p| p.notes.clone()).as_deref(), Some("From B"));
             assert_eq!(back.groups, b_dir.groups);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn data_of_a_newer_app_is_not_opened_or_overwritten() -> Result<(), StoreError> {
+        pollster::block_on(async {
+            let db = Db::open(theo_db::DbConfig::Memory).await?;
+            let dir = crate::demo::demo_directory(5);
+            let store = Store::create(db.clone(), CONG, "pw", FAST, &details(), &dir).await?;
+            // The format is stored, and taken out again when opening.
+            let (b, d, _) = Store::open(db.clone(), CONG, "pw").await?;
+            assert_eq!(d, details());
+            // A newer app saves: this app stops saving, and refuses to open it again.
+            let mut newer = with_format(&details());
+            if let Some(o) = newer.as_object_mut() {
+                o.insert(FORMAT_FIELD.into(), (DATA_FORMAT + 1).into());
+            }
+            store.write(&newer, &dir).await?;
+            assert_eq!(b.pull().await, Err(StoreError::TooNew(DATA_FORMAT + 1)));
+            assert!(matches!(b.save(details(), &dir).await, Err(StoreError::TooNew(_))));
+            assert!(matches!(Store::open(db.clone(), CONG, "pw").await, Err(StoreError::TooNew(_))));
             Ok(())
         })
     }

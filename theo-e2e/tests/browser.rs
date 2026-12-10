@@ -96,6 +96,7 @@ fn every_page_opens_with_its_texts() -> Result<(), String> {
         "/app/meetings/midweek",
         "/app/meetings/weekend",
         "/app/meetings/talks",
+        "/app/meetings/outgoing",
         "/app/departments/audio-video",
         "/app/departments/attendants",
         "/app/departments/microphones",
@@ -352,6 +353,45 @@ fn elderly_care_plans_help_for_a_person() -> Result<(), String> {
     b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
     b.wait(&format!("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes({name:?})"), 10)
         .map_err(|e| format!("the help for {name} is not on the page: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Public talks: another congregation is added in its tab, and an outgoing talk to it is planned
+/// for a local speaker.
+#[test]
+fn an_outgoing_talk_is_planned_for_a_new_congregation() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.go("/app/meetings/talks")?;
+    b.click("Congregations")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'Add a congregation')", 10)?;
+    b.click("Add a congregation")?;
+    b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
+    b.type_into("[role=dialog] input", 0, "Eastside Test")?;
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Eastside Test')", 10)
+        .map_err(|e| format!("the congregation is not listed: {e}"))?;
+
+    b.go("/app/meetings/outgoing")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'Plan a talk')", 10)?;
+    b.click("Plan a talk")?;
+    b.wait("document.querySelectorAll('[role=dialog] select').length >= 2", 10)?;
+    // The speaker (first select) and the new congregation (second select).
+    let speaker = b
+        .eval("(() => { const s = document.querySelectorAll('[role=dialog] select')[0]; s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); return s.options[1].text; })()")?
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    b.eval("(() => { const s = document.querySelectorAll('[role=dialog] select')[1]; const o = [...s.options].find(o => o.text === 'Eastside Test'); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
+    b.wait(&format!("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Eastside Test') && document.querySelector('main').innerText.includes({speaker:?})"), 10)
+        .map_err(|e| format!("the outgoing talk of {speaker} is not listed: {e}"))?;
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));
     }

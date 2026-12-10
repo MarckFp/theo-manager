@@ -39,8 +39,16 @@ settings-display-defaults = Standardanzeige
 settings-display-defaults-help = Alle in der Versammlung nutzen diese Werte, außer sie wählen in ihrem Profil eigene.
 settings-defaults-saved = Standardwerte der Versammlung gespeichert.
 settings-activity-log = Aktivitätsprotokoll
-settings-activity-log-empty = Noch keine Änderungen aufgezeichnet. Änderungen an Berechtigungen werden hier aufgezeichnet; weitere Arten folgen.
+settings-activity-log-empty = Noch keine Änderungen aufgezeichnet. Berechtigungen, Einladungen, Verschiebungen, Exporte und wiederhergestellte Sicherungen werden hier aufgezeichnet.
 settings-log-exported = Hat die Versammlung exportiert.
+settings-log-invited = Hat { $name } eingeladen ({ $kind }).
+settings-log-invite-cancelled = Hat die Einladung von { $name } zurückgezogen.
+settings-log-moved-to-cloud = Hat die Versammlung in die Cloud verschoben.
+settings-log-moved-to-device = Hat die Versammlung aus der Cloud auf dieses Gerät verschoben.
+settings-log-account-removed = Hat das Konto von { $name } (@{ $username }) entfernt; die Schlüssel wurden ersetzt.
+settings-log-account-removed-new-password = Hat das Konto von { $name } (@{ $username }) entfernt; die Schlüssel wurden ersetzt, mit einem neuen Versammlungspasswort.
+settings-log-details-changed = Hat die Angaben der Versammlung geändert.
+settings-log-backup-restored = Hat eine Sicherung vom { $date } UTC wiederhergestellt.
 settings-log-permissions = Berechtigungen von { $name }: { $changes }.
 
 ## Details und Zusammenkunftszeiten
@@ -342,3 +350,19 @@ settings-reminder-title = Erinnerung: { $what }
 
 settings-collection-care-kinds = Arten der Seniorenhilfe
 settings-collection-care-tasks = Seniorenhilfe
+settings-log-password-changed = Hat das Versammlungspasswort geändert.
+settings-congregation-security = Versammlungspasswort
+settings-congregation-security-help = Das Passwort öffnet diese Versammlung auf diesem Gerät. Beim Löschen der Versammlung werden alle ihre Daten von diesem Gerät entfernt.
+settings-congregation-security-help-cloud = Das Versammlungspasswort ist für Administratoren. Beim Löschen der Versammlung werden alle ihre Daten vom Server entfernt, für alle (nur ihr Eigentümer).
+settings-change-password = Passwort ändern
+settings-change-password-help = Alles bleibt, wie es ist: nur das Passwort, das die Versammlung öffnet, ändert sich. Teile den anderen Administratoren das neue mit.
+settings-current-password = Versammlungspasswort
+settings-new-password = Neues Passwort
+settings-new-password-help = Mindestens „Stark“. Notiere es: ohne es kann niemand die Versammlung mit einem Passwort öffnen.
+settings-password-changed = Passwort geändert.
+settings-delete-congregation = Versammlung löschen
+settings-delete-congregation-title = { $congregation } löschen?
+settings-delete-congregation-local = Alle Personen, Pläne und Berichte werden von diesem Gerät entfernt. Das lässt sich nicht rückgängig machen: exportiere vorher eine Sicherung, falls du sie brauchen könntest.
+settings-delete-congregation-cloud = Alle Personen, Pläne und Berichte werden vom Server entfernt, für alle Mitglieder. Das lässt sich nicht rückgängig machen: exportiere vorher eine Sicherung, falls du sie brauchen könntest.
+settings-delete-type-name = Gib „{ $congregation }“ zur Bestätigung ein
+settings-congregation-deleted = Versammlung gelöscht.
