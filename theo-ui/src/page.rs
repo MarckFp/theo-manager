@@ -108,6 +108,7 @@ pub fn AuthLayout(
                 if let Some(f) = footer {
                     div { class: "text-center text-sm text-base-content/70", {f} }
                 }
+                crate::VersionNote {}
             }
         }
     }
@@ -165,6 +166,7 @@ pub fn WizardLayout(
                         div { key: "{k}", class: "theo-page", {children.clone()} }
                     }
                 }
+                crate::VersionNote {}
             }
         }
     }

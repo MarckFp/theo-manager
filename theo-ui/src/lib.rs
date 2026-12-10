@@ -35,6 +35,7 @@ mod shell;
 mod table;
 mod timeline;
 mod typography;
+mod version;
 
 pub use action::{Action, ActionButton, EditActions};
 pub use calendar::{Calendar, CalendarEntry, Date, DayCell, DayGrid};
@@ -64,6 +65,7 @@ pub use timeline::{Timeline, TimelineItem};
 pub use page::{AuthLayout, ExternalLink, LinkButton, Page, TextLink, WizardLayout};
 pub use shell::{AppShell, NavEntry, NavHub};
 pub use typography::{Code, Heading, HeadingLevel, Text, TextTone};
+pub use version::{app_version, set_app_version, VersionNote};
 
 use dioxus::prelude::*;
 

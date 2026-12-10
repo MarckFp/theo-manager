@@ -31,12 +31,20 @@ use state::AppState;
 use theo_i18n::tr;
 use theo_ui::{AuthLayout, Cluster, Justify, Spinner, ThemeRoot};
 
+/// "0.2.0 (abc1234)": the version (release builds take it from the tag) and the commit it was
+/// built from (`GITHUB_SHA`, set by GitHub Actions); "dev" for a local build.
+fn version_label() -> String {
+    let commit = option_env!("GITHUB_SHA").and_then(|s| s.get(..7)).unwrap_or("dev");
+    format!("{} ({commit})", env!("CARGO_PKG_VERSION"))
+}
+
 fn main() {
     // A panic aborts the app (release profile): first say why in the browser console, which
     // otherwise only shows "unreachable".
     #[cfg(target_arch = "wasm32")]
     std::panic::set_hook(Box::new(|info| web_sys::console::error_1(&format!("Theo Manager stopped: {info}").into())));
     prefs::set_device_locale(&sys_locale::get_locale().unwrap_or_default());
+    theo_ui::set_app_version(version_label());
     // Before the router starts: it drops the fragment, where invite links keep their token.
     platform::capture_location_fragment();
     #[cfg(feature = "desktop")]

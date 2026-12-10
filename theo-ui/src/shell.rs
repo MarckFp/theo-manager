@@ -120,6 +120,9 @@ pub fn AppShell(
                         {tr("action-sign-out")}
                     }
                 }
+                if let Some(v) = crate::app_version() {
+                    p { class: "mt-1 select-all border-t border-base-300 px-3 pt-2 text-xs text-base-content/40", {theo_i18n::tr!("ui-version", version = v)} }
+                }
             }
         }
     };

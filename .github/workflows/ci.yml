@@ -73,7 +73,7 @@ jobs:
 
       - name: SurrealDB with the schema 🗄️
         run: |
-          docker run -d --name surreal -p 127.0.0.1:8000:8000 surrealdb/surrealdb:v4 start --user root --pass root memory
+          docker run -d --name surreal -p 127.0.0.1:8000:8000 surrealdb/surrealdb:v4.0.2 start --user root --pass root memory
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health && break; sleep 1; done
           curl -sf -X POST http://127.0.0.1:8000/sql -u root:root -H 'Accept: application/json'             --data-binary 'DEFINE NAMESPACE IF NOT EXISTS theo; USE NS theo; DEFINE DATABASE IF NOT EXISTS theo;'
           curl -sf -X POST http://127.0.0.1:8000/sql -u root:root -H 'Accept: application/json'             -H 'Surreal-NS: theo' -H 'Surreal-DB: theo' --data-binary @theo-db/surreal/schema.surql > /dev/null

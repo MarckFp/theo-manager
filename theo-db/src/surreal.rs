@@ -167,41 +167,52 @@ fn unb64(v: &Value) -> Result<Vec<u8>, DbError> {
     B64.decode(v.as_str().unwrap_or_default()).map_err(storage)
 }
 
-/// The token in a sign-in or sign-up answer: `"token": "<jwt>"` or `"token": {"access": ..}`.
+/// The token in a sign-in or sign-up answer: the RPC form `"result": "<jwt>"`, or the HTTP form
+/// `"token": "<jwt>"`; either may be `{"access": "<jwt>", ..}` (with refresh tokens).
 fn token_of(body: &str) -> Option<String> {
     let v: Value = serde_json::from_str(body).ok()?;
-    let t = v.get("token")?;
+    let t = v.get("result").or_else(|| v.get("token"))?;
     t.as_str().map(String::from).or_else(|| t.get("access").and_then(Value::as_str).map(String::from))
 }
 
-async fn access(server: &Server, path: &str, username: &str, auth_key_hex: &str) -> Result<Session, DbError> {
-    let body = json!({ "NS": server.namespace, "DB": server.database, "AC": ACCESS, "user": username, "pass": auth_key_hex }).to_string();
-    post_access(server, path, body).await
+async fn access(server: &Server, method: &str, username: &str, auth_key_hex: &str) -> Result<Session, DbError> {
+    let params = json!({ "NS": server.namespace, "DB": server.database, "AC": ACCESS, "user": username, "pass": auth_key_hex });
+    post_access(server, method, params).await
 }
 
-async fn post_access(server: &Server, path: &str, body: String) -> Result<Session, DbError> {
+/// Signs up or in through `/rpc` (methods `signup` and `signin`), not the `/signup` and `/signin`
+/// endpoints: SurrealDB Cloud's gateway answers 401 to every record-access sign-in on `/signin`,
+/// while `/rpc` reaches the database (checked on a Cloud 4.0.2 instance, D-90).
+async fn post_access(server: &Server, method: &str, params: Value) -> Result<Session, DbError> {
     let headers = [("Accept", "application/json".to_string()), ("Content-Type", "application/json".to_string())];
-    let (status, text) = crate::http::post(&format!("{}/{path}", server.url), &headers, body).await?;
+    let body = json!({ "id": 1, "method": method, "params": [params] }).to_string();
+    let (status, text) = crate::http::post(&format!("{}/rpc", server.url), &headers, body).await?;
     match token_of(&text) {
         Some(token) if status < 300 => Ok(Session { server: server.clone(), token }),
-        _ => Err(access_error(path == "signup", status, &text)),
+        _ => Err(access_error(method == "signup", status, &text)),
     }
 }
 
 /// Why a sign-up or sign-in failed, from the server's answer. Only a real "no" about the account
 /// is [`DbError::Auth`] (shown as "username taken" or "wrong password"); a server that is not set
 /// up, busy or failing says so, so nobody is told their username is taken when it is not.
+///
+/// Reads both answer forms: RPC (`200` with `"error": {"message": ..}`, treated as a 401) and
+/// HTTP (`"information": ..` with the status).
 fn access_error(signup: bool, status: u16, text: &str) -> DbError {
-    let info = serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("information").and_then(Value::as_str).map(str::to_lowercase)).unwrap_or_default();
+    let v = serde_json::from_str::<Value>(text).ok();
+    let rpc_error = v.as_ref().and_then(|v| v.get("error")).and_then(|e| e.get("message")).and_then(Value::as_str);
+    let info = rpc_error.or_else(|| v.as_ref().and_then(|v| v.get("information")).and_then(Value::as_str)).map(str::to_lowercase).unwrap_or_default();
+    let status = if status < 300 && rpc_error.is_some() { 401 } else { status };
     let not_set_up = || DbError::Service(tr("account-server-not-set-up"));
     match status {
         429 => DbError::Service(tr("account-too-many-attempts")),
         500.. => DbError::Service(tr!("account-server-problem", status = status.to_string())),
         _ if info.contains("access method does not exist") || (info.contains("does not exist") && (info.contains("database") || info.contains("namespace"))) => not_set_up(),
-        // A server that hides the reason (SurrealDB Cloud answers a plain 401 when sign-ups are
-        // not possible): not "username taken", which would send people the wrong way.
+        _ if signup && info.contains("signup query failed") => DbError::Auth(tr("account-username-taken-server")),
+        // A server that hides the reason (SurrealDB Cloud says only "There was a problem with
+        // authentication", for a taken username too): not "username taken" for sure.
         401 | 403 if signup => DbError::Service(tr("account-signup-refused")),
-        400 if signup && info.contains("signup query failed") => DbError::Auth(tr("account-username-taken-server")),
         _ if signup => DbError::Service(tr!("account-signup-failed", status = status.to_string())),
         400 | 401 | 403 | 404 => DbError::Auth(tr("account-wrong-credentials")),
         _ => DbError::Service(tr!("account-signin-failed", status = status.to_string())),
@@ -223,8 +234,8 @@ pub async fn sign_in(server: &Server, username: &str, auth_key_hex: &str) -> Res
 /// membership with the invite's role and spends the invite. Afterwards, sign in again as usual:
 /// the congregation is then in [`Session::memberships`].
 pub async fn join(server: &Server, username: &str, auth_key_hex: &str, proof: &str) -> Result<(), DbError> {
-    let body = json!({ "NS": server.namespace, "DB": server.database, "AC": JOIN, "user": username, "pass": auth_key_hex, "proof": proof }).to_string();
-    post_access(server, "signin", body).await.map(|_| ()).map_err(|e| match e {
+    let params = json!({ "NS": server.namespace, "DB": server.database, "AC": JOIN, "user": username, "pass": auth_key_hex, "proof": proof });
+    post_access(server, "signin", params).await.map(|_| ()).map_err(|e| match e {
         // The server refused this invite (or this account): say what that usually means.
         DbError::Auth(_) => DbError::Auth(tr("account-invite-unusable")),
         // A server that cannot serve now, or no connection: that message, not "invite used".
@@ -800,12 +811,27 @@ mod tests {
         assert!(matches!(access_error(true, 400, taken), DbError::Auth(m) if m.contains("already taken")));
         assert!(matches!(access_error(true, 400, no_access), DbError::Service(m) if m.contains("not set up")));
         assert!(matches!(access_error(false, 404, no_db), DbError::Service(m) if m.contains("not set up")));
-        // A plain 401 on sign-up is never reported as a taken username.
-        assert!(matches!(access_error(true, 401, hidden), DbError::Service(m) if !m.contains("taken")));
+        // A plain 401 on sign-up is never reported as a certainly taken username (only "may be").
+        assert!(matches!(access_error(true, 401, hidden), DbError::Service(m) if m.contains("refused")));
         assert!(matches!(access_error(false, 401, hidden), DbError::Auth(m) if m.contains("not correct")));
         assert!(matches!(access_error(false, 404, no_record), DbError::Auth(_)));
         assert!(matches!(access_error(false, 503, ""), DbError::Service(m) if m.contains("problem")));
         assert!(matches!(access_error(true, 429, ""), DbError::Service(m) if m.contains("Too many")));
+
+        // The same through /rpc: always 200, the reason in error.message.
+        assert_eq!(token_of(r#"{"id":1,"result":"jwt"}"#).as_deref(), Some("jwt"));
+        assert_eq!(token_of(r#"{"id":1,"result":{"access":"jwt","refresh":"r"}}"#).as_deref(), Some("jwt"));
+        let rpc = |kind: &str, message: &str| format!(r#"{{"error":{{"cause":null,"code":-32000,"kind":"{kind}","message":"{message}"}},"id":1}}"#);
+        assert_eq!(token_of(&rpc("NotFound", "No record was returned")), None);
+        assert!(matches!(access_error(true, 200, &rpc("Query", "The record access signup query failed")), DbError::Auth(m) if m.contains("already taken")));
+        assert!(matches!(access_error(false, 200, &rpc("NotFound", "No record was returned")), DbError::Auth(m) if m.contains("not correct")));
+        assert!(matches!(access_error(false, 200, &rpc("Internal", "The access method does not exist")), DbError::Service(m) if m.contains("not set up")));
+        assert!(matches!(access_error(true, 200, &rpc("NotFound", "The database 'zz' does not exist")), DbError::Service(m) if m.contains("not set up")));
+        let cloud = r#"{"error":{"code":-32000,"message":"There was a problem with authentication"},"id":1}"#;
+        assert!(matches!(access_error(false, 200, cloud), DbError::Auth(m) if m.contains("not correct")));
+        assert!(matches!(access_error(true, 200, cloud), DbError::Service(m) if m.contains("refused")));
+        let invite = r#"{"error":{"cause":null,"code":-32006,"kind":"Thrown","message":"An error occurred: invite:unusable"},"id":1}"#;
+        assert!(matches!(access_error(false, 200, invite), DbError::Auth(_)));
     }
 
     #[test]

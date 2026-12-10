@@ -20,6 +20,9 @@ pub fn PublicLayout(brand: String, actions: Element, footer: String, children: E
             footer { class: "border-t border-base-300",
                 div { class: "mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 py-8 text-xs text-base-content/60 sm:flex-row sm:px-6",
                     span { "{footer}" }
+                    if let Some(v) = crate::app_version() {
+                        span { class: "select-all", {theo_i18n::tr!("ui-version", version = v)} }
+                    }
                     span { class: "flex items-center gap-1.5",
                         IconView { icon: Icon::Shield, size: IconSize::Xs }
                         {theo_i18n::tr("ui-landing-privacy")}

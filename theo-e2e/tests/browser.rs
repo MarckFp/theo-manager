@@ -171,6 +171,20 @@ fn the_users_language_is_used() -> Result<(), String> {
     Ok(())
 }
 
+/// The app's version is shown on the landing and login pages, so a tester can tell which build
+/// is running.
+#[test]
+fn the_app_version_is_shown() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    for path in ["/", "/login"] {
+        b.open(&format!("{url}{path}"))?;
+        b.wait(r"/Version \d+\.\d+\.\d+.* \((dev|[0-9a-f]{7})\)/.test(document.body.innerText)", 90).map_err(|e| format!("no version on {path}: {e}"))?;
+    }
+    Ok(())
+}
+
 /// A congregation on this device (no account) is stored in the browser, and a person can be
 /// added to it.
 #[test]

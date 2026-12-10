@@ -58,6 +58,7 @@ ui-timeline-next = Als Nächstes
 ui-nav-main = Hauptmenü
 
 # Menü und Versammlungen
+ui-version = Version { $version }
 ui-my-settings = Meine Einstellungen
 ui-create-congregation = Versammlung erstellen
 ui-choose-congregation = Versammlung auswählen

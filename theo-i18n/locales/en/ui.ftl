@@ -60,6 +60,7 @@ ui-timeline-next = Next
 ui-nav-main = Main
 
 # Shell and congregation switcher
+ui-version = Version { $version }
 ui-my-settings = My settings
 ui-create-congregation = Create congregation
 ui-choose-congregation = Choose congregation

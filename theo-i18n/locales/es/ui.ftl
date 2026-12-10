@@ -58,6 +58,7 @@ ui-timeline-next = Próximo
 ui-nav-main = Principal
 
 # Menú y congregaciones
+ui-version = Versión { $version }
 ui-my-settings = Mi configuración
 ui-create-congregation = Crear congregación
 ui-choose-congregation = Elegir congregación
