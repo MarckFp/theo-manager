@@ -37,7 +37,7 @@ mod timeline;
 mod typography;
 mod version;
 
-pub use action::{Action, ActionButton, EditActions};
+pub use action::{Action, ActionButton, EditActions, ReadOnly};
 pub use calendar::{Calendar, CalendarEntry, Date, DayCell, DayGrid};
 pub use button::{Button, ButtonKind, ButtonSize, ButtonVariant, IconButton};
 pub use card::{Accent, AccentItem, AccentList, AssignmentRow, Avatar, BrandMark, Card, CheckList, ItemList, ListEntry, MeetingSection, RecordCard, SectionTone, SlotView, Tag};

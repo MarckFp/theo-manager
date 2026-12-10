@@ -294,6 +294,140 @@ fn the_home_layout_follows_a_cloud_account() -> Result<(), String> {
     Ok(())
 }
 
+/// Signs up a Cloud account and creates a Cloud congregation with the wizard (as the owner).
+fn cloud_owner(b: &mut Browser, url: &str, user: &str, password: &str, first: &str, last: &str) -> Result<(), String> {
+    b.open(&format!("{url}/signup"))?;
+    b.wait("!!document.querySelector('form button[type=submit]')", 90)?;
+    b.click("Cloud")?;
+    b.wait("document.querySelectorAll('form input[type=password]').length >= 2", 10)?;
+    b.type_into("form input", 0, &format!("{first} {last}"))?;
+    b.type_into("form input", 1, user)?;
+    b.type_into("form input", 2, password)?;
+    b.type_into("form input", 3, password)?;
+    submit_until(b, "location.pathname.startsWith('/congregations/new')", 90)?;
+    b.submit()?; // start: from zero
+    b.type_into("form input", 0, "Hilltop")?;
+    b.type_into("form input", 2, first)?;
+    b.type_into("form input", 3, last)?;
+    b.choose("female", "female")?;
+    b.submit()?;
+    b.submit()?;
+    b.click("Cloud")?;
+    b.submit()?;
+    b.eval("(() => { const i = [...document.querySelectorAll('form input[type=checkbox]')].pop(); if (i && !i.checked) i.click(); return true; })()")?;
+    b.submit()?;
+    submit_until(b, "location.pathname.startsWith('/app')", 120)?;
+    b.wait("document.querySelectorAll('[data-span]').length > 0", 30)
+}
+
+/// Adds a person on the open congregation's people list.
+fn add_person(b: &mut Browser, first: &str, last: &str) -> Result<(), String> {
+    b.go("/app/users/all/new")?;
+    b.wait("document.querySelectorAll('form input').length >= 2", 10)?;
+    b.type_into("form input", 0, first)?;
+    b.type_into("form input", 1, last)?;
+    b.choose("male", "male")?;
+    b.submit()?;
+    b.go("/app/users/all")?;
+    b.wait(&format!("document.querySelector('main').innerText.includes({:?})", format!("{first} {last}")), 15)
+}
+
+/// Cloud (needs a server): a member sees only the pages their permissions include, cannot change
+/// what they may only read, and sees the owner's changes (live updates, R-245).
+#[test]
+fn a_member_sees_and_changes_only_what_their_permissions_allow() -> Result<(), String> {
+    if std::env::var("THEO_E2E_CLOUD").ok().as_deref() != Some("1") {
+        eprintln!("THEO_E2E_CLOUD is not 1: skipped");
+        return Ok(());
+    }
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let (owner, member) = (format!("own{}", nanos % 1_000_000_000), format!("mem{}", nanos % 1_000_000_000));
+    let password = "Correct-Horse-Battery-9";
+
+    let mut a = Browser::launch("en-US")?;
+    cloud_owner(&mut a, &url, &owner, password, "Olga", "Owner")?;
+    add_person(&mut a, "Bob", "Member")?;
+    // Bob's page, then an invite as Life and Ministry overseer: reads people, writes the midweek meeting.
+    a.eval("(() => { const e = [...document.querySelectorAll('main *')].find(e => e.children.length === 0 && e.textContent.trim() === 'Bob Member'); (e.closest('a,button,[role=button]') || e).click(); return true; })()")?;
+    a.wait("/\\/app\\/users\\/all\\/\\d+/.test(location.pathname)", 10)?;
+    let bob = a.eval("location.pathname.split('/').pop()")?.as_str().unwrap_or_default().to_string();
+    a.click("Invite")?;
+    a.choose("lmm-overseer", "lmm-overseer")?;
+    a.click("Create invitation")?;
+    a.wait("[...document.querySelectorAll('code')].some(c => c.innerText.includes('/join#'))", 60)?;
+    let link = a.eval("[...document.querySelectorAll('code')].map(c => c.innerText).find(t => t.includes('/join#'))")?.as_str().unwrap_or_default().to_string();
+    if !link.starts_with(&url) {
+        return Err(format!("the invite link {link:?} does not start with the app's address {url:?}"));
+    }
+    a.click("Done")?;
+
+    let mut b = Browser::launch("en-US")?;
+    b.open(&link)?;
+    b.wait("!!document.querySelector('form button[type=submit]')", 90)?;
+    b.click("New account")?;
+    b.wait("document.querySelectorAll('form input[type=password]').length >= 2", 10)?;
+    // The link, then name, username, password, repeat.
+    b.type_into("form input", 1, "Bob Member")?;
+    b.type_into("form input", 2, &member)?;
+    b.type_into("form input", 3, password)?;
+    b.type_into("form input", 4, password)?;
+    submit_until(&mut b, "location.pathname.startsWith('/unlock') || location.pathname.startsWith('/app')", 120)?;
+    if b.eval("location.pathname.startsWith('/unlock')")?.as_bool() == Some(true) {
+        b.wait("!!document.querySelector('form button[type=submit]')", 30)?;
+        b.eval("(() => { const s = document.querySelector('form input[type=checkbox]:checked'); if (s) s.click(); return true; })()")?;
+        submit_until(&mut b, "location.pathname.startsWith('/app')", 120)?;
+    }
+    // Joining changes nothing he may not change (no warning).
+    if b.eval("document.body.innerText.includes('You may not make this change')")?.as_bool() == Some(true) {
+        return Err("the member is told a change was undone right after joining".into());
+    }
+    // The owner's app links Bob to his account (live updates), then Bob's app reads that.
+    b.go("/app/users/all")?;
+    b.wait("document.querySelector('main').innerText.includes('Olga Owner')", 60).map_err(|e| format!("the member does not see the people list: {e}"))?;
+    // Read only: no button to add people.
+    let add = "[...document.querySelectorAll('main button')].some(e => e.innerText.trim().startsWith('Add'))";
+    b.wait(&format!("!({add})"), 30).map_err(|e| format!("the member is offered to add people: {e}"))?;
+    // Reports are not in his permissions: no page, and no menu entry.
+    b.go("/app/ministry/reports")?;
+    b.wait("document.querySelector('main').innerText.includes('No access to this page')", 10).map_err(|e| format!("the member opens the reports: {e}"))?;
+    if b.eval("[...document.querySelectorAll('nav a, nav button, aside a, aside button')].some(e => e.innerText.includes('Field service reports'))")?.as_bool() == Some(true) {
+        return Err("the menu offers the reports to the member".into());
+    }
+    // The midweek meeting is his to plan: its page opens without "No access".
+    b.go("/app/meetings/midweek")?;
+    b.wait("!document.querySelector('main').innerText.includes('No access to this page')", 10)?;
+    // The owner adds someone: the member sees them without reloading.
+    add_person(&mut a, "Dana", "New")?;
+    b.go("/app/users/all")?;
+    b.wait("document.querySelector('main').innerText.includes('Dana New')", 60).map_err(|e| format!("the owner's change does not reach the member: {e}"))?;
+    // The owner makes him secretary while his app is open: the reports open for him without
+    // signing in again (new keys and write rights, read by his app).
+    a.go(&format!("/app/users/permissions/{bob}"))?;
+    a.wait("!!document.querySelector('form')", 10)?;
+    a.choose("secretary", "secretary")?;
+    a.submit()?;
+    a.wait("document.body.innerText.includes('Permissions saved.')", 30).map_err(|e| format!("the permissions were not saved: {e}"))?;
+    let mut opened = false;
+    for _ in 0..12 {
+        b.go("/app/users/all")?;
+        b.go("/app/ministry/reports")?;
+        if b.eval("!document.querySelector('main').innerText.includes('No access to this page')")?.as_bool() == Some(true) {
+            opened = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+    if !opened {
+        return Err("the reports did not open for the member after the owner allowed them".into());
+    }
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
 /// An export of the demo starts a new Local congregation in the wizard, with all its people.
 #[test]
 fn an_export_file_starts_a_new_congregation() -> Result<(), String> {

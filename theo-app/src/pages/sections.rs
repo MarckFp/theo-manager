@@ -11,7 +11,8 @@ use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 #[component]
 pub fn SectionHub(section: String) -> Element {
     let navigator = navigator();
-    let Some(s) = nav::section(&section) else {
+    let state = use_app_state();
+    let Some(s) = nav::visible_section(&state, &section) else {
         return rsx! { NotFound { segments: vec!["app".to_string(), section] } };
     };
     rsx! {

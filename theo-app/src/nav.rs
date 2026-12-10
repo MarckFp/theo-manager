@@ -52,6 +52,33 @@ pub fn section(id: &str) -> Option<NavEntry> {
     sections().into_iter().find(|s| s.id == id)
 }
 
+/// The permission key of a page (`"section/page"`) when its access is a permission
+/// (`theo_core::access::PAGES`); other pages (home, my settings, ...) are open to everyone.
+pub fn permission_key(section: &str, page: Option<&str>) -> Option<String> {
+    let key = format!("{section}/{}", page?);
+    theo_core::access::PAGES.contains(&key.as_str()).then_some(key)
+}
+
+/// [`sections`] without the pages this account may not see, and without sections left empty.
+pub fn visible_sections(state: &crate::state::AppState) -> Vec<NavEntry> {
+    sections()
+        .into_iter()
+        .filter_map(|mut s| {
+            if s.children.is_empty() {
+                return Some(s);
+            }
+            let id = s.id.clone();
+            s.children.retain(|p| permission_key(&id, Some(&p.id)).is_none_or(|k| state.can_read(&k)));
+            (!s.children.is_empty()).then_some(s)
+        })
+        .collect()
+}
+
+/// [`section`], with only the pages this account may see.
+pub fn visible_section(state: &crate::state::AppState, id: &str) -> Option<NavEntry> {
+    visible_sections(state).into_iter().find(|s| s.id == id)
+}
+
 pub fn page_of(section_id: &str, page_id: &str) -> Option<NavEntry> {
     section(section_id)?.children.into_iter().find(|p| p.id == page_id)
 }

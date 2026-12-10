@@ -276,15 +276,27 @@ fn file_name(path: &std::path::Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// The address to put in front of invite links: on the web, this page's origin. The installed
+/// The address to put in front of invite links: on the web, this page's origin and the folder
+/// the app is served from (GitHub Pages: `https://user.github.io/theo-manager`). The installed
 /// apps have no web address: their links start with `theomanager:` and are pasted on the join
 /// screen (the link's fragment is all that counts).
 pub fn app_address() -> String {
     #[cfg(target_arch = "wasm32")]
     if let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok()) {
-        return origin;
+        return with_base_path(&origin, option_env!("DIOXUS_ASSET_ROOT"));
     }
     "theomanager:".into()
+}
+
+/// `origin` plus the base path `dx build --base-path` compiled in (`theo-manager` or
+/// `/theo-manager/`), the way Dioxus itself reads it in release builds.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn with_base_path(origin: &str, base: Option<&str>) -> String {
+    let origin = origin.trim_end_matches('/');
+    match base.map(|b| b.trim_matches('/')).filter(|b| !b.is_empty()) {
+        Some(b) => format!("{origin}/{b}"),
+        None => origin.to_string(),
+    }
 }
 
 /// The fragment (`#...`) of the address the app was opened with. The router drops it when it
@@ -776,5 +788,18 @@ pub async fn passkey_prf(credential: &str, salt: &str) -> Result<zeroize::Zeroiz
     {
         let _ = (credential, salt);
         Err(tr("account-passkey-not-in-apps"))
+    }
+}
+
+#[cfg(test)]
+mod base_path_tests {
+    use super::with_base_path;
+
+    #[test]
+    fn invite_links_keep_the_folder_the_app_is_served_from() {
+        assert_eq!(with_base_path("https://u.github.io", Some("theo-manager")), "https://u.github.io/theo-manager");
+        assert_eq!(with_base_path("https://u.github.io", Some("/theo-manager/")), "https://u.github.io/theo-manager");
+        assert_eq!(with_base_path("https://app.example.org", None), "https://app.example.org");
+        assert_eq!(with_base_path("https://app.example.org", Some("/")), "https://app.example.org");
     }
 }

@@ -281,6 +281,17 @@ def make_service_worker(public: Path, base: str, version: str) -> None:
     print(f"service worker: {len(files)} files kept")
 
 
+def plain_http_cloud() -> str:
+    """The build's Cloud server when it is plain http (a local test server, as in CI): the
+    policy allows https everywhere, so only such an address must be added. Empty otherwise."""
+    import os
+
+    url = os.environ.get("THEO_CLOUD_URL", "").strip()
+    url = re.sub(r"^ws://", "http://", url)
+    m = re.match(r"^(http://[^/]+)", url)
+    return f" {m.group(1)}" if m else ""
+
+
 def add_csp(public: Path) -> None:
     """The Content-Security-Policy (R-331), as a meta tag (static hosting has no headers).
     Scripts come only from the app itself: its files, and the inline scripts of index.html by
@@ -302,7 +313,7 @@ def add_csp(public: Path) -> None:
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob: https:",
             "font-src 'self' data:",
-            "connect-src 'self' blob: data: https: wss:",
+            "connect-src 'self' blob: data: https: wss:" + plain_http_cloud(),
             "worker-src 'self'",
             "manifest-src 'self'",
             "object-src 'none'",

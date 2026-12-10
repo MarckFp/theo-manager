@@ -412,3 +412,7 @@ account-demo-banner-title = Esto es la demostración
 account-demo-banner = Las personas y los programas son inventados. Tus cambios se mantienen hasta que cierres o recargues la aplicación.
 account-demo-start-own = Crear mi propia congregación
 account-data-too-new = Esta congregación se guardó con una versión más reciente de Theo Manager. Actualiza la aplicación para abrirla; esta versión podría perder lo que añadió la más reciente.
+account-change-not-allowed = No puedes hacer este cambio
+account-change-not-allowed-help = Se ha deshecho. Tus permisos no lo incluyen; un administrador puede cambiarlos en Usuarios › Permisos.
+account-no-access-title = Sin acceso a esta página
+account-no-access = Tus permisos no incluyen esta página. Un administrador puede cambiarlos en Usuarios › Permisos.

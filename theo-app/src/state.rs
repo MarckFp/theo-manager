@@ -49,6 +49,10 @@ const LOG_LINES: usize = 1000;
 /// Why the last save failed, until a save works again: every page shows it (`AppLayout`).
 pub static SAVE_ERROR: GlobalSignal<Option<String>> = Signal::global(|| None);
 
+/// A change this account may not make was undone (members of a Cloud congregation): shown on
+/// every page until the next page change (`AppLayout`).
+pub static DENIED: GlobalSignal<Option<String>> = Signal::global(|| None);
+
 /// The signed-in Cloud account: its server session and its keys (in memory only).
 #[derive(Clone)]
 pub struct CloudAccount {
@@ -63,6 +67,14 @@ fn storage(e: impl std::fmt::Display) -> AuthError {
     AuthError::Storage(e.to_string())
 }
 use crate::people::Directory;
+
+/// The directory fields (one stored collection each) that differ between `a` and `b`.
+fn changed_collections(a: &Directory, b: &Directory) -> Vec<String> {
+    let (Ok(serde_json::Value::Object(a)), Ok(serde_json::Value::Object(b))) = (serde_json::to_value(a), serde_json::to_value(b)) else {
+        return vec!["people".to_string()];
+    };
+    b.iter().filter(|(k, v)| a.get(*k) != Some(*v)).map(|(k, _)| k.clone()).chain(a.keys().filter(|k| !b.contains_key(*k)).cloned()).collect()
+}
 use crate::prefs::{Overrides, Preferences};
 use theo_ui::{FilterSelection, Icon, Theme, WidgetLayout};
 
@@ -737,6 +749,11 @@ impl AppState {
         Ok(())
     }
 
+    /// Is anyone in the open congregation invited and not linked yet?
+    pub fn has_open_invites(&self) -> bool {
+        self.with_directory(|d| d.people.iter().any(|p| matches!(&p.account, crate::people::AccountLink::Invited { invite, .. } if !invite.is_empty())))
+    }
+
     /// Links people whose invite was used to the account that used it (administrators with full
     /// access, when they open the congregation). Returns how many were linked.
     pub async fn sync_invites(&mut self) -> Result<usize, String> {
@@ -1271,6 +1288,13 @@ impl AppState {
         self.i_am_admin() || self.my_access().is_some_and(|a| a.level(page) == crate::access::Level::Write)
     }
 
+    /// Is `page` offered for changes (its add, edit and delete buttons)? Write on it, or for
+    /// Reports also *their own group's reports*. What may really change is checked per
+    /// collection when it changes ([`AppState::update_directory`]).
+    pub fn page_writable(&self, page: &str) -> bool {
+        self.can_write(page) || (page == "ministry/reports" && self.my_access().is_some_and(|a| a.own_group_reports))
+    }
+
     pub fn active_congregation(&self) -> Option<Congregation> {
         let id = self.unlocked.read().clone()?;
         self.congregations.read().iter().find(|c| c.id == id).cloned()
@@ -1489,7 +1513,11 @@ impl AppState {
         if let Some(invite) = invite {
             let person = self.directory().people.iter().find(|p| matches!(&p.account, crate::people::AccountLink::Invited { invite: i, .. } if *i == invite)).map(|p| p.id);
             if let Some(p) = person {
-                self.update_directory(|d| d.set_account(p, crate::people::AccountLink::Linked { username }));
+                // On this device only, so their permissions count at once (members do not write
+                // people; an administrator's app stores the link, `sync_invites`).
+                if let Some(d) = self.directories.write().get_mut(id) {
+                    d.set_account(p, crate::people::AccountLink::Linked { username });
+                }
             }
         }
         if self.manages_cloud() {
@@ -1724,6 +1752,10 @@ impl AppState {
     /// this account's membership (`persist`).
     pub fn update_details(&mut self, f: impl FnOnce(&mut Congregation)) {
         let Some(id) = self.unlocked.read().clone() else { return };
+        if !self.may_write_collection(theo_core::collections::DETAILS) {
+            *DENIED.write() = Some(tr("account-change-not-allowed"));
+            return;
+        }
         let before = self.active_congregation();
         if let Some(c) = self.congregations.write().iter_mut().find(|c| c.id == id) {
             f(c);
@@ -1737,6 +1769,10 @@ impl AppState {
 
     pub fn update_congregation_defaults(&mut self, f: impl FnOnce(&mut Preferences)) {
         let Some(id) = self.unlocked.read().clone() else { return };
+        if !self.may_write_collection(theo_core::collections::DETAILS) {
+            *DENIED.write() = Some(tr("account-change-not-allowed"));
+            return;
+        }
         if let Some(c) = self.congregations.write().iter_mut().find(|c| c.id == id) {
             f(&mut c.defaults);
         }
@@ -1773,9 +1809,51 @@ impl AppState {
 
     pub fn update_directory<R>(&mut self, f: impl FnOnce(&mut Directory) -> R) -> R {
         let id = self.unlocked.read().clone().unwrap_or_default();
-        let out = f(self.directories.write().entry(id).or_default());
-        self.persist();
+        let Some(allowed) = self.member_writes() else {
+            let out = f(self.directories.write().entry(id).or_default());
+            self.persist();
+            return out;
+        };
+        // A member: only the collections the server lets them write may change, so what they
+        // see is what is saved. Anything else is undone (the server would refuse it anyway).
+        let before = self.directories.peek().get(&id).cloned().unwrap_or_default();
+        let out = f(self.directories.write().entry(id.clone()).or_default());
+        let after = self.directories.peek().get(&id).cloned().unwrap_or_default();
+        let changed = changed_collections(&before, &after);
+        let refused: Vec<&String> = changed.iter().filter(|c| !allowed.contains(*c) && c.as_str() != "log").collect();
+        if !refused.is_empty() {
+            dioxus::logger::tracing::warn!("change refused, no write permission for {refused:?}");
+            self.directories.write().insert(id, before);
+            *DENIED.write() = Some(tr("account-change-not-allowed"));
+            return out;
+        }
+        if changed.iter().any(|c| c == "log") && !allowed.iter().any(|c| c == "log") {
+            // The activity log is the administrators': a member's change is not logged there.
+            if let Some(d) = self.directories.write().get_mut(&id) {
+                d.log = before.log;
+            }
+        }
+        if !changed.is_empty() {
+            self.persist();
+        }
         out
+    }
+
+    /// The collections this account may write in the open congregation, or `None` when it may
+    /// write everything (a Local congregation, an administrator, or before anything is open).
+    /// Uses the signed-in person's own permissions, also while viewing the app as someone else.
+    fn member_writes(&self) -> Option<Vec<String>> {
+        let c = self.active_congregation()?;
+        if !c.stored || !matches!(c.mode, StorageMode::Cloud { .. }) || self.really_admin() {
+            return None;
+        }
+        let access = self.real_me().map(|p| self.with_directory(|d| d.access(p))).unwrap_or_default();
+        Some(writes_for(&access))
+    }
+
+    /// May this account change `collection` in the open congregation?
+    pub fn may_write_collection(&self, collection: &str) -> bool {
+        self.member_writes().is_none_or(|w| w.iter().any(|c| c == collection))
     }
 
     /// Saves the open congregation when it is stored on this device: its details and data, only
@@ -1845,7 +1923,7 @@ impl AppState {
                 return false;
             }
         };
-        let Some((details, dir)) = pulled else { return false };
+        let Some((details, mut dir)) = pulled else { return false };
         // Still the same congregation, still open (the read took a moment).
         if self.unlocked.peek().as_deref() != Some(id.as_str()) {
             return false;
@@ -1855,6 +1933,62 @@ impl AppState {
         {
             apply_details(x, d);
         }
+        self.keep_own_link(&id, &mut dir);
+        self.directories.write().insert(id, dir);
+        true
+    }
+
+    /// Keeps this account's link to its person in `dir` (newly read) while the stored data does
+    /// not have it yet: a member links themselves on this device only (`after_cloud_unlock`)
+    /// until an administrator's app stores the link.
+    fn keep_own_link(&self, id: &str, dir: &mut Directory) {
+        let me = self.session.peek().clone().unwrap_or_default();
+        let Some(old) = self.directories.peek().get(id).cloned() else { return };
+        for p in old.people.iter().filter(|p| matches!(&p.account, crate::people::AccountLink::Linked { username } if *username == me)) {
+            if dir.person(p.id).is_some_and(|x| !matches!(x.account, crate::people::AccountLink::Linked { .. })) {
+                dir.set_account(p.id, p.account.clone());
+            }
+        }
+    }
+
+    /// A member's keys and write rights as the server has them now: when an administrator
+    /// granted keys this app does not hold yet (permissions changed after joining), the
+    /// congregation is read again with them. Returns whether it was.
+    pub async fn refresh_member_keys(&mut self) -> bool {
+        let Some(id) = self.unlocked.peek().clone() else { return false };
+        let Some(c) = self.congregations.peek().iter().find(|c| c.id == id).cloned() else { return false };
+        let Some(account) = self.cloud.peek().clone() else { return false };
+        let Some(store) = self.stores.peek().get(&id).cloned() else { return false };
+        let Some(rid) = theo_db::RecordId::from_hex(&id) else { return false };
+        if !c.stored || !c.member {
+            return false;
+        }
+        let Ok(grants) = account.session.grants(rid).await else { return false };
+        let held: Vec<(u8, u32)> = store.domain_secrets(ALL_DOMAINS).into_iter().map(|(d, v, _)| (d.0, v)).collect();
+        let new = grants.iter().any(|g| g.domain != theo_crypto::grant::ROOT_DOMAIN.0 && !held.contains(&(g.domain, g.key_version)));
+        if !new {
+            return false;
+        }
+        // New write rights come with new keys (sync_member sets both).
+        if self.refresh_cloud_congregations().await.is_err() {
+            return false;
+        }
+        let Some(c) = self.congregations.peek().iter().find(|x| x.id == id).cloned() else { return false };
+        let Ok(keys) = Self::granted_keys(&account, &id).await else { return false };
+        let Some(config) = self.db_config(&c) else { return false };
+        let Ok(db) = theo_db::Db::open(config).await else { return false };
+        let Ok((store, details, mut dir)) = Store::open_with_keys(db, &id, keys).await else { return false };
+        if self.unlocked.peek().as_deref() != Some(id.as_str()) {
+            return false;
+        }
+        store.set_writable(Some(c.writes.iter().cloned().collect()));
+        if let Ok(d) = serde_json::from_value::<crate::backup::Details>(details)
+            && let Some(x) = self.congregations.write().iter_mut().find(|x| x.id == id)
+        {
+            apply_details(x, d);
+        }
+        self.keep_own_link(&id, &mut dir);
+        self.stores.write().insert(id.clone(), Rc::new(store));
         self.directories.write().insert(id, dir);
         true
     }

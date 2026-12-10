@@ -89,6 +89,9 @@ jobs:
 
       # As the release does (without the PWA icons): the WebAssembly preload and the route pages.
       - name: Finish for static hosting ✨
+        env:
+          # Lets the page reach the local test server (plain http) in its security policy.
+          THEO_CLOUD_URL: http://127.0.0.1:8000
         run: python3 scripts/web-postbuild.py target/dx/theo-manager/release/web/public --routes theo-app/src/main.rs
 
       - name: Chrome 🧭

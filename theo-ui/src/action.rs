@@ -54,7 +54,37 @@ pub enum Action {
     StopViewAs,
 }
 
+/// Marks what is below as read-only (a page the user may see but not change): every
+/// [`ActionButton`] whose action changes data ([`Action::changes_data`]) is left out. Provide it
+/// once, high up, with a signal the app updates (for example per page).
+#[derive(Clone, Copy)]
+pub struct ReadOnly(pub Signal<bool>);
+
 impl Action {
+    /// Does this action change data (and so needs write permission)?
+    pub fn changes_data(self) -> bool {
+        matches!(
+            self,
+            Action::Save
+                | Action::Edit
+                | Action::Delete
+                | Action::Add
+                | Action::Regenerate
+                | Action::Invite
+                | Action::Remove
+                | Action::MakeFamilyHead
+                | Action::MoveAway
+                | Action::MoveBack
+                | Action::AddMembers
+                | Action::ManageLabels
+                | Action::Apply
+                | Action::Undo
+                | Action::Send
+                | Action::Settings
+                | Action::CopyLink
+        )
+    }
+
     /// The label, in the language in use (R-610 / R-429).
     pub fn label(self) -> String {
         match self {
@@ -219,6 +249,10 @@ pub fn ActionButton(
     compact: bool,
     onclick: Option<EventHandler<MouseEvent>>,
 ) -> Element {
+    // On a read-only page, actions that change data are not offered at all.
+    if action.changes_data() && try_consume_context::<ReadOnly>().is_some_and(|r| (r.0)()) {
+        return rsx! {};
+    }
     rsx! {
         Button {
             variant: variant.unwrap_or(action.variant()),

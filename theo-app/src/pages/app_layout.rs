@@ -49,7 +49,22 @@ pub fn AppLayout() -> Element {
     use_effect(use_reactive!(|current| {
         let _ = &current;
         state.remember_session();
+        // A refused change is reported on the page where it happened only.
+        if crate::state::DENIED.peek().is_some() {
+            *crate::state::DENIED.write() = None;
+        }
     }));
+    // Permissions (R-245): a page this account may see but not change is read-only: buttons that
+    // change data are left out (theo_ui::ReadOnly), and changes are refused per collection anyway.
+    let (section_now, page_now) = active_of(&route);
+    let key = crate::nav::permission_key(&section_now, page_now.as_deref());
+    let readable = key.as_deref().is_none_or(|k| state.can_read(k));
+    let writable = key.as_deref().is_none_or(|k| state.page_writable(k));
+    let read_only = use_context_provider(|| ReadOnly(Signal::new(false)));
+    let mut read_only_flag = read_only.0;
+    if *read_only_flag.peek() == writable {
+        read_only_flag.set(!writable);
+    }
     // The timer notification's buttons, while the app is open (crate::timer::notify).
     use_hook(move || crate::timer::listen(state));
     // Reminders of my assignments, every minute while the app is open (crate::reminders).
@@ -57,11 +72,25 @@ pub fn AppLayout() -> Element {
     // Live updates: what other devices (Cloud) or other tabs (the same browser) change shows up
     // here within seconds, so people rarely edit an old copy of the data.
     use_future(move || async move {
+        let mut round: u32 = 0;
         loop {
             theo_ui::sleep(std::time::Duration::from_secs(crate::state::LIVE_UPDATE_SECONDS)).await;
+            round = round.wrapping_add(1);
+            // Permissions changed after joining: the new keys, read every third round.
+            if round.is_multiple_of(3) && state.refresh_member_keys().await {
+                continue;
+            }
             let shared = state.active_congregation().is_some_and(|c| c.stored && (matches!(c.mode, StorageMode::Cloud { .. }) || crate::platform::IS_WEB));
             if shared {
                 state.pull_changes().await;
+            }
+            // Someone used an invite: link them to their person now, not at the next opening, so
+            // their permissions count at once.
+            if state.manages_cloud()
+                && state.has_open_invites()
+                && let Err(e) = state.sync_invites().await
+            {
+                dioxus::logger::tracing::warn!("linking used invites failed: {e}");
             }
         }
     });
@@ -91,7 +120,7 @@ pub fn AppLayout() -> Element {
     rsx! {
         AppShell {
             brand: theo_i18n::tr("common-app-name"),
-            nav: nav::sections(),
+            nav: nav::visible_sections(&state),
             account: NavEntry::new("me", display, Icon::User),
             account_detail: congregation.as_ref().map(|c| c.mode.label()).unwrap_or_default(),
             active,
@@ -153,7 +182,17 @@ pub fn AppLayout() -> Element {
                     {theo_i18n::tr!("account-save-failed", error = error)}
                 }
             }
-            Outlet::<Route> {}
+            if let Some(denied) = crate::state::DENIED.read().clone() {
+                Alert { tone: Tone::Warning, title: denied, {theo_i18n::tr("account-change-not-allowed-help")} }
+            }
+            if readable {
+                Outlet::<Route> {}
+            } else {
+                EmptyState { icon: Icon::Permission, title: theo_i18n::tr("account-no-access-title"),
+                    description: theo_i18n::tr("account-no-access"),
+                    action: rsx! { ActionButton { action: Action::Back, onclick: move |_| { navigator.replace(Route::Dashboard {}); } } },
+                }
+            }
         }
     }
 }

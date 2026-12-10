@@ -412,3 +412,7 @@ account-demo-banner-title = Das ist die Demo
 account-demo-banner = Die Personen und Pläne sind erfunden. Deine Änderungen bleiben, bis du die App schließt oder neu lädst.
 account-demo-start-own = Eigene Versammlung erstellen
 account-data-too-new = Diese Versammlung wurde mit einer neueren Version von Theo Manager gespeichert. Aktualisiere die App, um sie zu öffnen; diese Version könnte verlieren, was die neuere hinzugefügt hat.
+account-change-not-allowed = Diese Änderung darfst du nicht vornehmen
+account-change-not-allowed-help = Sie wurde rückgängig gemacht. Deine Berechtigungen umfassen sie nicht; ein Administrator kann sie unter Benutzer › Berechtigungen ändern.
+account-no-access-title = Kein Zugriff auf diese Seite
+account-no-access = Deine Berechtigungen umfassen diese Seite nicht. Ein Administrator kann sie unter Benutzer › Berechtigungen ändern.
