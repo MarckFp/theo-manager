@@ -351,3 +351,5 @@ reports-maintenance-reported-open = Merci : la tâche reste ouverte avec votre n
 reports-no-duties-week = Pas d’attributions cette semaine.
 reports-maintenance-date = Quand
 reports-maintenance-date-help = Le jour où vous l’avez faite ou avez essayé.
+
+reports-assignment-elderly-care = Aide aux personnes âgées

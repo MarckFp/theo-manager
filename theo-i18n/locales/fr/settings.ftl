@@ -345,3 +345,6 @@ settings-reminder-day = 24 heures avant
 settings-reminder-two-days = 2 jours avant
 settings-reminder-week = 1 semaine avant
 settings-reminder-title = Rappel : { $what }
+
+settings-collection-care-kinds = Types d’aide aux personnes âgées
+settings-collection-care-tasks = Aide aux personnes âgées

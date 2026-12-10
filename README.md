@@ -72,7 +72,7 @@ The full design, with every decision and its reasons, is in [`REQUIREMENTS.md`](
 | Language | Rust (edition 2024), no `unsafe` in our crates |
 | UI | [Dioxus](https://dioxuslabs.com) 0.7: web (WebAssembly), desktop (system webview) and mobile |
 | Styles | Tailwind CSS v4 + daisyUI 5, built with the standalone CLI (no Node.js) |
-| Icons | Lucide, through `dioxus-free-icons` |
+| Icons | Lucide shapes kept in `theo-ui/src/icon.rs` (see THIRD-PARTY.md) |
 | Translations | `theo-i18n` (Fluent): English, Spanish, French, German |
 | Storage | SQLite on desktop and phones, IndexedDB in the browser, SurrealDB 4 for Cloud congregations, behind one API (`theo-db`) |
 | Cryptography | Argon2id, HKDF, XChaCha20-Poly1305, X-Wing (ML-KEM-768 + X25519), ML-DSA-65 + Ed25519 |

@@ -304,7 +304,7 @@ pub fn NewCongregation() -> Element {
                             TextInput { value: name(), oninput: move |v| name.set(v), placeholder: tr("account-congregation-name-example"), invalid: name_err.is_some(), autofocus: true }
                         }
                         Field { label: tr("account-congregation-number"), help: tr("account-congregation-number-help"),
-                            TextInput { value: number(), oninput: move |v| number.set(v), kind: InputKind::Number }
+                            TextInput { value: number(), oninput: move |v| number.set(v), kind: InputKind::Digits }
                         }
                         Grid { cols: 2,
                             Field { label: tr("account-meeting-language"), required: true, help: tr("account-meeting-language-help"),
@@ -413,7 +413,7 @@ pub fn NewCongregation() -> Element {
                         Heading { level: HeadingLevel::H3, {tr("account-check-and-create")} }
                         ItemList {
                             items: vec![
-                                ListEntry { icon: Icon::Congregation, title: name().trim().to_string(), subtitle: if number().is_empty() { tr("account-no-number") } else { tr!("account-number", number = number()) }, meta: language().to_uppercase() },
+                                ListEntry { icon: Icon::Congregation, title: name().trim().to_string(), subtitle: if number().is_empty() { tr("account-no-number") } else { tr!("account-number", number = number()) }, meta: languages().into_iter().find(|o| o.value == language()).map(|o| o.label).unwrap_or_else(|| language().to_uppercase()) },
                                 ListEntry { icon: Icon::Meetings, title: tr!("account-review-midweek", day = theo_i18n::weekday_from_english(&mid_day()), time = mid_time()), subtitle: tr!("account-review-weekend", day = theo_i18n::weekday_from_english(&wk_day()), time = wk_time()), meta: tz() },
                                 ListEntry { icon: storage.icon(), title: storage.label(), subtitle: match &storage { StorageMode::Cloud { server } => server.clone(), StorageMode::Local => tr("account-nothing-leaves-device") }, meta: String::new() },
                                 ListEntry { icon: Icon::Key, title: tr("account-congregation-password"), subtitle: if own() { tr("account-own-password-short") } else { tr("account-generated-passphrase") }, meta: tr!("account-characters", count = final_password.chars().count()) },

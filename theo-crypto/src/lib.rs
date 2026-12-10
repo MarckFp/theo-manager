@@ -83,9 +83,16 @@ impl KdfParams {
     /// OWASP minimum; anything below it is refused (R-301).
     pub const MINIMUM: KdfParams = KdfParams { m_kib: 19 * 1024, t: 2, p: 1 };
 
-    /// Refuses parameters below [`KdfParams::MINIMUM`].
+    /// The most this app accepts from a file or a server: 1 GiB, 10 passes, 16 lanes. Higher
+    /// values (from a damaged or crafted file) would freeze the app or run it out of memory.
+    pub const MAXIMUM: KdfParams = KdfParams { m_kib: 1024 * 1024, t: 10, p: 16 };
+
+    /// Refuses parameters below [`KdfParams::MINIMUM`] or above [`KdfParams::MAXIMUM`].
     pub fn check(self) -> Result<(), Error> {
         if self.m_kib < Self::MINIMUM.m_kib || self.t < Self::MINIMUM.t || self.p < Self::MINIMUM.p {
+            return Err(Error::WeakParameters);
+        }
+        if self.m_kib > Self::MAXIMUM.m_kib || self.t > Self::MAXIMUM.t || self.p > Self::MAXIMUM.p {
             return Err(Error::WeakParameters);
         }
         Ok(())
@@ -230,6 +237,9 @@ mod tests {
         // Lower the memory below the minimum: refused before any decryption.
         sealed[5..9].copy_from_slice(&1024u32.to_le_bytes());
         assert_eq!(open_with_password("pw", &sealed), Err(Error::WeakParameters));
+        assert_eq!(KdfParams { m_kib: u32::MAX, ..KdfParams::DEFAULT }.check(), Err(Error::WeakParameters));
+        assert_eq!(KdfParams { t: u32::MAX, ..KdfParams::DEFAULT }.check(), Err(Error::WeakParameters));
+        assert_eq!(KdfParams::DEFAULT.check(), Ok(()));
         // Two backups of the same data differ (random salt and nonce).
         let a = seal_with_password("pw", b"data", TEST).unwrap_or_default();
         let b = seal_with_password("pw", b"data", TEST).unwrap_or_default();

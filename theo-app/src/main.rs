@@ -21,7 +21,7 @@ mod reminders;
 mod timer;
 mod widgets;
 // The domain lives in theo-core; these keep the `crate::module` paths the screens use.
-pub use theo_core::{absences, access, attendance, events, midweek, ministry, prefs, privileges, public_witnessing, reports, service_meetings, tasks};
+pub use theo_core::{absences, access, attendance, elderly, events, midweek, ministry, prefs, privileges, public_witnessing, reports, service_meetings, tasks};
 mod workbook;
 
 use dioxus::prelude::*;
@@ -200,6 +200,9 @@ mod routes {
                 GroupNew {},
                 #[route("/ministry/groups/:id")]
                 GroupDetail { id: u32 },
+                /// Users › Elderly care (docs/model/m14-elderly-care.md).
+                #[route("/users/elderly-care")]
+                ElderlyCarePage {},
                 /// Departments › Custom tasks (docs/model/m01-people.md, "Custom tasks").
                 #[route("/departments/custom-tasks")]
                 CustomTasksPage {},
@@ -271,6 +274,7 @@ pub fn route_for(id: &str) -> Route {
         Some(("users", "moved-away")) => Route::MovedAway {},
         Some(("users", "absences")) => Route::AbsencesPage {},
         Some(("departments", "custom-tasks")) => Route::CustomTasksPage {},
+        Some(("users", "elderly-care")) => Route::ElderlyCarePage {},
         Some(("users", "privileges")) => Route::PrivilegesPage {},
         Some(("users", "permissions")) => Route::PermissionsPage {},
         Some(("ministry", "groups")) => Route::GroupList {},

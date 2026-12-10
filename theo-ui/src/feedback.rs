@@ -151,7 +151,7 @@ impl Toaster {
         let ms = if tone == Tone::Error { 7000 } else { 4000 };
         // `spawn_forever` runs at the app root: the toast closes even if the page that showed it
         // is gone (for example after "Save" navigates away).
-        dioxus::dioxus_core::spawn_forever(async move {
+        dioxus::core::spawn_forever(async move {
             futures_timer::Delay::new(Duration::from_millis(ms)).await;
             items.write().retain(|t| t.id != id);
         });

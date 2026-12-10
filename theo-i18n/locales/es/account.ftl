@@ -150,8 +150,8 @@ account-meeting-times = Horario de las reuniones
 account-meeting-times-help = Los programas se crean para estos días. Las semanas especiales se pueden cambiar después.
 account-where-data = ¿Dónde deben estar los datos?
 account-local = Local
-account-local-choice-help = Solo en este dispositivo. Funciona sin conexión. Ideal si lo organizas todo tú.
-account-cloud-choice-help = En el servidor de tu congregación, cifrado. Invita a otros y usa cualquier dispositivo.
+account-local-choice-help = Solo en este dispositivo. Funciona sin conexión. Ideal si lo organizas todo tú. Exporta una copia de seguridad de vez en cuando: si pierdes el dispositivo, pierdes los datos.
+account-cloud-choice-help = En el servidor de tu congregación, cifrado. Invita a otros y usa cualquier dispositivo. Necesita conexión a internet.
 account-on-server = En { $server }
 account-on-server-help = El servidor de tu cuenta. Solo guarda datos cifrados, y solo los miembros de la congregación pueden acceder a ella.
 account-cloud-account-needed = Se necesita una cuenta en la nube
@@ -390,3 +390,20 @@ account-congregation-ready-imported = { $count ->
     [one] { $name } está lista, con 1 persona del archivo.
    *[other] { $name } está lista, con { $count } personas del archivo.
 }
+
+# A save failed: shown on every page until a save works again.
+account-save-failed-title = Tus últimos cambios no se han guardado
+account-save-failed = { $error } Siguen en esta pantalla. Revisa la conexión y haz cualquier cambio para volver a intentarlo; si continúa, exporta una copia de seguridad.
+
+# Sign-in and unlock: what to do without the password.
+account-forgot-password = ¿Olvidaste la contraseña?
+account-forgot-password-help = Nadie puede leer ni restablecer una contraseña, ni siquiera esta aplicación: es la llave de los datos cifrados. En la nube, pide a un administrador de tu congregación que te invite de nuevo. Para una contraseña de congregación, pregunta a quien la puso. Una congregación Local cuya contraseña se ha perdido no se puede volver a abrir: usa una copia de seguridad (Importar en la página de inicio).
+
+# This device: Local congregations without an account.
+account-open-on-device = Abrir una congregación
+account-create-on-device = Crear una congregación
+account-device-login-help = Las congregaciones de este dispositivo no necesitan cuenta: elige una y escribe su contraseña.
+account-device-none = Aún no hay ninguna congregación en este dispositivo. Crea una: no hace falta cuenta.
+account-no-account-needed = No hace falta cuenta
+account-device-signup-help = Dices quién eres al crear la congregación, y su contraseña la protege en este dispositivo. Elige Nube para compartirla con otros.
+account-unlock-device-subtitle = Tus datos están cifrados; elige la congregación que quieres abrir.

@@ -18,6 +18,7 @@ pub mod duties;
 pub mod events;
 pub mod invites;
 pub mod midweek;
+pub mod elderly;
 pub mod maintenance;
 pub mod ministry;
 pub mod people;

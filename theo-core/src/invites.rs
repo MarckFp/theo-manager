@@ -108,7 +108,7 @@ pub const PAGE_WRITES: &[(&str, &[&str])] = &[
     ("users/all", &["people", "families", "labels"]),
     ("users/privileges", &["people"]),
     ("users/absences", &["absences"]),
-    ("users/elderly-care", &["people"]),
+    ("users/elderly-care", &["care_kinds", "care_tasks"]),
     ("users/moved-away", &["people", "families"]),
     ("meetings/midweek", &["midweek_weeks", "midweek_settings", "notices"]),
     ("meetings/weekend", &["weekend_weeks", "weekend_settings", "notices"]),

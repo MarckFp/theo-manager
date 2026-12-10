@@ -351,3 +351,5 @@ reports-maintenance-reported-open = Gracias: la tarea sigue abierta con tu nota.
 reports-no-duties-week = No hay asignaciones esta semana.
 reports-maintenance-date = Cuándo
 reports-maintenance-date-help = El día en que la hiciste o lo intentaste.
+
+reports-assignment-elderly-care = Ayuda a mayores

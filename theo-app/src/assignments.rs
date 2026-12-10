@@ -22,6 +22,7 @@ impl AssignmentStyle for AssignmentKind {
             AssignmentKind::CustomTask => theo_ui::Accent::Three,
             AssignmentKind::Cleaning => theo_ui::Accent::Four,
             AssignmentKind::Maintenance => theo_ui::Accent::Five,
+            AssignmentKind::ElderlyCare => theo_ui::Accent::Six,
         }
     }
 
@@ -36,6 +37,7 @@ impl AssignmentStyle for AssignmentKind {
             AssignmentKind::CustomTask => theo_ui::Icon::Task,
             AssignmentKind::Cleaning => theo_ui::Icon::Cleaning,
             AssignmentKind::Maintenance => theo_ui::Icon::Maintenance,
+            AssignmentKind::ElderlyCare => theo_ui::Icon::Family,
         }
     }
 }

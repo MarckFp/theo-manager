@@ -433,7 +433,7 @@ fn EditDetailsDialog(part: EditPart, onclose: EventHandler<()>) -> Element {
                     TextInput { value: name(), oninput: move |v| name.set(v), invalid: name_err.is_some() }
                 }
                 Field { label: tr("settings-congregation-number"), help: tr("settings-congregation-number-help"),
-                    TextInput { value: number(), oninput: move |v| number.set(v) }
+                    TextInput { value: number(), oninput: move |v| number.set(v), kind: InputKind::Digits }
                 }
                 Grid { cols: 2,
                     Field { label: tr("settings-meeting-language"), required: true, help: tr("settings-meeting-language-help"),
@@ -616,13 +616,15 @@ fn MoveDialog(to_cloud: bool, onclose: EventHandler<()>) -> Element {
     let name = state.active_congregation().map(|c| c.name).unwrap_or_default();
     let new = mode() == "new";
     let score = crate::password::strength(&password(), &[username().trim(), display().trim()]);
-    let ready = username().trim().len() >= 3
-        && !password().is_empty()
-        && (!new || (!display().trim().is_empty() && score >= 3 && confirm() == password()))
-        && (to_cloud || agreed());
+    // To this device: no account, only the agreement that everybody else loses access.
+    let ready = if to_cloud {
+        username().trim().len() >= 3 && !password().is_empty() && (!new || (!display().trim().is_empty() && score >= 3 && confirm() == password()))
+    } else {
+        agreed()
+    };
     let start = move |_| {
         if !ready {
-            error.set(Some(tr(if new { "settings-move-fill-new" } else { "settings-move-fill-existing" })));
+            error.set(Some(if !to_cloud { tr("settings-understand-loss") } else { tr(if new { "settings-move-fill-new" } else { "settings-move-fill-existing" }) }));
             return;
         }
         busy.set(true);
@@ -634,7 +636,7 @@ fn MoveDialog(to_cloud: bool, onclose: EventHandler<()>) -> Element {
             let result = if to_cloud {
                 state.move_to_cloud(&username(), &password(), new_name.as_deref()).await
             } else {
-                state.move_to_device(&username(), &password(), new_name.as_deref()).await
+                state.move_to_device().await
             };
             busy.set(false);
             match result {
@@ -680,6 +682,7 @@ fn MoveDialog(to_cloud: bool, onclose: EventHandler<()>) -> Element {
                 if let Some(e) = error() {
                     Alert { tone: Tone::Error, "{e}" }
                 }
+                if to_cloud {
                 Segmented { value: mode(), options: accounts, onchange: move |v| { mode.set(v); error.set(None); } }
                 if new {
                     Field { label: tr("settings-your-name"), required: true,
@@ -701,6 +704,7 @@ fn MoveDialog(to_cloud: bool, onclose: EventHandler<()>) -> Element {
                     Field { label: tr("settings-repeat-password"), required: true,
                         PasswordInput { value: confirm(), oninput: move |v| confirm.set(v), autocomplete: "new-password" }
                     }
+                }
                 }
                 if !to_cloud {
                     Switch { checked: agreed(), onchange: move |v| agreed.set(v), label: tr("settings-understand-loss"), description: tr("settings-understand-loss-help") }
@@ -817,7 +821,7 @@ pub fn Me() -> Element {
     let example = tr!("settings-example", example = preview(&effective));
 
     rsx! {
-        Page { title: name.clone(), subtitle: "@{username}",
+        Page { title: name.clone(), subtitle: if state.on_device() { tr("account-location-device") } else { format!("@{username}") },
             actions: rsx! {
                 ActionButton { action: Action::Lock, onclick: move |_| { state.lock(); navigator.replace(Route::Unlock {}); } }
                 ActionButton { action: Action::SignOut, onclick: move |_| { state.sign_out(); navigator.replace(Route::Landing {}); } }

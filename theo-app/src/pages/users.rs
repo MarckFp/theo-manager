@@ -615,6 +615,8 @@ fn PersonEditor(id: Option<u32>) -> Element {
     // Deleting yourself removes your access to the congregation. Not possible on a Local
     // congregation (one user) or for the only administrator.
     let is_me = id.is_some() && id == state.me();
+    // An administrator can see the app as this person sees it (to check their permissions).
+    let can_view_as = id.is_some() && !is_me && moved.is_none() && state.impersonating.read().is_none() && state.really_admin();
     let local = state.active_congregation().is_some_and(|c| matches!(c.mode, StorageMode::Local));
     let admins = dir.accounts().iter().filter(|p| dir.access(p.id).admin).count();
     let self_block: Option<String> = if !is_me {
@@ -658,6 +660,15 @@ fn PersonEditor(id: Option<u32>) -> Element {
                         }
                     } else {
                         ActionButton { action: Action::MoveAway, onclick: move |_| { move_error.set(None); move_open.set(true); } }
+                    }
+                    if can_view_as {
+                        ActionButton {
+                            action: Action::ViewAs,
+                            onclick: move |_| {
+                                state.impersonate(id);
+                                navigator.push(Route::Dashboard {});
+                            },
+                        }
                     }
                     ActionButton { action: Action::Delete, onclick: move |_| confirm_delete.set(true) }
                 }

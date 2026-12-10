@@ -508,6 +508,10 @@ pub struct Directory {
     pub absences: Vec<crate::absences::Absence>,
     /// Custom tasks of the Departments section.
     pub custom_tasks: Vec<crate::tasks::CustomTask>,
+    /// Elderly care: the kinds of help (empty: the built-in ones) and the tasks (M-14,
+    /// `src/elderly.rs`).
+    pub care_kinds: Vec<crate::elderly::CareKind>,
+    pub care_tasks: Vec<crate::elderly::CareTask>,
     /// Meeting attendance per month (M-11, `src/attendance.rs`).
     pub attendance: Vec<crate::attendance::MonthAttendance>,
     /// Events (M-12, `src/events.rs`).
@@ -934,6 +938,7 @@ impl Directory {
     }
 
     pub fn delete(&mut self, n: u32) {
+        self.drop_from_care(n);
         self.remove_from_family(n);
         self.leave_groups(n);
         self.drop_access(n);

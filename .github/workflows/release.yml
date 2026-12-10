@@ -55,10 +55,12 @@ jobs:
           fetch-depth: 0
 
       - name: Tag must be on main 🔒
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
-            echo "::error::The release tag ${{ github.event.release.tag_name }} is not on main."
+            echo "::error::The release tag $TAG is not on main."
             exit 1
           }
 
@@ -82,6 +84,7 @@ jobs:
       contents: write # attach the zip to the release
     env:
       GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
       VERSION: ${{ needs.check.outputs.version }}
     steps:
       - name: Checkout 🛎️
@@ -124,7 +127,7 @@ jobs:
       - name: Attach to the release 📦
         run: |
           (cd target/dx/theo-manager/release/web/public && zip -qr "$GITHUB_WORKSPACE/theo-manager_${VERSION}_web.zip" .)
-          gh release upload "${{ github.event.release.tag_name }}" "theo-manager_${VERSION}_web.zip" --clobber
+          gh release upload "$TAG" "theo-manager_${VERSION}_web.zip" --clobber
 
       - name: Upload GitHub Pages 📤
         uses: actions/upload-pages-artifact@v5
@@ -157,6 +160,7 @@ jobs:
       contents: write # attach the packages to the release
     env:
       GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
       VERSION: ${{ needs.check.outputs.version }}
     strategy:
       fail-fast: false
@@ -380,4 +384,4 @@ jobs:
             echo "::error::No packages were produced for ${{ matrix.name }}."
             exit 1
           fi
-          gh release upload "${{ github.event.release.tag_name }}" "${files[@]}" --clobber
+          gh release upload "$TAG" "${files[@]}" --clobber

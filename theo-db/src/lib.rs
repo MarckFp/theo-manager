@@ -24,6 +24,8 @@
 
 pub mod conformance;
 mod http;
+#[cfg(not(target_arch = "wasm32"))]
+pub use http::agent as http_agent;
 #[cfg(target_arch = "wasm32")]
 mod indexeddb;
 mod memory;

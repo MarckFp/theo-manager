@@ -135,7 +135,7 @@ fn valid_time(t: &str) -> bool {
 }
 
 /// Checks a schedule as typed and tidies it (no last day: the first day; empty hours: none).
-fn checked(mut s: TaskSchedule) -> Result<TaskSchedule, String> {
+pub(crate) fn checked(mut s: TaskSchedule) -> Result<TaskSchedule, String> {
     if parse_date(&s.from).is_none() {
         return Err(tr("territories-tasks-error-first-day"));
     }

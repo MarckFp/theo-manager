@@ -3,22 +3,20 @@
 //! Everything else about a congregation is encrypted in its own database (`theo-db`), one per
 //! congregation: IndexedDB in the browser, a SQLite file on desktop and phone.
 //!
-//! A device account keeps no password: only its **auth key**, Argon2id of the password with a
-//! salt made from the username (`theo_crypto::account_salt`), the same derivation a Cloud sign-in
-//! uses (6.2). It opens the account's list; each congregation still needs its own password.
+//! Local congregations need no account: each one opens with its own password
+//! (`state::DEVICE_USER`). Earlier versions made accounts on the device; they are still listed so
+//! an account that stayed signed in keeps working.
 
 use serde::{Deserialize, Serialize};
 use theo_crypto::{account_salt, AccountKeys, KdfParams};
 
 const KEY: &str = "theo-manager.local";
 
-/// An account made on this device.
+/// An account made on this device by an earlier version (its auth key is no longer used).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LocalAccount {
     pub username: String,
     pub display_name: String,
-    /// Hex of the auth key.
-    pub auth: String,
 }
 
 /// A Local congregation stored on this device.
@@ -55,13 +53,6 @@ impl Registry {
         f(&mut r);
         r.save();
     }
-}
-
-/// The auth key of a device account, as hex (slow on purpose: Argon2id).
-pub fn auth_hex(username: &str, password: &str) -> Option<String> {
-    let salt = account_salt("device", "theo", "local", username);
-    let keys = AccountKeys::derive(password, &salt, KdfParams::DEFAULT).ok()?;
-    Some(to_hex(keys.auth_key()))
 }
 
 /// Bytes as lowercase hex.

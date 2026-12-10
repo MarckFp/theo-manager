@@ -32,7 +32,7 @@ pub fn set_chosen(state: &AppState, list: &[Reminder]) {
         crate::platform::device_set(&k, (!text.is_empty()).then_some(text.as_str()));
     }
     if !list.is_empty() {
-        dioxus::dioxus_core::spawn_forever(async {
+        dioxus::core::spawn_forever(async {
             let _ = document::eval("if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); return true;").await;
         });
     }
@@ -100,7 +100,7 @@ pub fn refresh(state: &AppState) {
         _ => Vec::new(),
     };
     let script = DELIVER.replace("{plan}", &serde_json::Value::from(plan).to_string());
-    dioxus::dioxus_core::spawn_forever(async move {
+    dioxus::core::spawn_forever(async move {
         let _ = document::eval(&script).await;
     });
 }

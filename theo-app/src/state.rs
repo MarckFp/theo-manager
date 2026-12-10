@@ -36,6 +36,19 @@ use theo_crypto::{AccountKeys, DomainId, PersonalKeys};
 use theo_db::surreal::{AuditEntry, InviteState, Server, Session};
 use theo_i18n::tr;
 
+/// The user of this device's Local congregations: no account, no password (each congregation
+/// has its own). Not a valid account name, so it never meets a real one.
+pub const DEVICE_USER: &str = "~device";
+
+/// How often an open congregation reads what other devices changed (live updates).
+pub const LIVE_UPDATE_SECONDS: u64 = 10;
+
+/// How many activity log lines are kept (the oldest go first).
+const LOG_LINES: usize = 1000;
+
+/// Why the last save failed, until a save works again: every page shows it (`AppLayout`).
+pub static SAVE_ERROR: GlobalSignal<Option<String>> = Signal::global(|| None);
+
 /// The signed-in Cloud account: its server session and its keys (in memory only).
 #[derive(Clone)]
 pub struct CloudAccount {
@@ -56,7 +69,8 @@ use theo_ui::{FilterSelection, Icon, Theme, WidgetLayout};
 /// Where an account lives.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AccountKind {
-    /// A profile on this device (Local congregations only).
+    /// This device (Local congregations only): [`DEVICE_USER`], or an account made on this device
+    /// by an earlier version (with a username).
     Device,
     /// An account on a SurrealDB server.
     Cloud { server: String },
@@ -70,9 +84,7 @@ pub struct Account {
     pub kind: AccountKind,
     /// Display preferences that override the congregation defaults (R-062).
     pub overrides: Overrides,
-    password: String, // MOCK ONLY (demo and Cloud accounts)
-    /// Device accounts: the hex auth key (`local.rs`); the password is not kept.
-    auth: Option<String>,
+    password: String, // MOCK ONLY (demo accounts)
 }
 
 /// Where a congregation's data lives (REQUIREMENTS.md 1.2).
@@ -262,6 +274,8 @@ pub struct AppState {
     pub mw_month: Signal<Option<(i32, u32)>>,
     /// Workbooks read on this device (never uploaded, R-032), by `issue-lang`.
     workbooks: Signal<HashMap<String, crate::workbook::Workbook>>,
+    /// An administrator viewing the app as this person ([`AppState::impersonate`]).
+    pub impersonating: Signal<Option<u32>>,
 }
 
 impl AppState {
@@ -309,6 +323,7 @@ impl AppState {
             mw_monday: Signal::new(None),
             mw_month: Signal::new(None),
             workbooks: Signal::new(HashMap::new()),
+            impersonating: Signal::new(None),
         };
         state.load_device();
         state.restore_session();
@@ -337,6 +352,15 @@ impl AppState {
     fn load_device(&mut self) {
         self.load_theme();
         let reg = crate::local::Registry::load();
+        self.accounts.write().push(Account {
+            overrides: load_overrides(DEVICE_USER),
+            username: DEVICE_USER.into(),
+            display_name: String::new(),
+            kind: AccountKind::Device,
+            password: String::new(),
+        });
+        // Accounts made on this device by earlier versions: only still signed in after an update
+        // (their congregations are also this device's).
         for a in reg.accounts {
             self.accounts.write().push(Account {
                 overrides: load_overrides(&a.username),
@@ -344,7 +368,6 @@ impl AppState {
                 display_name: a.display_name,
                 kind: AccountKind::Device,
                 password: String::new(),
-                auth: Some(a.auth),
             });
         }
         for c in reg.congregations {
@@ -372,60 +395,26 @@ impl AppState {
 
     // ----- accounts -----
 
-    pub fn sign_up(
-        &mut self,
-        username: &str,
-        display_name: &str,
-        password: &str,
-        kind: AccountKind,
-    ) -> Result<(), AuthError> {
-        let username = username.trim().to_lowercase();
-        if self.accounts.read().iter().any(|a| a.username == username) {
-            return Err(AuthError::UsernameTaken);
-        }
-        // A device account is kept on this device, by its auth key only.
-        let auth = match kind {
-            AccountKind::Device => {
-                let auth = crate::local::auth_hex(&username, password).ok_or_else(|| AuthError::Storage(tr("account-password-not-processed")))?;
-                let display = display_name.trim().to_string();
-                let (u, a) = (username.clone(), auth.clone());
-                crate::local::Registry::update(|r| r.accounts.push(crate::local::LocalAccount { username: u, display_name: display, auth: a }));
-                Some(auth)
-            }
-            AccountKind::Cloud { .. } => None,
-        };
-        self.accounts.write().push(Account {
-            username: username.clone(),
-            display_name: display_name.trim().to_string(),
-            overrides: load_overrides(&username),
-            kind,
-            password: if auth.is_some() { String::new() } else { password.to_string() },
-            auth,
-        });
-        self.session.set(Some(username.clone()));
+    /// Uses this device: its Local congregations, without an account (each one opens with its own
+    /// password). The app then remembers it, as for an account.
+    pub fn open_device(&mut self) {
+        self.session.set(Some(DEVICE_USER.to_string()));
         self.unlocked.set(None);
-        self.remember_account(Some(&username));
-        Ok(())
+        self.remember_account(Some(DEVICE_USER));
     }
 
-    pub fn sign_in(&mut self, username: &str, password: &str) -> Result<(), AuthError> {
-        let username = username.trim().to_lowercase();
-        let account = self.accounts.read().iter().find(|a| a.username == username).cloned();
-        let ok = match account {
-            Some(Account { auth: Some(auth), .. }) => crate::local::auth_hex(&username, password).is_some_and(|a| a == auth),
-            Some(a) => a.password == password,
-            None => false,
-        };
-        if !ok {
-            return Err(AuthError::WrongCredentials);
-        }
-        self.session.set(Some(username.clone()));
-        self.unlocked.set(None);
-        self.remember_account(Some(&username));
-        Ok(())
+    /// Are there Local congregations on this device?
+    pub fn has_device_congregations(&self) -> bool {
+        self.congregations.read().iter().any(|c| c.stored && c.mode == StorageMode::Local)
+    }
+
+    /// Is this device's user signed in (Local congregations, no account)?
+    pub fn on_device(&self) -> bool {
+        self.account().is_some_and(|a| a.kind == AccountKind::Device)
     }
 
     pub fn sign_out(&mut self) {
+        self.impersonating.set(None);
         self.forget_session();
         crate::platform::device_set(ACCOUNT_KEY, None);
         self.unlocked.set(None);
@@ -542,7 +531,6 @@ impl AppState {
             display_name,
             kind: AccountKind::Cloud { server: server.url.clone() },
             password: String::new(),
-            auth: None,
         });
         self.cloud.set(Some(account));
         // Layouts changed earlier in this session give way to the ones just read.
@@ -613,7 +601,7 @@ impl AppState {
                     .collect();
                 let plain = serde_json::json!({ "display_name": account.display_name, "congregations": list }).to_string();
                 let purpose = format!("account:{user}");
-                dioxus::dioxus_core::spawn_forever(async move {
+                dioxus::core::spawn_forever(async move {
                     if let Some(sealed) = crate::platform::device_seal(&purpose, plain.as_bytes()).await {
                         let record = serde_json::json!({ "username": user, "kind": "cloud", "sealed": sealed });
                         crate::platform::device_set(ACCOUNT_KEY, Some(&record.to_string()));
@@ -636,7 +624,7 @@ impl AppState {
                 let sealed = record.get("sealed").and_then(|v| v.as_str()).unwrap_or_default().to_string();
                 self.restoring.set(true);
                 let mut state = *self;
-                dioxus::dioxus_core::spawn_forever(async move {
+                dioxus::core::spawn_forever(async move {
                     if let Some(plain) = crate::platform::device_open(&format!("account:{user}"), &sealed).await
                         && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&plain)
                     {
@@ -659,7 +647,6 @@ impl AppState {
             kind: AccountKind::Cloud { server: server.url.clone() },
             overrides: load_overrides(user),
             password: String::new(),
-            auth: None,
         });
         let list = v.get("congregations").and_then(|l| l.as_array()).cloned().unwrap_or_default();
         self.congregations.write().retain(|c| !(c.stored && matches!(c.mode, StorageMode::Cloud { .. })));
@@ -848,7 +835,7 @@ impl AppState {
         let (account, display_name) = Self::cloud_account(&username.trim().to_lowercase(), session, keys).await.map_err(|e| e.to_string())?;
         let (copy, dir) = {
             let store = self.stores.peek().get(&c.id).cloned().ok_or_else(|| tr("account-unlock-again"))?;
-            self.copy_to_cloud(&c, &store, rid, self.directory(), &device_user, &account).await.map_err(|e| tr!("account-nothing-moved", error = e.to_string()))?
+            self.copy_to_cloud(&c, &store, rid, self.stored_directory(), &device_user, &account).await.map_err(|e| tr!("account-nothing-moved", error = e.to_string()))?
         };
         // 2. One switch: the Cloud copy is the open congregation, as the Cloud account.
         let gone = c.id.clone();
@@ -864,7 +851,7 @@ impl AppState {
         self.log("Moved the congregation to the Cloud.");
         // 3. The copy on this device goes last, once nothing here uses it any more.
         let config = crate::local::db_config(&c.id);
-        dioxus::dioxus_core::spawn_forever(async move {
+        dioxus::core::spawn_forever(async move {
             if let Err(e) = theo_db::Db::destroy(config).await {
                 dioxus::logger::tracing::warn!("deleting the copy on this device failed: {e}");
             }
@@ -877,8 +864,10 @@ impl AppState {
     /// stored there (your person linked to the Cloud account). Undone on a failure.
     async fn copy_to_cloud(&self, c: &Congregation, store: &Store, rid: theo_db::RecordId, mut dir: Directory, device_user: &str, account: &CloudAccount) -> Result<(Store, Directory), String> {
         // You, in the Cloud: the person of your device account becomes your Cloud account's.
+        let _ = device_user;
         for p in dir.people.iter_mut() {
-            if matches!(&p.account, crate::people::AccountLink::Linked { username } if username == device_user) {
+            // A Local congregation has one user (linked under this device's or an older name).
+            if matches!(&p.account, crate::people::AccountLink::Linked { .. }) {
                 p.account = crate::people::AccountLink::Linked { username: account.username.clone() };
             }
         }
@@ -906,23 +895,14 @@ impl AppState {
     /// copied first, with the same keys and congregation password, for a device account (an
     /// existing one with its password, or a new one with `new_name`); the app then continues on
     /// that account, and the congregation opens with the congregation password on this device.
-    pub async fn move_to_device(&mut self, username: &str, password: &str, new_name: Option<&str>) -> Result<(), String> {
+    pub async fn move_to_device(&mut self) -> Result<(), String> {
         let (account, c, store, rid) = self.managed_congregation()?;
         if !self.owns_cloud_congregation().await {
             return Err(tr("account-move-owner-only"));
         }
-        let device_user = username.trim().to_lowercase();
-        let auth = crate::local::auth_hex(&device_user, password).ok_or_else(|| tr("account-password-not-processed"))?;
-        let existing = self.accounts.peek().iter().find(|a| a.username == device_user && a.kind == AccountKind::Device).cloned();
-        match (&existing, new_name) {
-            (Some(a), _) if a.auth.as_deref() != Some(auth.as_str()) => return Err(tr("account-wrong-credentials")),
-            (Some(_), _) => {}
-            (None, Some(_)) if self.accounts.peek().iter().any(|a| a.username == device_user) => return Err(tr("account-username-taken")),
-            (None, Some(_)) => {}
-            (None, None) => return Err(tr("account-no-such-device-account")),
-        }
+        let device_user = DEVICE_USER.to_string();
         // One user on a device: only you stay linked; the others' accounts and invites end.
-        let mut dir = self.directory();
+        let mut dir = self.stored_directory();
         for p in dir.people.iter_mut() {
             p.account = match &p.account {
                 crate::people::AccountLink::Linked { username } if *username == account.username => crate::people::AccountLink::Linked { username: device_user.clone() },
@@ -938,20 +918,7 @@ impl AppState {
         }
         let target = theo_db::Db::open(crate::local::db_config(&c.id)).await.map_err(|e| e.to_string())?;
         let copy = store.copy_to(target, details_value(&c), &dir).await.map_err(|e| tr!("account-nothing-moved", error = e.to_string()))?;
-        // The copy is complete: the account and the congregation on this device.
-        if existing.is_none() {
-            let display = new_name.unwrap_or_default().trim().to_string();
-            let (u, a, d) = (device_user.clone(), auth.clone(), display.clone());
-            crate::local::Registry::update(|r| r.accounts.push(crate::local::LocalAccount { username: u, display_name: d, auth: a }));
-            self.accounts.write().push(Account {
-                overrides: load_overrides(&device_user),
-                username: device_user.clone(),
-                display_name: display,
-                kind: AccountKind::Device,
-                password: String::new(),
-                auth: Some(auth),
-            });
-        }
+        // The copy is complete: the congregation on this device.
         let entry = crate::local::LocalCongregation { id: c.id.clone(), name: c.name.clone(), owner: device_user.clone() };
         crate::local::Registry::update(|r| r.congregations.push(entry));
         // Then the Cloud copy goes, for everyone.
@@ -1218,7 +1185,14 @@ impl AppState {
 
     pub fn account(&self) -> Option<Account> {
         let user = self.session.read().clone()?;
-        self.accounts.read().iter().find(|a| a.username == user).cloned()
+        let mut account = self.accounts.read().iter().find(|a| a.username == user).cloned()?;
+        if account.display_name.is_empty()
+            && let Some(p) = self.me()
+        {
+            // The device user has no name of their own: they are their person in the congregation.
+            account.display_name = self.with_directory(|d| d.person(p).map(|x| format!("{} {}", x.first_name, x.last_name)).unwrap_or_default());
+        }
+        Some(account)
     }
 
     // ----- congregations -----
@@ -1226,36 +1200,75 @@ impl AppState {
     /// Congregations of the signed-in account.
     pub fn my_congregations(&self) -> Vec<Congregation> {
         let Some(user) = self.session.read().clone() else { return Vec::new() };
+        if user == DEVICE_USER {
+            // Also those made by device accounts of earlier versions: they are this device's.
+            return self.congregations.read().iter().filter(|c| c.stored && c.mode == StorageMode::Local).cloned().collect();
+        }
         self.congregations.read().iter().filter(|c| c.owner == user).cloned().collect()
     }
 
     /// The person of the open congregation who is signed in (their account is linked to them).
     pub fn me(&self) -> Option<u32> {
+        if let Some(p) = *self.impersonating.read() {
+            return Some(p);
+        }
+        self.real_me()
+    }
+
+    /// The signed-in person, also while viewing the app as someone else.
+    pub fn real_me(&self) -> Option<u32> {
         let username = self.session.read().clone()?;
-        self.directory()
-            .people
-            .iter()
-            .find(|p| matches!(&p.account, crate::people::AccountLink::Linked { username: u } if *u == username))
-            .map(|p| p.id)
+        // A Local congregation has one user: the linked person, whatever account name made it
+        // (a device account of an earlier version, or this device).
+        let local = self.active_congregation().is_some_and(|c| c.mode == StorageMode::Local);
+        self.with_directory(|d| {
+            d.people
+                .iter()
+                .find(|p| matches!(&p.account, crate::people::AccountLink::Linked { username: u } if *u == username || local))
+                .map(|p| p.id)
+        })
+    }
+
+    /// My access in the open congregation (`None`: not linked to a person).
+    fn my_access(&self) -> Option<crate::access::Access> {
+        let me = self.me()?;
+        Some(self.with_directory(|d| d.access(me)))
     }
 
     /// Administrator of the open congregation: always on a Local congregation (one user).
     pub fn i_am_admin(&self) -> bool {
+        if self.impersonating.read().is_some() {
+            return self.my_access().is_some_and(|a| a.admin);
+        }
+        self.really_admin()
+    }
+
+    /// Administrator, also while viewing the app as someone else (who may start and stop that).
+    pub fn really_admin(&self) -> bool {
         match self.active_congregation().map(|c| c.mode) {
             Some(StorageMode::Local) => true,
-            Some(_) => self.me().is_some_and(|p| self.directory().access(p).admin),
+            Some(_) => self.real_me().is_some_and(|p| self.with_directory(|d| d.access(p).admin)),
             None => false,
         }
     }
 
+    /// Shows the app as `person` sees it (their permissions, their assignments), to check
+    /// permissions. Administrators only; the data stays as it is (changes are still saved).
+    pub fn impersonate(&mut self, person: Option<u32>) {
+        if person.is_some() && !self.really_admin() {
+            return;
+        }
+        self.impersonating.set(person.filter(|p| Some(*p) != self.real_me()));
+    }
+
     /// May see `page` (`"section/page"`): administrators, and people with read or write on it.
     pub fn can_read(&self, page: &str) -> bool {
-        self.i_am_admin() || self.me().is_some_and(|p| self.directory().access(p).level(page) != crate::access::Level::None)
+        self.i_am_admin() || self.my_access().is_some_and(|a| a.level(page) != crate::access::Level::None)
     }
 
     /// May change `page` (`"section/page"`): administrators, and people with write on it.
     pub fn can_write(&self, page: &str) -> bool {
-        self.i_am_admin() || self.me().is_some_and(|p| self.directory().access(p).level(page) == crate::access::Level::Write)
+        self.i_am_admin() || self.my_access().is_some_and(|a| a.level(page) == crate::access::Level::Write)
     }
 
     pub fn active_congregation(&self) -> Option<Congregation> {
@@ -1359,7 +1372,7 @@ impl AppState {
                     let gone = id.clone();
                     crate::local::Registry::update(|r| r.congregations.retain(|c| c.id != gone));
                     let config = crate::local::db_config(&id);
-                    dioxus::dioxus_core::spawn_forever(async move {
+                    dioxus::core::spawn_forever(async move {
                         let _ = theo_db::Db::destroy(config).await;
                     });
                 }
@@ -1368,7 +1381,7 @@ impl AppState {
                     // This account's membership ends; the data stays for the other members.
                     let session = self.cloud.peek().as_ref().map(|a| a.session.clone());
                     if let (Some(session), Some(rid)) = (session, theo_db::RecordId::from_hex(&id)) {
-                        dioxus::dioxus_core::spawn_forever(async move {
+                        dioxus::core::spawn_forever(async move {
                             let _ = session.leave(rid).await;
                         });
                     }
@@ -1481,7 +1494,7 @@ impl AppState {
         }
         if self.manages_cloud() {
             let mut state = *self;
-            dioxus::dioxus_core::spawn_forever(async move {
+            dioxus::core::spawn_forever(async move {
                 if let Err(e) = state.sync_invites().await {
                     dioxus::logger::tracing::warn!("checking the invites failed: {e}");
                 }
@@ -1645,6 +1658,7 @@ impl AppState {
     /// Opens a congregation. Lists start without filters (group ids differ per congregation).
     fn set_unlocked(&mut self, id: &str) {
         if self.unlocked.peek().as_deref() != Some(id) {
+            self.impersonating.set(None);
             self.user_query.set(String::new());
             self.user_filters.set(crate::people::default_filters());
             self.users_tab.set("people".into());
@@ -1668,6 +1682,7 @@ impl AppState {
     }
 
     pub fn lock(&mut self) {
+        self.impersonating.set(None);
         self.forget_session();
         let current = self.unlocked.read().clone();
         // A stored congregation forgets its keys and its data (R-310); the demo stays in memory.
@@ -1738,6 +1753,24 @@ impl AppState {
         dir
     }
 
+    /// Reads the open congregation's data as stored, without copying it (for checks that do not
+    /// show built-in label names).
+    pub fn with_directory<R>(&self, f: impl FnOnce(&Directory) -> R) -> R {
+        let id = self.unlocked.read().clone().unwrap_or_default();
+        let dirs = self.directories.read();
+        match dirs.get(&id) {
+            Some(d) => f(d),
+            None => f(&Directory::default()),
+        }
+    }
+
+    /// The open congregation's data as stored (not as shown: built-in labels stay as they are
+    /// kept, untranslated). For copies, moves and backups.
+    pub fn stored_directory(&self) -> Directory {
+        let id = self.unlocked.read().clone().unwrap_or_default();
+        self.directories.read().get(&id).cloned().unwrap_or_default()
+    }
+
     pub fn update_directory<R>(&mut self, f: impl FnOnce(&mut Directory) -> R) -> R {
         let id = self.unlocked.read().clone().unwrap_or_default();
         let out = f(self.directories.write().entry(id).or_default());
@@ -1752,6 +1785,8 @@ impl AppState {
         let Some(store) = self.stores.peek().get(&id).cloned() else { return };
         let Some(c) = self.congregations.peek().iter().find(|c| c.id == id).cloned() else { return };
         let Some(dir) = self.directories.peek().get(&id).cloned() else { return };
+        // Right away: a live update being read now must not bring back the data before this change.
+        store.touch();
         match c.mode {
             StorageMode::Local => crate::local::Registry::update(|r| {
                 if let Some(x) = r.congregations.iter_mut().find(|x| x.id == id) {
@@ -1767,7 +1802,7 @@ impl AppState {
                     names.write().insert(id.clone(), c.name.clone());
                     self.remember_account(None);
                     if let Ok(label) = account.keys.seal_label(&c.name) {
-                        dioxus::dioxus_core::spawn_forever(async move {
+                        dioxus::core::spawn_forever(async move {
                             let _ = account.session.set_label(rid, &crate::local::to_hex(&label)).await;
                         });
                     }
@@ -1777,11 +1812,46 @@ impl AppState {
         let details = details_value(&c);
         // Not `spawn`: that task would end with the page that made the change (for example a
         // form that closes after saving), possibly half-way through the write.
-        dioxus::dioxus_core::spawn_forever(async move {
-            if let Err(e) = store.save(details, &dir).await {
-                dioxus::logger::tracing::error!("saving the congregation failed: {e}");
+        dioxus::core::spawn_forever(async move {
+            match store.save(details, &dir).await {
+                Ok(_) => {
+                    if SAVE_ERROR.peek().is_some() {
+                        *SAVE_ERROR.write() = None;
+                    }
+                }
+                Err(e) => {
+                    dioxus::logger::tracing::error!("saving the congregation failed: {e}");
+                    *SAVE_ERROR.write() = Some(e.to_string());
+                }
             }
         });
+    }
+
+    /// Live updates: reads what other devices (or tabs) changed in the open congregation and
+    /// shows it. Changes made here are kept: the store skips a read while one of them is saved.
+    /// Returns whether anything changed.
+    pub async fn pull_changes(&mut self) -> bool {
+        let Some(id) = self.unlocked.peek().clone() else { return false };
+        let Some(store) = self.stores.peek().get(&id).cloned() else { return false };
+        let pulled = match store.pull().await {
+            Ok(p) => p,
+            Err(e) => {
+                dioxus::logger::tracing::warn!("reading other devices' changes failed: {e}");
+                return false;
+            }
+        };
+        let Some((details, dir)) = pulled else { return false };
+        // Still the same congregation, still open (the read took a moment).
+        if self.unlocked.peek().as_deref() != Some(id.as_str()) {
+            return false;
+        }
+        if let Ok(d) = serde_json::from_value::<crate::backup::Details>(details)
+            && let Some(x) = self.congregations.write().iter_mut().find(|x| x.id == id)
+        {
+            apply_details(x, d);
+        }
+        self.directories.write().insert(id, dir);
+        true
     }
 
     // ----- backup (docs/design/local-sharing.md, "Backup") -----
@@ -1810,10 +1880,8 @@ impl AppState {
             weekend: c.weekend,
             defaults: c.defaults,
         };
-        // The data as stored (not as shown: built-in labels stay as they are kept).
-        let id = self.unlocked.read().clone()?;
-        let directory = self.directories.read().get(&id).cloned().unwrap_or_default();
-        Some(crate::backup::Backup::new(details, directory))
+        self.unlocked.read().as_ref()?;
+        Some(crate::backup::Backup::new(details, self.stored_directory()))
     }
 
     /// Replaces the details and all data of the open congregation with the backup. The storage
@@ -1850,7 +1918,12 @@ impl AppState {
     /// Adds a line to the activity log, as the signed-in user.
     pub fn log(&mut self, text: &str) {
         let actor = self.account().map(|a| a.display_name).unwrap_or_default();
-        self.update_directory(|d| d.log.push(crate::access::LogEntry { at: crate::prefs::now_stamp(), actor, text: text.to_string() }));
+        self.update_directory(|d| {
+            d.log.push(crate::access::LogEntry { at: crate::prefs::now_stamp(), actor, text: text.to_string() });
+            // The log is one record, written again on every change: keep the newest lines only.
+            let over = d.log.len().saturating_sub(LOG_LINES);
+            d.log.drain(..over);
+        });
     }
 
     // ----- dashboard layout (per congregation) -----
@@ -1916,7 +1989,7 @@ impl AppState {
         if !start {
             return;
         }
-        dioxus::dioxus_core::spawn_forever(async move {
+        dioxus::core::spawn_forever(async move {
             loop {
                 let batch = LAYOUT_SHARE.with(|q| {
                     let mut q = q.borrow_mut();
@@ -1966,7 +2039,6 @@ impl AppState {
                 kind: AccountKind::Device,
                 overrides: Overrides::default(),
                 password: crate::mock::DEMO_PASSWORD.into(),
-                auth: None,
             });
             for (id, name, mode) in [
                 ("demo-1", "Riverside", StorageMode::Local),
@@ -2199,6 +2271,10 @@ impl AppState {
         }
         let until = crate::platform::now_secs() + minutes as u64 * 60;
         crate::platform::device_set(SESSION_KEY, Some(&format!("{user}\n{id}\n{until}")));
+        // The sealed secret holds the same end time: changing the plain one above opens nothing.
+        if crate::platform::device_get(SECRET_KEY).is_some() {
+            self.save_session_secret();
+        }
     }
 
     fn forget_session(&self) {
@@ -2217,7 +2293,9 @@ impl AppState {
         if !c.stored {
             return;
         }
-        let mut material = zeroize::Zeroizing::new(Vec::new());
+        // The end time first (8 bytes), sealed with the keys: see `restore_stored`.
+        let until = crate::platform::now_secs() + stay_unlocked_minutes() as u64 * 60;
+        let mut material = zeroize::Zeroizing::new(until.to_be_bytes().to_vec());
         match c.mode {
             StorageMode::Local => {
                 let Some(root) = self.stores.peek().get(&c.id).and_then(|s| s.with_root(|r| r.to_bytes())) else { return };
@@ -2231,7 +2309,7 @@ impl AppState {
             }
         }
         let purpose = session_purpose(&user, &c.id);
-        dioxus::dioxus_core::spawn_forever(async move {
+        dioxus::core::spawn_forever(async move {
             let sealed = crate::platform::device_seal(&purpose, &material).await;
             crate::platform::device_set(SECRET_KEY, sealed.as_deref());
         });
@@ -2259,7 +2337,7 @@ impl AppState {
         }
         self.restoring.set(true);
         let mut state = *self;
-        dioxus::dioxus_core::spawn_forever(async move {
+        dioxus::core::spawn_forever(async move {
             if let Err(e) = state.restore_stored(&user, &id).await {
                 dioxus::logger::tracing::warn!("reopening the congregation failed: {e}");
                 // Still signed in: the remembered account, with its congregations locked.
@@ -2274,10 +2352,18 @@ impl AppState {
     /// Opens a stored congregation again with the secret of [`AppState::save_session_secret`].
     async fn restore_stored(&mut self, user: &str, id: &str) -> Result<(), String> {
         let sealed = crate::platform::device_get(SECRET_KEY).ok_or("nothing kept")?;
-        let Some(plain) = crate::platform::device_open(&session_purpose(user, id), &sealed).await else {
+        let Some(sealed_plain) = crate::platform::device_open(&session_purpose(user, id), &sealed).await else {
             self.forget_session();
             return Err("the kept key does not open on this device".into());
         };
+        // The end time sealed with the keys decides, not the plain one (anyone with the device
+        // could change that).
+        let until = sealed_plain.get(..8).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_be_bytes).unwrap_or(0);
+        if until < crate::platform::now_secs() {
+            self.forget_session();
+            return Err("Stay unlocked has run out".into());
+        }
+        let plain = zeroize::Zeroizing::new(sealed_plain.get(8..).unwrap_or_default().to_vec());
         match (plain.first(), plain.len()) {
             (Some(1), 33) => {
                 if !self.accounts.peek().iter().any(|a| a.username == user && a.kind == AccountKind::Device) {

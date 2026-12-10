@@ -354,11 +354,12 @@ pub fn AssignmentRow(
 ) -> Element {
     let mover = |h: Option<EventHandler<()>>, icon: Icon, label: String| match h {
         Some(h) => rsx! {
-            button { r#type: "button", class: "grid size-5 place-items-center rounded text-base-content/40 hover:bg-base-200 hover:text-base-content", "aria-label": "{label}", title: "{label}", onclick: move |_| h.call(()),
+            // 32 px on touch screens (a thumb), the small size where there is a mouse.
+            button { r#type: "button", class: "grid size-8 pointer-fine:size-5 place-items-center rounded text-base-content/40 hover:bg-base-200 hover:text-base-content", "aria-label": "{label}", title: "{label}", onclick: move |_| h.call(()),
                 IconView { icon, size: IconSize::Xs }
             }
         },
-        None => rsx! { span { class: "size-5" } },
+        None => rsx! { span { class: "size-8 pointer-fine:size-5" } },
     };
     let movable = on_up.is_some() || on_down.is_some();
     let edit_label = theo_i18n::tr!("ui-edit-named", name = title.clone());

@@ -124,6 +124,10 @@ pub struct Store {
     cache: RefCell<BTreeMap<(String, String), Cached>>,
     saving: Cell<bool>,
     pending: RefCell<Option<(Value, Directory)>>,
+    /// The database's change number up to which this store has read (`pull`).
+    seen: Cell<u64>,
+    /// Counts local changes ([`Store::touch`]): a pull that ran across one is not used.
+    touched: Cell<u64>,
 }
 
 impl std::fmt::Debug for Store {
@@ -241,6 +245,7 @@ impl Store {
         }
         let store = Store::new(db, congregation_id, Some(root), keyring);
         store.save(details.clone(), dir).await?;
+        store.seen.set(store.db.last_seq().await?);
         Ok(store)
     }
 
@@ -254,6 +259,8 @@ impl Store {
             cache: RefCell::new(BTreeMap::new()),
             saving: Cell::new(false),
             pending: RefCell::new(None),
+            seen: Cell::new(0),
+            touched: Cell::new(0),
         }
     }
 
@@ -289,6 +296,7 @@ impl Store {
         let store = self;
         let mut items = Vec::new();
         for r in store.db.changes(0).await? {
+            store.seen.set(store.seen.get().max(r.seq));
             let hex = r.record_id.to_hex();
             if r.deleted {
                 // The key of a tombstone is unknown; it is kept by id so a new item with the same
@@ -335,6 +343,7 @@ impl Store {
         target.write_header(&header.bytes, None).await?;
         let copy = Store::new(target, &self.congregation_id, Some(RootKey::from_bytes(root.as_ref())?), self.keyring.borrow().clone());
         copy.save(details, dir).await?;
+        copy.seen.set(copy.db.last_seq().await?);
         Ok(copy)
     }
 
@@ -428,6 +437,70 @@ impl Store {
         Ok(())
     }
 
+    /// Tells the store that the data changed on this device and a save is coming. Call it right
+    /// when the change is made (before the save runs): a [`Store::pull`] in progress is then not
+    /// used, so it cannot bring back the data as it was before the change.
+    pub fn touch(&self) {
+        self.touched.set(self.touched.get().wrapping_add(1));
+    }
+
+    /// Reads what other devices (or tabs) changed since the last read: live updates. Returns the
+    /// details and the whole directory when something changed, `None` when nothing did — or when
+    /// this device has a change of its own being saved (the next pull reads it then). Records
+    /// this store has no key for are left out, as when opening.
+    pub async fn pull(&self) -> Result<Option<(Value, Directory)>, StoreError> {
+        let before = self.touched.get();
+        if self.saving.get() || self.pending.borrow().is_some() {
+            return Ok(None);
+        }
+        let records = self.db.changes(self.seen.get()).await?;
+        if self.touched.get() != before || self.saving.get() || self.pending.borrow().is_some() {
+            // A change was made here while reading: the cache must keep matching it.
+            return Ok(None);
+        }
+        let mut seen = self.seen.get();
+        let mut changed = false;
+        for r in records {
+            seen = seen.max(r.seq);
+            let hex = r.record_id.to_hex();
+            let known = self.cache.borrow().iter().find(|((c, _), x)| *c == r.collection && x.id == r.record_id).map(|(k, x)| (k.clone(), x.version));
+            if known.as_ref().is_some_and(|(_, v)| *v >= r.version) {
+                // This store's own write, or one it already read.
+                continue;
+            }
+            let mut cache = self.cache.borrow_mut();
+            if let Some((key, _)) = &known {
+                cache.remove(key);
+            }
+            if r.deleted {
+                cache.insert((r.collection.clone(), format!("~{hex}")), Cached { id: r.record_id, version: r.version, plain: None });
+                changed = true;
+                continue;
+            }
+            let readable = envelope::header(&r.envelope).is_ok_and(|h| self.keyring.borrow().get(h.domain, h.key_version).is_some());
+            if !readable {
+                // A domain (or a newer key version) this device holds no key for.
+                continue;
+            }
+            let Ok(plain) = envelope::open(&self.keyring.borrow(), &self.ctx(&r.collection, &hex, r.version), &r.envelope) else { continue };
+            let Ok((key, _)) = decode(&plain) else { continue };
+            cache.remove(&(r.collection.clone(), format!("~{hex}")));
+            cache.insert((r.collection.clone(), key), Cached { id: r.record_id, version: r.version, plain: Some(plain.to_vec()) });
+            changed = true;
+        }
+        self.seen.set(seen);
+        if !changed {
+            return Ok(None);
+        }
+        let items: Vec<Item> = self
+            .cache
+            .borrow()
+            .iter()
+            .filter_map(|((collection, _), c)| c.plain.as_deref().and_then(|p| decode(p).ok()).map(|(k, v)| (collection.clone(), k, v)))
+            .collect();
+        assemble(items).map(Some)
+    }
+
     /// Saves the details and the directory: writes what changed, deletes what is gone. Returns
     /// how many records were written or deleted. While a save runs, a new one is queued and done
     /// right after (only the newest one).
@@ -441,13 +514,68 @@ impl Store {
         let result = loop {
             let next = self.pending.borrow_mut().take();
             let Some((details, dir)) = next else { break Ok(written) };
-            match self.write(&details, &dir).await {
+            // A conflict means another writer (a device or a tab) changed some records: `write`
+            // has read their current versions, so one more try writes over them (this device's
+            // change wins for the records it changed). Without it every later save would fail.
+            let mut tries = 0;
+            let outcome = loop {
+                match self.write(&details, &dir).await {
+                    Err(StoreError::Db(DbError::Conflict { .. })) if tries < 2 => tries += 1,
+                    other => break other,
+                }
+            };
+            match outcome {
                 Ok(n) => written += n,
                 Err(e) => break Err(e),
             }
         };
         self.saving.set(false);
         result
+    }
+
+    /// After a failed batch: reads the stored version of each record in it and updates the cache,
+    /// so the next save expects the versions that are really stored.
+    async fn resync(&self, batch: &[Change]) {
+        for c in batch {
+            let current = match self.db.get(&c.collection, c.id).await {
+                Ok(r) => r,
+                // Unreadable now: leave the cache; the next save tries again.
+                Err(_) => continue,
+            };
+            let mut cache = self.cache.borrow_mut();
+            let key = (c.collection.clone(), c.key.clone());
+            let tombstone = (c.collection.clone(), format!("~{}", c.id.to_hex()));
+            match current {
+                None => {
+                    cache.remove(&key);
+                    cache.remove(&tombstone);
+                }
+                // This device's write went through: the same version and its own envelope (a
+                // fresh nonce each time, so another writer's is never the same bytes).
+                Some(r) if r.version == c.version && (if c.plain.is_some() { r.envelope == c.envelope } else { r.deleted }) => {
+                    cache.remove(&tombstone);
+                    match &c.plain {
+                        Some(plain) => {
+                            cache.insert(key, Cached { id: c.id, version: r.version, plain: Some(plain.clone()) });
+                        }
+                        None => {
+                            cache.remove(&key);
+                            cache.insert(tombstone, Cached { id: c.id, version: r.version, plain: None });
+                        }
+                    }
+                }
+                Some(r) if r.deleted => {
+                    cache.remove(&key);
+                    cache.insert(tombstone, Cached { id: c.id, version: r.version, plain: None });
+                }
+                Some(r) => {
+                    // Another writer's version. An empty plaintext never equals a real one, so
+                    // the next save writes (or deletes) this record again, over that version.
+                    cache.remove(&tombstone);
+                    cache.insert(key, Cached { id: c.id, version: r.version, plain: Some(Vec::new()) });
+                }
+            }
+        }
     }
 
     async fn write(&self, details: &Value, dir: &Directory) -> Result<usize, StoreError> {
@@ -499,12 +627,21 @@ impl Store {
                     None => Write::Delete { collection: &c.collection, record_id: c.id, expected: c.expected.unwrap_or(0) },
                 })
                 .collect();
-            let versions = self.db.write_many(&writes).await?;
+            let versions = match self.db.write_many(&writes).await {
+                Ok(v) if v.len() == batch.len() && batch.iter().zip(&v).all(|(c, got)| *got == c.version) => v,
+                Ok(_) => {
+                    self.resync(batch).await;
+                    return Err(StoreError::Db(DbError::Conflict { current: 0 }));
+                }
+                Err(e) => {
+                    // Some writes may have been applied (the engines on this device apply them
+                    // one by one): read back where each record is, so the cache matches again.
+                    self.resync(batch).await;
+                    return Err(StoreError::Db(e));
+                }
+            };
             let mut cache = self.cache.borrow_mut();
             for (c, got) in batch.iter().zip(versions) {
-                if got != c.version {
-                    return Err(StoreError::Db(DbError::Conflict { current: got }));
-                }
                 let tombstone = (c.collection.clone(), format!("~{}", c.id.to_hex()));
                 match &c.plain {
                     Some(plain) => {
@@ -656,6 +793,70 @@ mod tests {
             let root = Vault::from_bytes(&header.bytes)?.unlock(CONG, "new")?;
             let (_, _, again) = Store::open_with_root(db, CONG, root).await?;
             assert_eq!(again, changed);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_second_writer_keeps_saving_after_a_conflict() -> Result<(), StoreError> {
+        pollster::block_on(async {
+            let db = Db::open(theo_db::DbConfig::Memory).await?;
+            let dir = crate::demo::demo_directory(10);
+            Store::create(db.clone(), CONG, "pw", FAST, &details(), &dir).await?;
+            // Two tabs (or devices) open the same congregation.
+            let (a, d, mut a_dir) = Store::open(db.clone(), CONG, "pw").await?;
+            let (b, _, mut b_dir) = Store::open(db.clone(), CONG, "pw").await?;
+            // Both change the first person: A saves first, so B's version is stale.
+            if let Some(p) = a_dir.people.first_mut() {
+                p.notes = Some("From A".into());
+            }
+            a.save(d.clone(), &a_dir).await?;
+            if let Some(p) = b_dir.people.first_mut() {
+                p.notes = Some("From B".into());
+            }
+            b.save(d.clone(), &b_dir).await?;
+            // And B can still save other changes afterwards.
+            b_dir.groups.pop();
+            b.save(d.clone(), &b_dir).await?;
+            let (_, _, back) = Store::open(db, CONG, "pw").await?;
+            assert_eq!(back.people.first().and_then(|p| p.notes.clone()).as_deref(), Some("From B"));
+            assert_eq!(back.groups, b_dir.groups);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn changes_of_another_device_arrive_with_pull() -> Result<(), StoreError> {
+        pollster::block_on(async {
+            let db = Db::open(theo_db::DbConfig::Memory).await?;
+            let dir = crate::demo::demo_directory(10);
+            Store::create(db.clone(), CONG, "pw", FAST, &details(), &dir).await?;
+            let (a, d, mut a_dir) = Store::open(db.clone(), CONG, "pw").await?;
+            let (b, _, _) = Store::open(db.clone(), CONG, "pw").await?;
+            assert!(b.pull().await?.is_none(), "nothing new yet");
+            // A changes a person and removes a group.
+            if let Some(p) = a_dir.people.first_mut() {
+                p.notes = Some("From A".into());
+            }
+            let gone = a_dir.groups.pop().map(|g| g.id);
+            a.save(d.clone(), &a_dir).await?;
+            assert!(a.pull().await?.is_none(), "its own changes are not news");
+            // B reads them, then changes something else: A's changes stay.
+            let (_, pulled) = b.pull().await?.ok_or_else(|| StoreError::Data("nothing pulled".into()))?;
+            assert_eq!(pulled.people.first().and_then(|p| p.notes.clone()).as_deref(), Some("From A"));
+            assert!(gone.is_some_and(|g| pulled.groups.iter().all(|x| x.id != g)));
+            let mut b_dir = pulled;
+            if let Some(p) = b_dir.people.get_mut(1) {
+                p.notes = Some("From B".into());
+            }
+            b.save(d.clone(), &b_dir).await?;
+            let (_, _, back) = Store::open(db.clone(), CONG, "pw").await?;
+            assert_eq!(back.people.first().and_then(|p| p.notes.clone()).as_deref(), Some("From A"));
+            assert_eq!(back.people.get(1).and_then(|p| p.notes.clone()).as_deref(), Some("From B"));
+            assert_eq!(back.groups, a_dir.groups);
+            // A pull across a change made here is not used.
+            b.touch();
+            let _ = b.pull().await?;
             Ok(())
         })
     }

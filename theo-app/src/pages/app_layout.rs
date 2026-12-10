@@ -1,7 +1,8 @@
-use crate::state::use_app_state;
+use crate::state::{use_app_state, StorageMode};
 use crate::{nav, route_for, Redirect, Route};
 use dioxus::prelude::*;
 use theo_ui::*;
+use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
 /// Active section and page for the shell.
 fn active_of(route: &Route) -> (String, Option<String>) {
@@ -20,6 +21,7 @@ fn active_of(route: &Route) -> (String, Option<String>) {
         Route::FamilyDetail { .. } => ("users".into(), Some("all".into())),
         Route::AbsencesPage {} => ("users".into(), Some("absences".into())),
         Route::CustomTasksPage {} => ("departments".into(), Some("custom-tasks".into())),
+        Route::ElderlyCarePage {} => ("users".into(), Some("elderly-care".into())),
         Route::MovedAway {} => ("users".into(), Some("moved-away".into())),
         Route::GroupList {} | Route::GroupNew {} | Route::GroupDetail { .. } => ("ministry".into(), Some("groups".into())),
         Route::SectionHub { section } => (section.clone(), None),
@@ -44,6 +46,23 @@ pub fn AppLayout() -> Element {
     use_hook(move || crate::timer::listen(state));
     // Reminders of my assignments, every minute while the app is open (crate::reminders).
     use_hook(move || crate::reminders::run(state));
+    // Live updates: what other devices (Cloud) or other tabs (the same browser) change shows up
+    // here within seconds, so people rarely edit an old copy of the data.
+    use_future(move || async move {
+        loop {
+            theo_ui::sleep(std::time::Duration::from_secs(crate::state::LIVE_UPDATE_SECONDS)).await;
+            let shared = state.active_congregation().is_some_and(|c| c.stored && (matches!(c.mode, StorageMode::Cloud { .. }) || crate::platform::IS_WEB));
+            if shared {
+                state.pull_changes().await;
+            }
+        }
+    });
+    // Browsers may clear a site's data when space runs low or after weeks without a visit
+    // (Safari); asking for persistent storage keeps Local congregations from being evicted.
+    #[cfg(target_arch = "wasm32")]
+    use_hook(|| {
+        let _ = document::eval("if (navigator.storage && navigator.storage.persist) navigator.storage.persist();");
+    });
 
     if state.session.read().is_none() {
         return rsx! { Redirect { to: Route::Login {} } };
@@ -87,6 +106,27 @@ pub fn AppLayout() -> Element {
                 state.sign_out();
                 navigator.replace(Route::Landing {});
             },
+            if let Some(person) = *state.impersonating.read() {
+                Alert { tone: Tone::Warning, title: theo_i18n::tr!("users-viewing-as-title", name = state.with_directory(|d| d.person(person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default())),
+                    Stack { gap: Gap::Sm,
+                        {theo_i18n::tr("users-viewing-as")}
+                        Cluster {
+                            ActionButton {
+                                action: Action::StopViewAs,
+                                onclick: move |_| {
+                                    state.impersonate(None);
+                                    navigator.push(Route::UserList {});
+                                },
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(error) = crate::state::SAVE_ERROR.read().clone() {
+                Alert { tone: Tone::Error, title: theo_i18n::tr("account-save-failed-title"),
+                    {theo_i18n::tr!("account-save-failed", error = error)}
+                }
+            }
             Outlet::<Route> {}
         }
     }

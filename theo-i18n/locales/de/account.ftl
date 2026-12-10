@@ -150,8 +150,8 @@ account-meeting-times = Zeiten der Zusammenkünfte
 account-meeting-times-help = Für diese Tage werden Pläne erstellt. Besondere Wochen kannst du später ändern.
 account-where-data = Wo sollen die Daten liegen?
 account-local = Lokal
-account-local-choice-help = Nur auf diesem Gerät. Funktioniert offline. Ideal, wenn du alles selbst organisierst.
-account-cloud-choice-help = Auf dem Server deiner Versammlung, verschlüsselt. Lade andere ein und nutze jedes Gerät.
+account-local-choice-help = Nur auf diesem Gerät. Funktioniert offline. Ideal, wenn du alles selbst organisierst. Exportiere ab und zu eine Sicherung: Geht das Gerät verloren, sind auch die Daten weg.
+account-cloud-choice-help = Auf dem Server deiner Versammlung, verschlüsselt. Lade andere ein und nutze jedes Gerät. Braucht eine Internetverbindung.
 account-on-server = Auf { $server }
 account-on-server-help = Der Server deines Kontos. Er speichert nur verschlüsselte Daten, und nur die Mitglieder der Versammlung haben Zugriff.
 account-cloud-account-needed = Ein Cloud-Konto ist nötig
@@ -390,3 +390,20 @@ account-congregation-ready-imported = { $count ->
     [one] { $name } ist bereit, mit 1 Person aus der Datei.
    *[other] { $name } ist bereit, mit { $count } Personen aus der Datei.
 }
+
+# A save failed: shown on every page until a save works again.
+account-save-failed-title = Deine letzten Änderungen sind nicht gespeichert
+account-save-failed = { $error } Sie bleiben auf diesem Bildschirm. Prüfe die Verbindung und nimm eine Änderung vor, um es erneut zu versuchen; falls das bleibt, exportiere eine Sicherung.
+
+# Sign-in and unlock: what to do without the password.
+account-forgot-password = Passwort vergessen?
+account-forgot-password-help = Niemand kann ein Passwort lesen oder zurücksetzen, auch diese App nicht: Es ist der Schlüssel zu den verschlüsselten Daten. In der Cloud bitte einen Administrator deiner Versammlung, dich erneut einzuladen. Für ein Versammlungspasswort frag die Person, die es festgelegt hat. Eine lokale Versammlung, deren Passwort verloren ist, lässt sich nicht mehr öffnen: Nutze eine Sicherung (Importieren auf der Startseite).
+
+# This device: Local congregations without an account.
+account-open-on-device = Versammlung öffnen
+account-create-on-device = Versammlung erstellen
+account-device-login-help = Versammlungen auf diesem Gerät brauchen kein Konto: Wähle eine aus und gib ihr Passwort ein.
+account-device-none = Auf diesem Gerät gibt es noch keine Versammlung. Erstelle eine: Ein Konto ist nicht nötig.
+account-no-account-needed = Kein Konto nötig
+account-device-signup-help = Beim Erstellen der Versammlung gibst du an, wer du bist, und ihr Passwort schützt sie auf diesem Gerät. Wähle Cloud, um sie mit anderen zu teilen.
+account-unlock-device-subtitle = Deine Daten sind verschlüsselt; wähle die Versammlung, die du öffnen möchtest.

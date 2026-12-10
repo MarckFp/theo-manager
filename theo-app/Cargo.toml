@@ -36,7 +36,6 @@ sys-locale = "0.3"
 
 # Desktop and phone: downloading the workbook EPUB in the background (R-034).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-ureq = { version = "3", default-features = false, features = ["rustls"] }
 futures-channel = "0.3"
 # Where the app keeps its files (SQLite databases, device settings) on desktop.
 dirs = "7"

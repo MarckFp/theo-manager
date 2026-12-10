@@ -39,7 +39,7 @@ pub(crate) async fn post(url: &str, headers: &[(&str, String)], body: String) ->
         let (tx, rx) = futures_channel::oneshot::channel();
         std::thread::spawn(move || {
             let result = (|| -> Result<(u16, String), String> {
-                let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+                let agent = agent(false);
                 let mut req = agent.post(&url);
                 for (k, v) in &headers {
                     req = req.header(k.as_str(), v.as_str());
@@ -53,4 +53,21 @@ pub(crate) async fn post(url: &str, headers: &[(&str, String)], body: String) ->
         });
         rx.await.map_err(|_| DbError::Storage(theo_i18n::tr("account-net-stopped")))?.map_err(|e| DbError::Unreachable(theo_i18n::tr!("account-net-unreachable-detail", error = e.to_string())))
     }
+}
+
+/// The HTTP client for desktop and phone: TLS through rustls on *ring*, with the Mozilla root
+/// certificates built in. `status_as_error` turns a 4xx or 5xx answer into an error.
+///
+/// rustls 0.23.48 marks the *ring* provider deprecated because it has no post-quantum key
+/// exchange. The alternative, aws-lc-rs, needs a C toolchain for every Android and iOS target.
+/// Revisit when moving to rustls 0.24 or when the release builds can compile aws-lc-sys.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(deprecated)]
+pub fn agent(status_as_error: bool) -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::Rustls)
+        .root_certs(ureq::tls::RootCerts::WebPki)
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+        .build();
+    ureq::Agent::config_builder().tls_config(tls).http_status_as_error(status_as_error).build().into()
 }

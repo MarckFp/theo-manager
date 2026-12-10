@@ -351,3 +351,5 @@ reports-maintenance-reported-open = Thank you: the task stays open with your not
 reports-no-duties-week = No duties assigned this week.
 reports-maintenance-date = When
 reports-maintenance-date-help = The day you did it, or tried.
+
+reports-assignment-elderly-care = Elderly care

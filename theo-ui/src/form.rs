@@ -105,6 +105,9 @@ pub enum InputKind {
     Search,
     /// A whole number of 0 or more (a count): digits only, no sign or decimals.
     Count,
+    /// An identifier made of digits (a congregation number): leading zeros kept, no spinner,
+    /// the phone's number keyboard.
+    Digits,
 }
 
 /// A single-line text input.
@@ -130,8 +133,10 @@ pub fn TextInput(
         InputKind::Tel => "tel",
         InputKind::Search => "search",
         InputKind::Count => "number",
+        InputKind::Digits => "text",
     };
     let count = kind == InputKind::Count;
+    let digits = count || kind == InputKind::Digits;
     let invalid_class = if invalid { "input-error" } else { "" };
     rsx! {
         div { class: "input w-full {invalid_class} focus-within:outline-primary",
@@ -149,7 +154,7 @@ pub fn TextInput(
                 "aria-invalid": if invalid { "true" } else { "false" },
                 min: if count { Some("0") } else { None },
                 step: if count { Some("1") } else { None },
-                inputmode: if count { Some("numeric") } else { None },
+                inputmode: if digits { Some("numeric") } else { None },
                 // A count keeps only its digits: "-2" becomes "2", "1.5" becomes "15".
                 onkeydown: move |e| {
                     if count && matches!(e.key(), Key::Character(ref c) if c == "-" || c == "+" || c == "." || c == "," || c == "e" || c == "E") {
@@ -158,7 +163,7 @@ pub fn TextInput(
                 },
                 oninput: move |e| {
                     let v = e.value();
-                    oninput.call(if count { v.chars().filter(char::is_ascii_digit).collect() } else { v })
+                    oninput.call(if digits { v.chars().filter(char::is_ascii_digit).collect() } else { v })
                 },
             }
         }

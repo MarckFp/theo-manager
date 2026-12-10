@@ -50,6 +50,8 @@ pub enum Action {
     Apply,
     Undo,
     Send,
+    ViewAs,
+    StopViewAs,
 }
 
 impl Action {
@@ -87,6 +89,8 @@ impl Action {
             Action::MoveAway => tr("action-move-away"),
             Action::MoveBack => tr("action-move-back"),
             Action::View => tr("action-view"),
+            Action::ViewAs => tr("action-view-as"),
+            Action::StopViewAs => tr("action-stop-view-as"),
             Action::AddMembers => tr("action-add-members"),
             Action::Settings => tr("action-settings"),
             Action::CreateBackup => tr("action-create-backup"),
@@ -128,6 +132,8 @@ impl Action {
             Action::MoveAway => Some(Icon::MovedAway),
             Action::MoveBack => Some(Icon::MoveBack),
             Action::View => Some(Icon::ArrowRight),
+            Action::ViewAs => Some(Icon::Show),
+            Action::StopViewAs => Some(Icon::Hide),
             Action::AddMembers => Some(Icon::SignUp),
             Action::Add | Action::CreateCongregation => Some(Icon::Plus),
             Action::Customize => Some(Icon::Settings),

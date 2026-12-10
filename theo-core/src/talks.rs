@@ -447,7 +447,7 @@ impl Directory {
         if self.weekend_week(&monday).is_some_and(|w| w.places_with(&self.weekend_settings).iter().any(|(_, p)| *p == Some(t.speaker))) {
             out.push(tr("meetings-warning-speaker-weekend-part"));
         }
-        let month = &t.date[..t.date.len().min(7)];
+        let month = t.date.get(..7).unwrap_or(&t.date);
         let same_month = self.outgoing_talks.iter().filter(|x| x.speaker == t.speaker && x.date.starts_with(month)).count();
         if same_month > usize::from(self.talk_settings.max_outgoing_per_month) {
             out.push(theo_i18n::tr!("meetings-warning-outgoing-per-month", count = same_month));

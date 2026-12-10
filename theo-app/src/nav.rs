@@ -26,7 +26,7 @@ pub fn sections() -> Vec<NavEntry> {
             page("midweek", tr("common-midweek-meeting"), Icon::BookOpen, tr("account-nav-midweek-desc")),
             page("weekend", tr("common-weekend-meeting"), Icon::Talk, tr("account-nav-weekend-desc")),
             page("talks", tr("account-nav-public-talks"), Icon::PublicTalk, tr("account-nav-public-talks-desc")),
-            page("outgoing", tr("account-nav-outgoing-talks"), Icon::Outgoing, tr("account-nav-outgoing-talks-desc")),
+            // Outgoing talks: not built yet, so not in the menu (its texts are kept for later).
             page("attendance", tr("account-nav-attendance"), Icon::Chart, tr("account-nav-attendance-desc")),
             page("events", tr("account-nav-events"), Icon::Calendar, tr("account-nav-events-desc")),
         ]),

@@ -10,7 +10,7 @@ Usage: python3 scripts/web-postbuild.py <public-dir> [--base /theo-manager/] [--
    the touch icon to index.html.
 2. Copies index.html to 404.html, so deep links (/app/users/all/3) load the app on GitHub Pages,
    and, with --routes, to <route>/index.html for every route without parameters (/app/,
-   /app/users/all/…), so those answer 200 instead of 404.
+   /app/users/all/â€¦), so those answer 200 instead of 404.
 3. Writes a source map for each JavaScript file that has none. The JavaScript is generated
    glue code (wasm-bindgen) with no other source, so the map points each line at itself and
    embeds the file. Browsers and Lighthouse then have a source map for every first-party script.
@@ -24,6 +24,8 @@ with "/". --version names the service worker's cache, so a new release replaces 
 """
 
 import argparse
+import base64
+import hashlib
 import json
 import re
 import shutil
@@ -279,6 +281,42 @@ def make_service_worker(public: Path, base: str, version: str) -> None:
     print(f"service worker: {len(files)} files kept")
 
 
+def add_csp(public: Path) -> None:
+    """The Content-Security-Policy (R-331), as a meta tag (static hosting has no headers).
+    Scripts come only from the app itself: its files, and the inline scripts of index.html by
+    their hash. `wasm-unsafe-eval` runs the WebAssembly; `unsafe-eval` is for Dioxus'
+    `document::eval` (the app's own fixed scripts). Images and connections may go to any HTTPS
+    host: map tiles, the jw.org publications and the Cloud server of the build."""
+    index = public / "index.html"
+    html = index.read_text(encoding="utf-8")
+    if "Content-Security-Policy" in html:
+        return
+    hashes = []
+    for m in re.finditer(r"<script(?![^>]*src=)[^>]*>(.*?)</script>", html, re.S):
+        digest = base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8")).digest()).decode()
+        hashes.append(f"'sha256-{digest}'")
+    policy = "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' " + " ".join(hashes),
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob: https:",
+            "font-src 'self' data:",
+            "connect-src 'self' blob: data: https: wss:",
+            "worker-src 'self'",
+            "manifest-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+        ]
+    )
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
+    # First in <head>: the policy covers everything after it.
+    html = re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + meta, html, count=1)
+    index.write_text(html, encoding="utf-8")
+    print(f"content security policy: {len(hashes)} inline script(s) allowed by hash")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("public", type=Path)
@@ -310,6 +348,7 @@ def main() -> int:
     if args.icons:
         make_pwa(public, base, args.version, args.icons)
     make_service_worker(public, base, args.version)
+    add_csp(public)
     shutil.copyfile(index, public / "404.html")
     # Written after the service worker's list: they are the same page (navigations use index.html).
     if args.routes:

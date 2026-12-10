@@ -577,3 +577,6 @@ service-cleaning-schedule = Plan
 service-maintenance-error-future = Der Tag, an dem sie erledigt wurde, kann nicht in der Zukunft liegen.
 service-maintenance-done-on = Erledigt am
 service-maintenance-done-on-help = Der Tag, an dem sie erledigt wurde; das nächste Datum zählt ab diesem Tag.
+
+service-maintenance-tag-delete-title = „{ $name }“ löschen?
+service-maintenance-tag-delete-message = Aufgaben, die es verwenden, behalten ihre übrigen Angaben.

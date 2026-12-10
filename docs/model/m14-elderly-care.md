@@ -4,8 +4,19 @@ Some older ones need help to stay close to the congregation: a ride to the meeti
 or help with shopping and appointments. *Users › Elderly care* organises that help: who needs it,
 what help, who gives it, and when.
 
-Status: **proposal for review** (2026-11-18). Nothing is built yet beyond the menu entry. The
-questions at the end decide the model.
+Status: **built** (2026-12-10, D-85). The model below is what was built; the original proposal and
+its questions follow for reference.
+
+## Built
+
+| Record | Fields | Notes |
+|---|---|---|
+| Kind of help (`care_kinds`) | id, name, built in | *Transport* (1) and *Care visit* (2) come with the app and show in the user's language until renamed. Others are added by the congregation. A kind used by a task cannot be removed. |
+| Task (`care_tasks`) | kind, person helped, helpers, schedule (optional), notes, visits | One task per person and kind. The schedule repeats like other tasks; each time shows in the helpers' *My assignments*. Notes are for practical details only (the form says so: no health details). |
+| Visit or ride | day, by (optional helper), note | Inside the task. Only days that took place (not in the future). The page shows the last one. |
+
+Both collections are in the people domain; the *Users › Elderly care* write permission covers them.
+Deleting a person removes their tasks and takes them out of other tasks' helpers.
 
 ## Proposal
 

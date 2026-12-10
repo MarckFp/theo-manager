@@ -25,6 +25,7 @@ pub fn Unlock() -> Element {
     let mut remember = use_signal(|| true);
     let mut error = use_signal(|| None::<String>);
     let mut checking = use_signal(|| false);
+    let mut forgot = use_signal(|| false);
 
     if state.session.read().is_none() {
         return rsx! { Redirect { to: Route::Login {} } };
@@ -54,15 +55,23 @@ pub fn Unlock() -> Element {
         .map(|c| SwitcherItem { id: c.id.clone(), name: c.name.clone(), kind_icon: c.mode.icon(), kind_label: c.mode.label() })
         .collect();
     let name = state.account().map(|a| a.display_name).unwrap_or_default();
+    let on_device = state.on_device();
 
     rsx! {
         AuthLayout {
             title: tr("account-unlock-title"),
-            subtitle: tr!("account-unlock-subtitle", name = name.as_str()),
+            subtitle: if on_device { tr("account-unlock-device-subtitle") } else { tr!("account-unlock-subtitle", name = name.as_str()) },
             footer: rsx! {
-                Cluster { justify: Justify::Center, gap: Gap::Xs,
-                    {tr("account-not-you")}
-                    TextLink { onclick: move |_| { state.sign_out(); nav.replace(Route::Landing {}); }, {tr("account-sign-out")} }
+                if on_device {
+                    Cluster { justify: Justify::Center, gap: Gap::Md,
+                        TextLink { onclick: move |_| { nav.push(Route::NewCongregation {}); }, {tr("account-create-on-device")} }
+                        TextLink { onclick: move |_| { state.sign_out(); nav.replace(Route::Landing {}); }, {tr("action-back")} }
+                    }
+                } else {
+                    Cluster { justify: Justify::Center, gap: Gap::Xs,
+                        {tr("account-not-you")}
+                        TextLink { onclick: move |_| { state.sign_out(); nav.replace(Route::Landing {}); }, {tr("account-sign-out")} }
+                    }
                 }
             },
             Form {
@@ -162,6 +171,11 @@ pub fn Unlock() -> Element {
                             invalid: error().is_some(),
                             autofocus: !bio_enabled,
                         }
+                    }
+                    if forgot() {
+                        Alert { tone: Tone::Info, title: tr("account-forgot-password"), {tr("account-forgot-password-help")} }
+                    } else {
+                        TextLink { onclick: move |_| forgot.set(true), {tr("account-forgot-password")} }
                     }
                 } else {
                     Text { tone: TextTone::Muted, {tr("account-no-password-needed")} }

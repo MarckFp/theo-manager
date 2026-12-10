@@ -180,7 +180,7 @@ pub fn notify(state: &AppState) {
              return true;"
         )
     };
-    dioxus::dioxus_core::spawn_forever(async move {
+    dioxus::core::spawn_forever(async move {
         let _ = document::eval(&script).await;
     });
 }
@@ -195,11 +195,18 @@ fn load_quiet(state: &AppState) -> Timer {
 pub fn listen(mut state: AppState) {
     spawn(async move {
         let mut page = document::eval(
-            "if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && typeof e.data.theoTimer === 'string') dioxus.send(e.data.theoTimer); });
+            // One listener at a time: the layout mounts again after every lock and unlock.
+            "if (navigator.serviceWorker) {
+               if (window.theoTimerListener) navigator.serviceWorker.removeEventListener('message', window.theoTimerListener);
+               window.theoTimerListener = (e) => { if (e.data && typeof e.data.theoTimer === 'string') dioxus.send(e.data.theoTimer); };
+               navigator.serviceWorker.addEventListener('message', window.theoTimerListener);
+             }
              await new Promise(() => {});",
         );
         while let Ok(action) = page.recv::<String>().await {
-            let _ = act(&mut state, &action);
+            if let Err(e) = act(&mut state, &action) {
+                dioxus::logger::tracing::warn!("the timer notification's {action} failed: {e}");
+            }
         }
     });
 }

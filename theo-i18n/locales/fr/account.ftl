@@ -150,8 +150,8 @@ account-meeting-times = Horaires des réunions
 account-meeting-times-help = Les programmes sont créés pour ces jours. Les semaines particulières peuvent être modifiées plus tard.
 account-where-data = Où les données doivent-elles se trouver ?
 account-local = Local
-account-local-choice-help = Uniquement sur cet appareil. Fonctionne hors ligne. Idéal si vous organisez tout vous-même.
-account-cloud-choice-help = Sur le serveur de votre assemblée, chiffré. Invitez d’autres personnes et utilisez n’importe quel appareil.
+account-local-choice-help = Uniquement sur cet appareil. Fonctionne hors ligne. Idéal si vous organisez tout vous-même. Exportez une sauvegarde de temps en temps : si l’appareil est perdu, les données le sont aussi.
+account-cloud-choice-help = Sur le serveur de votre assemblée, chiffré. Invitez d’autres personnes et utilisez n’importe quel appareil. Nécessite une connexion Internet.
 account-on-server = Sur { $server }
 account-on-server-help = Le serveur de votre compte. Il ne stocke que des données chiffrées, et seuls les membres de l’assemblée peuvent y accéder.
 account-cloud-account-needed = Un compte Cloud est nécessaire
@@ -390,3 +390,20 @@ account-congregation-ready-imported = { $count ->
     [one] { $name } est prête, avec 1 personne du fichier.
    *[other] { $name } est prête, avec { $count } personnes du fichier.
 }
+
+# A save failed: shown on every page until a save works again.
+account-save-failed-title = Vos dernières modifications ne sont pas enregistrées
+account-save-failed = { $error } Elles restent à l’écran. Vérifiez la connexion et faites une modification pour réessayer ; si cela continue, exportez une sauvegarde.
+
+# Sign-in and unlock: what to do without the password.
+account-forgot-password = Mot de passe oublié ?
+account-forgot-password-help = Personne ne peut lire ni réinitialiser un mot de passe, pas même cette application : c’est la clé des données chiffrées. Dans le Cloud, demandez à un administrateur de votre assemblée de vous inviter à nouveau. Pour un mot de passe d’assemblée, demandez à la personne qui l’a défini. Une assemblée Locale dont le mot de passe est perdu ne peut plus être ouverte : utilisez une sauvegarde (Importer sur la page d’accueil).
+
+# This device: Local congregations without an account.
+account-open-on-device = Ouvrir une assemblée
+account-create-on-device = Créer une assemblée
+account-device-login-help = Les assemblées de cet appareil n’ont pas besoin de compte : choisissez-en une et saisissez son mot de passe.
+account-device-none = Il n’y a encore aucune assemblée sur cet appareil. Créez-en une : aucun compte n’est nécessaire.
+account-no-account-needed = Aucun compte nécessaire
+account-device-signup-help = Vous indiquez qui vous êtes en créant l’assemblée, et son mot de passe la protège sur cet appareil. Choisissez Cloud pour la partager avec d’autres.
+account-unlock-device-subtitle = Vos données sont chiffrées ; choisissez l’assemblée à ouvrir.

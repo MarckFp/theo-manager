@@ -20,17 +20,28 @@ pub fn Dialog(
     if !open {
         return rsx! {};
     }
+    let has_actions = actions.is_some();
     rsx! {
         div {
             class: "fixed inset-0 z-[55] flex items-end justify-center overscroll-contain sm:items-center sm:p-6",
             // While a dialog or sheet is open the page behind it does not scroll (theo-ui.css).
             "data-scroll-lock": "true",
             onkeydown: move |e| {
-                if e.key() == Key::Escape {
+                if e.key().to_string() == "Escape" {
                     onclose.call(())
                 }
             },
-            div { class: "absolute inset-0 bg-black/50 animate-fade-in", onclick: move |_| onclose.call(()) }
+            // A tap outside closes a dialog that only shows something. One with actions (a form)
+            // stays open: a stray tap would throw away what was typed. Close, Cancel and Escape
+            // still close it.
+            div {
+                class: "absolute inset-0 bg-black/50 animate-fade-in",
+                onclick: move |_| {
+                    if !has_actions {
+                        onclose.call(())
+                    }
+                },
+            }
             div {
                 role: "dialog",
                 "aria-modal": "true",

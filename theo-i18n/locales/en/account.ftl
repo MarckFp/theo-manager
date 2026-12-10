@@ -150,8 +150,8 @@ account-meeting-times = Meeting times
 account-meeting-times-help = Schedules are created for these days. Special weeks can be changed later.
 account-where-data = Where should the data live?
 account-local = Local
-account-local-choice-help = Only on this device. Works offline. Best if you organise everything yourself.
-account-cloud-choice-help = On your congregation’s server, encrypted. Invite others and use any device.
+account-local-choice-help = Only on this device. Works offline. Best if you organise everything yourself. Export a backup now and then: if the device is lost, so is the data.
+account-cloud-choice-help = On your congregation’s server, encrypted. Invite others and use any device. Needs an internet connection.
 account-on-server = On { $server }
 account-on-server-help = The server of your account. It stores only encrypted data, and only the members of the congregation can reach it.
 account-cloud-account-needed = A Cloud account is needed
@@ -390,3 +390,20 @@ account-congregation-ready-imported = { $count ->
     [one] { $name } is ready, with 1 person from the file.
    *[other] { $name } is ready, with { $count } people from the file.
 }
+
+# A save failed: shown on every page until a save works again.
+account-save-failed-title = Your last changes are not saved
+account-save-failed = { $error } They stay on this screen. Check the connection and make any change to try again; if this stays, export a backup.
+
+# Sign-in and unlock: what to do without the password.
+account-forgot-password = Forgot the password?
+account-forgot-password-help = Nobody can read or reset a password, not even this app: it is the key to the encrypted data. In the Cloud, ask an administrator of your congregation to invite you again. For a congregation password, ask the person who set it. A Local congregation whose password is lost cannot be opened again: use a backup instead (Import on the start page).
+
+# This device: Local congregations without an account.
+account-open-on-device = Open a congregation
+account-create-on-device = Create a congregation
+account-device-login-help = Congregations on this device need no account: choose one and enter its password.
+account-device-none = There is no congregation on this device yet. Create one: no account is needed.
+account-no-account-needed = No account needed
+account-device-signup-help = You say who you are when you create the congregation, and its password protects it on this device. Choose Cloud to share it with others.
+account-unlock-device-subtitle = Your data is encrypted; choose the congregation to open.

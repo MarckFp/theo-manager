@@ -23,6 +23,8 @@ pub enum AssignmentKind {
     Cleaning,
     /// An open maintenance task the person looks after (Departments › Maintenance).
     Maintenance,
+    /// Help for an older or ill one: a ride, a visit (Users › Elderly care).
+    ElderlyCare,
 }
 
 impl AssignmentKind {
@@ -37,6 +39,7 @@ impl AssignmentKind {
             AssignmentKind::CustomTask => "reports-assignment-task",
             AssignmentKind::Cleaning => "reports-assignment-cleaning",
             AssignmentKind::Maintenance => "reports-assignment-maintenance",
+            AssignmentKind::ElderlyCare => "reports-assignment-elderly-care",
         })
     }
 }
@@ -162,6 +165,19 @@ impl Directory {
                 }
                 // The start hour orders the day; the detail shows both hours.
                 v.push(Assignment { kind: AssignmentKind::CustomTask, record: t.id, date: from, time: schedule.start.clone(), detail });
+            }
+        }
+        // Elderly care: each time of the help the person gives, same window.
+        for t in self.care_tasks.iter().filter(|t| t.helpers.contains(&person)) {
+            let Some(schedule) = &t.schedule else { continue };
+            let kind = self.care_kind(t.kind).map(|k| k.label()).unwrap_or_default();
+            let helped = self.person(t.person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default();
+            for (from, _) in schedule.times_between(&first, &last) {
+                let mut detail = format!("{kind} · {helped}");
+                if let (Some(a), Some(b)) = (&schedule.start, &schedule.end) {
+                    detail = format!("{a}–{b} · {detail}");
+                }
+                v.push(Assignment { kind: AssignmentKind::ElderlyCare, record: t.id, date: from, time: schedule.start.clone(), detail });
             }
         }
         // Cleaning: the times the person cleans (not cancelled, not away), same window.

@@ -407,6 +407,34 @@ pub fn data_dir() -> std::path::PathBuf {
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("TheoManager")
 }
 
+/// Writes a file only this user can read (0600 on Linux and macOS, in a 0700 folder), through a
+/// temporary file and a rename: a crash or a full disk never leaves half a file.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    let tmp = path.with_extension("tmp");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&tmp, path)
+}
+
 /// Device settings on desktop and phone: one small JSON file, read once and written on change.
 #[cfg(not(target_arch = "wasm32"))]
 mod device_file {
@@ -421,7 +449,15 @@ mod device_file {
 
     fn with<T>(f: impl FnOnce(&mut BTreeMap<String, String>) -> T) -> T {
         let mut guard = VALUES.lock().unwrap_or_else(|e| e.into_inner());
-        let values = guard.get_or_insert_with(|| std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default());
+        let values = guard.get_or_insert_with(|| match std::fs::read_to_string(path()) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
+                // Damaged: keep it aside (it lists the congregations on this device) instead of
+                // overwriting it with almost nothing on the next change.
+                let _ = std::fs::rename(path(), path().with_extension("json.damaged"));
+                BTreeMap::new()
+            }),
+            Err(_) => BTreeMap::new(),
+        });
         f(values)
     }
 
@@ -435,9 +471,10 @@ mod device_file {
                 Some(x) => v.insert(key.into(), x.into()),
                 None => v.remove(key),
             };
-            let _ = std::fs::create_dir_all(super::data_dir());
-            if let Ok(text) = serde_json::to_string_pretty(v) {
-                let _ = std::fs::write(path(), text);
+            if let Ok(text) = serde_json::to_string_pretty(v)
+                && let Err(e) = super::write_private(&path(), text.as_bytes())
+            {
+                dioxus::logger::tracing::error!("saving the device settings failed: {e}");
             }
         });
     }
@@ -497,7 +534,8 @@ pub async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
         let (tx, rx) = futures_channel::oneshot::channel();
         std::thread::spawn(move || {
             let result = (|| -> Result<Vec<u8>, String> {
-                let mut resp = ureq::get(&url)
+                let mut resp = theo_db::http_agent(true)
+                    .get(&url)
                     .header("User-Agent", concat!("TheoManager/", env!("CARGO_PKG_VERSION"), " (+https://github.com/MarckFp/theo-manager)"))
                     .call()
                     .map_err(|e| e.to_string())?;
@@ -521,8 +559,10 @@ pub async fn device_seal(purpose: &str, plain: &[u8]) -> Option<String> {
     {
         // The scripts are constants: their `{purpose}` and `{plain}` are filled in here.
         let script = format!("{DEVICE_KEY_JS}\nconst key = await deviceKey(true);\n{SEAL_JS}")
-            .replace("{purpose}", &js(purpose))
-            .replace("{plain}", &js(&crate::local::to_hex(plain)));
+            // Hex first, the purpose last: a purpose such as a username can hold any text,
+            // including the other placeholders, and must not be filled in again.
+            .replace("{plain}", &js(&crate::local::to_hex(plain)))
+            .replace("{purpose}", &js(purpose));
         document::eval(&script).await.ok()?.as_str().map(String::from)
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -537,8 +577,8 @@ pub async fn device_open(purpose: &str, sealed: &str) -> Option<zeroize::Zeroizi
     #[cfg(target_arch = "wasm32")]
     {
         let script = format!("{DEVICE_KEY_JS}\nconst key = await deviceKey(false);\nif (!key) return null;\n{OPEN_JS}")
-            .replace("{purpose}", &js(purpose))
-            .replace("{sealed}", &js(sealed));
+            .replace("{sealed}", &js(sealed))
+            .replace("{purpose}", &js(purpose));
         let hex = document::eval(&script).await.ok()?;
         crate::local::from_hex(hex.as_str()?).map(zeroize::Zeroizing::new)
     }
@@ -618,8 +658,7 @@ fn native_device_key(create: bool) -> Option<zeroize::Zeroizing<[u8; 32]>> {
         return None;
     }
     let key = theo_crypto::device::new_key().ok()?;
-    std::fs::create_dir_all(data_dir()).ok()?;
-    std::fs::write(&path, crate::local::to_hex(key.as_ref())).ok()?;
+    write_private(&path, crate::local::to_hex(key.as_ref()).as_bytes()).ok()?;
     Some(key)
 }
 

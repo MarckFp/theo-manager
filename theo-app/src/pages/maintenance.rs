@@ -407,6 +407,7 @@ fn TagsDialog(list: TagList, onclose: EventHandler<()>) -> Element {
     let mut name = use_signal(String::new);
     let mut color = use_signal(|| LabelColor::Blue.value().to_string());
     let mut error = use_signal(|| None::<String>);
+    let mut confirm_delete = use_signal(|| false);
     let items: Vec<Label> = match list {
         TagList::Category => dir.maintenance_settings.categories.clone(),
         TagList::Label => dir.maintenance_settings.labels.clone(),
@@ -468,18 +469,26 @@ fn TagsDialog(list: TagList, onclose: EventHandler<()>) -> Element {
                 }
                 Cluster { gap: Gap::Sm,
                     ActionButton { action: if editing().is_some() { Action::Save } else { Action::Add }, variant: ButtonVariant::Secondary, onclick: save }
-                    if let Some(id) = editing() {
+                    if editing().is_some() {
                         ActionButton { action: Action::Cancel, onclick: move |_| reset() }
-                        ActionButton {
-                            action: Action::Delete,
-                            onclick: move |_| {
-                                state.update_directory(|d| d.delete_maintenance_tag(list, id));
-                                reset();
-                            },
-                        }
+                        ActionButton { action: Action::Delete, onclick: move |_| confirm_delete.set(true) }
                     }
                 }
             }
+        }
+        ConfirmDialog {
+            open: confirm_delete(),
+            title: tr!("service-maintenance-tag-delete-title", name = name()),
+            message: tr("service-maintenance-tag-delete-message"),
+            confirm: Action::Delete,
+            oncancel: move |_| confirm_delete.set(false),
+            onconfirm: move |_| {
+                confirm_delete.set(false);
+                if let Some(id) = editing() {
+                    state.update_directory(|d| d.delete_maintenance_tag(list, id));
+                }
+                reset();
+            },
         }
     }
 }

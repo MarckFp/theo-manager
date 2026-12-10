@@ -1,4 +1,4 @@
-use crate::state::{use_app_state, AccountKind};
+use crate::state::use_app_state;
 use crate::{next_after_sign_in, Redirect, Route};
 use dioxus::prelude::*;
 use theo_ui::*;
@@ -23,6 +23,7 @@ pub fn Login() -> Element {
     let mut error = use_signal(|| None::<String>);
     let mut submitted = use_signal(|| false);
     let mut busy = use_signal(|| false);
+    let mut forgot = use_signal(|| false);
     // The Cloud choice exists only in builds with a Cloud service (`cloud.rs`).
     let cloud = crate::cloud::available();
 
@@ -36,6 +37,9 @@ pub fn Login() -> Element {
 
     let user_err = (submitted() && username().trim().is_empty()).then(|| tr("account-enter-username"));
     let pass_err = (submitted() && password().is_empty()).then(|| tr("account-enter-password"));
+    // This device: no account, each congregation opens with its own password.
+    let device = !cloud || location() == "device";
+    let has_local = state.has_device_congregations();
 
     rsx! {
         AuthLayout {
@@ -69,6 +73,11 @@ pub fn Login() -> Element {
             },
             Form {
                 onsubmit: move |_| {
+                    if device {
+                        state.open_device();
+                        nav.replace(if has_local { Route::Unlock {} } else { Route::NewCongregation {} });
+                        return;
+                    }
                     submitted.set(true);
                     if username().trim().is_empty() || password().is_empty() {
                         return;
@@ -77,11 +86,7 @@ pub fn Login() -> Element {
                     spawn(async move {
                         // Let the spinner appear before the (deliberately slow) key derivation.
                         theo_ui::sleep(std::time::Duration::from_millis(60)).await;
-                        let result = if location() == "cloud" {
-                            state.sign_in_cloud(&username(), &password()).await
-                        } else {
-                            state.sign_in(&username(), &password())
-                        };
+                        let result = state.sign_in_cloud(&username(), &password()).await;
                         busy.set(false);
                         match result {
                             Ok(()) => { nav.replace(next_after_sign_in(&state)); }
@@ -90,18 +95,35 @@ pub fn Login() -> Element {
                     });
                 },
                 full_width_actions: true,
-                actions: rsx! { ActionButton { action: Action::SignIn, kind: ButtonKind::Submit, full_width: true, loading: busy() } },
+                actions: rsx! {
+                    if device && has_local {
+                        ActionButton { action: Action::Unlock, label: tr("account-open-on-device"), kind: ButtonKind::Submit, full_width: true }
+                    } else if device {
+                        ActionButton { action: Action::Add, label: tr("account-create-on-device"), kind: ButtonKind::Submit, full_width: true }
+                    } else {
+                        ActionButton { action: Action::SignIn, kind: ButtonKind::Submit, full_width: true, loading: busy() }
+                    }
+                },
                 if let Some(e) = error() {
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 if cloud {
                     Segmented { value: location(), options: location_segments(), onchange: move |v| location.set(v) }
                 }
-                Field { label: tr("account-username"), required: true, error: user_err.clone(),
-                    TextInput { value: username(), oninput: move |v| username.set(v), autocomplete: "username", icon: Icon::User, invalid: user_err.is_some(), autofocus: true }
-                }
-                Field { label: tr("account-password"), required: true, error: pass_err.clone(),
-                    PasswordInput { value: password(), oninput: move |v| password.set(v), autocomplete: "current-password", invalid: pass_err.is_some() }
+                if device {
+                    Text { tone: TextTone::Muted, {tr(if has_local { "account-device-login-help" } else { "account-device-none" })} }
+                } else {
+                    Field { label: tr("account-username"), required: true, error: user_err.clone(),
+                        TextInput { value: username(), oninput: move |v| username.set(v), autocomplete: "username", icon: Icon::User, invalid: user_err.is_some(), autofocus: true }
+                    }
+                    Field { label: tr("account-password"), required: true, error: pass_err.clone(),
+                        PasswordInput { value: password(), oninput: move |v| password.set(v), autocomplete: "current-password", invalid: pass_err.is_some() }
+                    }
+                    if forgot() {
+                        Alert { tone: Tone::Info, title: tr("account-forgot-password"), {tr("account-forgot-password-help")} }
+                    } else {
+                        TextLink { onclick: move |_| forgot.set(true), {tr("account-forgot-password")} }
+                    }
                 }
             }
         }
@@ -128,6 +150,8 @@ pub fn Signup() -> Element {
     }
 
     let score = crate::password::strength(&password(), &[username().trim(), name().trim()]);
+    // This device: no account to make; the wizard asks who you are in the congregation.
+    let device = !cloud || location() == "device";
     let s = submitted();
     let name_err = (s && name().trim().is_empty()).then(|| tr("account-enter-name"));
     let user_err = (s && username().trim().len() < 3).then(|| tr("account-username-too-short"));
@@ -152,6 +176,11 @@ pub fn Signup() -> Element {
             },
             Form {
                 onsubmit: move |_| {
+                    if device {
+                        state.open_device();
+                        nav.replace(Route::NewCongregation {});
+                        return;
+                    }
                     submitted.set(true);
                     let invalid = name().trim().is_empty()
                         || username().trim().len() < 3
@@ -160,14 +189,10 @@ pub fn Signup() -> Element {
                     if invalid {
                         return;
                     }
-                    let kind = if location() == "cloud" { AccountKind::Cloud { server: crate::cloud::server().map(|s| s.url).unwrap_or_default() } } else { AccountKind::Device };
                     busy.set(true);
                     spawn(async move {
                         theo_ui::sleep(std::time::Duration::from_millis(60)).await;
-                        let result = match &kind {
-                            AccountKind::Cloud { .. } => state.sign_up_cloud(&username(), &name(), &password()).await,
-                            AccountKind::Device => state.sign_up(&username(), &name(), &password(), kind.clone()),
-                        };
+                        let result = state.sign_up_cloud(&username(), &name(), &password()).await;
                         busy.set(false);
                         match result {
                             Ok(()) => { nav.replace(Route::NewCongregation {}); }
@@ -176,7 +201,13 @@ pub fn Signup() -> Element {
                     });
                 },
                 full_width_actions: true,
-                actions: rsx! { ActionButton { action: Action::SignUp, kind: ButtonKind::Submit, full_width: true, loading: busy() } },
+                actions: rsx! {
+                    if device {
+                        ActionButton { action: Action::Add, label: tr("account-create-on-device"), kind: ButtonKind::Submit, full_width: true }
+                    } else {
+                        ActionButton { action: Action::SignUp, kind: ButtonKind::Submit, full_width: true, loading: busy() }
+                    }
+                },
                 if let Some(e) = error() {
                     Alert { tone: Tone::Error, "{e}" }
                 }
@@ -186,17 +217,21 @@ pub fn Signup() -> Element {
                         Segmented { value: location(), options: location_segments(), onchange: move |v| location.set(v) }
                     }
                 }
-                Field { label: tr("account-your-name"), required: true, error: name_err.clone(),
-                    TextInput { value: name(), oninput: move |v| name.set(v), autocomplete: "name", invalid: name_err.is_some(), autofocus: true }
-                }
-                Field { label: tr("account-username"), required: true, error: user_err.clone(), help: tr("account-username-help"),
-                    TextInput { value: username(), oninput: move |v| username.set(v), autocomplete: "username", icon: Icon::User, invalid: user_err.is_some() }
-                }
-                Field { label: tr("account-password"), required: true, error: pass_err.clone(), help: tr("account-password-help"),
-                    PasswordInput { value: password(), oninput: move |v| password.set(v), autocomplete: "new-password", strength: Some(score), invalid: pass_err.is_some() }
-                }
-                Field { label: tr("account-repeat-password"), required: true, error: confirm_err.clone(),
-                    PasswordInput { value: confirm(), oninput: move |v| confirm.set(v), autocomplete: "new-password", invalid: confirm_err.is_some() }
+                if device {
+                    Alert { tone: Tone::Info, title: tr("account-no-account-needed"), {tr("account-device-signup-help")} }
+                } else {
+                    Field { label: tr("account-your-name"), required: true, error: name_err.clone(),
+                        TextInput { value: name(), oninput: move |v| name.set(v), autocomplete: "name", invalid: name_err.is_some(), autofocus: true }
+                    }
+                    Field { label: tr("account-username"), required: true, error: user_err.clone(), help: tr("account-username-help"),
+                        TextInput { value: username(), oninput: move |v| username.set(v), autocomplete: "username", icon: Icon::User, invalid: user_err.is_some() }
+                    }
+                    Field { label: tr("account-password"), required: true, error: pass_err.clone(), help: tr("account-password-help"),
+                        PasswordInput { value: password(), oninput: move |v| password.set(v), autocomplete: "new-password", strength: Some(score), invalid: pass_err.is_some() }
+                    }
+                    Field { label: tr("account-repeat-password"), required: true, error: confirm_err.clone(),
+                        PasswordInput { value: confirm(), oninput: move |v| confirm.set(v), autocomplete: "new-password", invalid: confirm_err.is_some() }
+                    }
                 }
             }
         }

@@ -43,7 +43,7 @@ pub fn Popover(
         div {
             class: "relative",
             onkeydown: move |e| {
-                if e.key() == Key::Escape {
+                if e.key().to_string() == "Escape" {
                     onclose.call(())
                 }
             },

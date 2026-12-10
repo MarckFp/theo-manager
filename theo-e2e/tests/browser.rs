@@ -35,7 +35,7 @@ fn submit_until(b: &mut Browser, done: &str, secs: u64) -> Result<(), String> {
 /// Signs in to the demo and opens its first congregation (password `demo`).
 fn open_demo(b: &mut Browser, url: &str) -> Result<(), String> {
     b.open(&format!("{url}/login"))?;
-    b.wait("document.querySelectorAll('form input').length >= 2", 90)?;
+    b.wait("!!document.querySelector('form button[type=submit]')", 90)?;
     // The demo button is the last button outside the form.
     b.eval("[...document.querySelectorAll('button')].filter(b => !b.closest('form')).pop().click(); true")?;
     b.wait("location.pathname.startsWith('/unlock') || location.pathname.startsWith('/app')", 30)?;
@@ -92,6 +92,7 @@ fn every_page_opens_with_its_texts() -> Result<(), String> {
         "/app/users/absences",
         "/app/users/permissions",
         "/app/users/moved-away",
+        "/app/users/elderly-care",
         "/app/meetings/midweek",
         "/app/meetings/weekend",
         "/app/meetings/talks",
@@ -169,21 +170,18 @@ fn the_users_language_is_used() -> Result<(), String> {
     Ok(())
 }
 
-/// A new account on this device creates a Local congregation (stored in the browser) and adds
-/// a person to it.
+/// A congregation on this device (no account) is stored in the browser, and a person can be
+/// added to it.
 #[test]
 fn a_local_account_creates_a_congregation() -> Result<(), String> {
     let Some(url) = site() else { return Ok(()) };
     let url = url?;
     let mut b = Browser::launch("en-US")?;
     b.open(&format!("{url}/signup"))?;
-    b.wait("document.querySelectorAll('form input').length >= 4", 90)?;
-    let n = b.eval("document.querySelectorAll('form input').length")?.as_u64().unwrap_or(4) as usize;
-    let first = n - 4;
-    b.type_into("form input", first, "Lena Local")?;
-    b.type_into("form input", first + 1, "lena-local")?;
-    b.type_into("form input", first + 2, "correct-horse-battery-staple-91")?;
-    b.type_into("form input", first + 3, "correct-horse-battery-staple-91")?;
+    b.wait("!!document.querySelector('form button[type=submit]')", 90)?;
+    if b.eval("document.querySelectorAll('form input[type=password]').length")?.as_u64() != Some(0) {
+        return Err("this device asks for a password before any congregation exists".into());
+    }
     b.submit()?;
     b.wait("location.pathname.startsWith('/congregations/new')", 60)?;
     b.submit()?; // start: from zero
@@ -230,8 +228,9 @@ fn the_home_layout_follows_a_cloud_account() -> Result<(), String> {
 
     let mut first = Browser::launch("en-US")?;
     first.open(&format!("{url}/signup"))?;
-    first.wait("document.querySelectorAll('form input').length >= 4", 90)?;
+    first.wait("!!document.querySelector('form button[type=submit]')", 90)?;
     first.click("Cloud")?;
+    first.wait("document.querySelectorAll('form input[type=password]').length >= 2", 10)?;
     first.type_into("form input", 0, "Cleo Cloud")?;
     first.type_into("form input", 1, &user)?;
     first.type_into("form input", 2, password)?;
@@ -259,8 +258,9 @@ fn the_home_layout_follows_a_cloud_account() -> Result<(), String> {
 
     let mut second = Browser::launch("en-US")?;
     second.open(&format!("{url}/login"))?;
-    second.wait("document.querySelectorAll('form input').length >= 2", 90)?;
+    second.wait("!!document.querySelector('form button[type=submit]')", 90)?;
     second.click("Cloud")?;
+    second.wait("!!document.querySelector('form input[type=password]')", 10)?;
     second.type_into("form input", 0, &user)?;
     second.type_into("form input", 1, password)?;
     submit_until(&mut second, "location.pathname.startsWith('/unlock')", 90)?;
@@ -300,16 +300,10 @@ fn an_export_file_starts_a_new_congregation() -> Result<(), String> {
     let file = demo.eval("window.__exported")?.as_str().unwrap_or_default().to_string();
     drop(demo);
 
-    // 2. A new account on another device creates its congregation from that file.
+    // 2. Another device creates its congregation from that file.
     let mut b = Browser::launch("en-US")?;
     b.open(&format!("{url}/signup"))?;
-    b.wait("document.querySelectorAll('form input').length >= 4", 90)?;
-    let n = b.eval("document.querySelectorAll('form input').length")?.as_u64().unwrap_or(4) as usize;
-    let first = n - 4;
-    b.type_into("form input", first, "Ivo Import")?;
-    b.type_into("form input", first + 1, "ivo-import")?;
-    b.type_into("form input", first + 2, "correct-horse-battery-staple-91")?;
-    b.type_into("form input", first + 3, "correct-horse-battery-staple-91")?;
+    b.wait("!!document.querySelector('form button[type=submit]')", 90)?;
     b.submit()?;
     b.wait("location.pathname.startsWith('/congregations/new')", 60)?;
     b.click("From an export file")?;
@@ -330,6 +324,53 @@ fn an_export_file_starts_a_new_congregation() -> Result<(), String> {
     b.wait("location.pathname.startsWith('/app')", 90)?;
     b.go("/app/users/all")?;
     b.wait("document.querySelector('main').innerText.includes('Samuel Okafor')", 15)?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Elderly care: help planned for one person shows on the page.
+#[test]
+fn elderly_care_plans_help_for_a_person() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.go("/app/users/elderly-care")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'Add help')", 10)?;
+    b.click("Add help")?;
+    b.wait("document.querySelectorAll('[role=dialog] input[type=radio]').length > 1", 10)?;
+    let name = b
+        .eval("(() => { const i = [...document.querySelectorAll('[role=dialog] input[type=radio]')].find(i => !i.id.endsWith('-none')); i.click(); return (i.closest('label') || i.parentElement).innerText.split('\\n')[0].trim(); })()")?
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if name.is_empty() {
+        return Err("no person to choose".into());
+    }
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
+    b.wait(&format!("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes({name:?})"), 10)
+        .map_err(|e| format!("the help for {name} is not on the page: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// An administrator views the app as another person, then goes back to their own view.
+#[test]
+fn an_administrator_views_the_app_as_someone_else() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.go("/app/users/all/3")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'View as this person')", 10)?;
+    b.click("View as this person")?;
+    b.wait("['/app', '/app/'].includes(location.pathname) && document.body.innerText.includes('Viewing as')", 10)?;
+    b.click("Back to my view")?;
+    b.wait("location.pathname.startsWith('/app/users') && !document.body.innerText.includes('Viewing as')", 10)?;
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));
     }

@@ -583,3 +583,6 @@ service-cleaning-schedule = Schedule
 service-maintenance-error-future = The day it was done cannot be in the future.
 service-maintenance-done-on = Done on
 service-maintenance-done-on-help = The day it was done; the next date counts from it.
+
+service-maintenance-tag-delete-title = Delete “{ $name }”?
+service-maintenance-tag-delete-message = Tasks that use it keep their other details.
