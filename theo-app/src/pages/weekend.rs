@@ -125,18 +125,16 @@ fn study_title(state: &AppState, r: &WatchtowerRef) -> Option<String> {
 }
 
 /// Downloads the study edition that holds the week of `monday` (trying the issues that may hold
-/// it), keeps it on this device and, for planners, puts its songs and articles into the weeks.
-async fn pull_study(mut state: AppState, monday: String, planner: bool, lang: &'static str, weekday: i64) -> Result<usize, crate::workbook::DownloadError> {
+/// it) and keeps it on this device; planners plan from it (see [`save_study`]).
+async fn pull_study(mut state: AppState, monday: String, planner: bool, lang: &'static str, weekday: i64, only_week: bool) -> Result<usize, crate::workbook::DownloadError> {
     let mut last = None;
     for issue in theo_core::watchtower::study_issues_for(&monday) {
         match crate::workbook::download_study(&issue, lang).await {
             Ok(edition) => {
-                state.store_study_edition(&edition);
-                let has = edition.week(&monday).is_some();
-                let n = if planner { state.update_directory(|d| d.import_study_edition(&edition, weekday, true)) } else { 0 };
-                if has {
-                    return Ok(n);
+                if edition.week(&monday).is_some() {
+                    return Ok(save_study(&mut state, &edition, planner, &monday, weekday, only_week));
                 }
+                state.store_study_edition(&edition);
             }
             Err(e) => {
                 if e.epub_url.is_some() {
@@ -147,6 +145,20 @@ async fn pull_study(mut state: AppState, monday: String, planner: bool, lang: &'
         }
     }
     Err(last.unwrap_or(crate::workbook::DownloadError { message: tr("meetings-weekend-study-not-available"), epub_url: None }))
+}
+
+/// Keeps a study edition on this device. Planners refresh the week of `monday` from it (the
+/// assignments stay) and, unless `only_week`, fill the empty songs and articles of its other
+/// weeks. Returns the weeks changed.
+fn save_study(state: &mut AppState, edition: &theo_core::watchtower::StudyEdition, planner: bool, monday: &str, weekday: i64, only_week: bool) -> usize {
+    state.store_study_edition(edition);
+    if !planner {
+        return 0;
+    }
+    state.update_directory(|d| {
+        let others = if only_week { 0 } else { d.import_study_edition(edition, weekday, true) };
+        others.max(usize::from(d.refresh_study_week(edition, monday, weekday)))
+    })
 }
 
 /// `/app/meetings/weekend`
@@ -176,57 +188,85 @@ pub fn WeekendPage() -> Element {
     let month = chosen_month().unwrap_or_else(this_month);
     let t = tab();
     let lang = study_language(&state);
-    // The study edition (songs and article of the study), fetched in the background when the shown
-    // week has no article yet; once per issue and session. On the web the browser may refuse the
-    // file: then the page offers to download and pick it.
+    // The study edition (songs and article of the study) is never downloaded by itself: the week
+    // shows how to get it when it needs it (a planner's week without its article, or an article
+    // whose title is not on this device, for example on another device of a Cloud congregation).
     let mut downloading = use_signal(|| false);
-    let mut need_file = use_signal(|| None::<(String, String, String)>);
-    let mut tried = use_signal(std::collections::BTreeSet::<String>::new);
-    let needed = {
-        let has_article = dir.weekend_week(&monday).is_some_and(|w| w.watchtower.is_some() || w.no_meeting);
-        let cached = theo_core::watchtower::study_issues_for(&monday).iter().any(|i| state.study_edition(i, lang).is_some_and(|e| e.week(&monday).is_some()));
-        let issue = theo_core::watchtower::study_issues_for(&monday).first().cloned().unwrap_or_default();
-        t == "week" && !(has_article && cached) && !(cached && !planner) && !downloading() && !tried.read().contains(&issue)
-    };
-    use_effect(use_reactive!(|needed, monday| {
-        if !needed {
-            return;
-        }
-        tried.write().insert(theo_core::watchtower::study_issues_for(&monday).first().cloned().unwrap_or_default());
-        downloading.set(true);
-        spawn(async move {
-            match pull_study(state, monday.clone(), planner, lang, wd).await {
-                Ok(_) => need_file.set(None),
-                Err(e) => {
-                    if let Some(url) = e.epub_url {
-                        need_file.set(Some((monday.clone(), url, e.message)));
-                    }
-                }
-            }
-            downloading.set(false);
-        });
-    }));
-    let pull_now = {
+    let mut refreshing = use_signal(|| None::<String>);
+    let mut failure = use_signal(|| None::<(String, String)>);
+    let week = dir.weekend_week(&monday).cloned();
+    let has_plan = week.is_some();
+    let has_article = week.as_ref().is_some_and(|w| w.watchtower.is_some() || w.no_meeting);
+    let missing_text = week.as_ref().is_some_and(|w| !w.no_meeting && w.watchtower.as_ref().is_some_and(|r| study_title(&state, r).is_none()) && (planner || w.sent.is_some()));
+    let only_week = refreshing().as_deref() == Some(monday.as_str());
+    let show_source = t == "week" && (only_week || (planner && !has_article) || missing_text);
+    let obtain = {
         let monday = monday.clone();
-        move |_| {
+        move |only_week: bool| {
             let monday = monday.clone();
             downloading.set(true);
             spawn(async move {
-                match pull_study(state, monday.clone(), planner, lang, wd).await {
+                match pull_study(state, monday.clone(), planner, lang, wd, only_week).await {
                     Ok(n) => {
-                        need_file.set(None);
-                        toaster.success(tr!("meetings-weekend-study-updated", count = n));
+                        refreshing.set(None);
+                        failure.set(None);
+                        toaster.success(if planner { tr!("meetings-weekend-study-updated", count = n) } else { tr("meetings-weekend-study-on-device") });
                     }
-                    Err(e) => match e.epub_url {
-                        Some(url) => need_file.set(Some((monday.clone(), url, e.message))),
-                        None => toaster.error(e.message),
-                    },
+                    Err(e) => {
+                        if crate::platform::IS_WEB || e.epub_url.is_none() {
+                            toaster.error(e.message.clone());
+                        }
+                        failure.set(Some((monday.clone(), e.message)));
+                        if only_week {
+                            refreshing.set(Some(monday.clone()));
+                        }
+                    }
                 }
                 downloading.set(false);
             });
         }
     };
-    let file_help = need_file().filter(|(m, _, _)| *m == monday && t == "week");
+    let refresh_now = {
+        let monday = monday.clone();
+        let mut obtain = obtain.clone();
+        move |_| {
+            if crate::platform::IS_WEB {
+                refreshing.set(Some(monday.clone()));
+            } else {
+                obtain(true);
+            }
+        }
+    };
+    let on_file = {
+        let monday = monday.clone();
+        move |(file, bytes): (String, Vec<u8>)| {
+            let (issue, l) = theo_core::watchtower::issue_from_file_name(&file)
+                .unwrap_or_else(|| (theo_core::watchtower::study_issues_for(&monday).first().cloned().unwrap_or_default(), lang.to_string()));
+            match theo_core::watchtower::read_study_epub(&bytes, &issue, &l) {
+                Ok(edition) => {
+                    let has = edition.week(&monday).is_some();
+                    let n = save_study(&mut state, &edition, planner, &monday, wd, only_week);
+                    if !has {
+                        toaster.show(Tone::Warning, tr("meetings-weekend-study-file-other-weeks"));
+                    } else {
+                        toaster.success(if planner { tr!("meetings-weekend-study-updated", count = n) } else { tr("meetings-weekend-study-on-device") });
+                        refreshing.set(None);
+                        failure.set(None);
+                    }
+                }
+                Err(e) => toaster.error(e),
+            }
+        }
+    };
+    let source_help = {
+        let reason = failure().filter(|(m, _)| *m == monday).map(|(_, r)| r);
+        let base = tr(if only_week { "meetings-weekend-source-refresh-help" } else if missing_text { "meetings-weekend-source-missing-help" } else { "meetings-weekend-source-help" });
+        match reason {
+            Some(r) => format!("{r} {base}"),
+            None => base,
+        }
+    };
+    let source_links: Vec<String> = theo_core::watchtower::study_issues_for(&monday).iter().map(|i| theo_core::watchtower::links_url(i, lang)).collect();
 
     let scope: Vec<String> = if t == "month" { mondays_in(month, wd) } else { vec![monday.clone()] };
     let unsent = dir.unsent_weekend(&scope, wd);
@@ -261,13 +301,15 @@ pub fn WeekendPage() -> Element {
         ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
         if planner {
             ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("common-settings"), onclick: move |_| settings.set(true) }
-            ActionButton {
-                action: Action::Regenerate,
-                variant: ButtonVariant::Secondary,
-                label: tr(if downloading() { "meetings-weekend-study-getting" } else { "meetings-weekend-study-get" }),
-                loading: downloading(),
-                disabled: downloading(),
-                onclick: pull_now,
+            if t == "week" && has_plan {
+                ActionButton {
+                    action: Action::Regenerate,
+                    variant: ButtonVariant::Secondary,
+                    label: tr(if downloading() { "meetings-weekend-study-getting" } else { "meetings-weekend-study-refresh" }),
+                    loading: downloading(),
+                    disabled: downloading(),
+                    onclick: refresh_now,
+                }
             }
             MenuButton {
                 label: tr("meetings-autofill"),
@@ -313,8 +355,17 @@ pub fn WeekendPage() -> Element {
                     MonthPicker { value: month, min: crate::reports::shift(this_month(), -24), max: crate::reports::shift(this_month(), 6), today: this_month(), full_width: true, onchange: move |m| chosen_month.set(Some(m)) }
                 }
             }
-            if let Some((_, url, message)) = file_help {
-                StudyFileNeeded { monday: monday.clone(), url, message, planner, onclose: move |_| need_file.set(None) }
+            if show_source {
+                super::source_needed::SourceNeeded {
+                    title: tr(if only_week { "meetings-weekend-source-refresh-title" } else { "meetings-weekend-source-title" }),
+                    help: source_help,
+                    links: source_links,
+                    lang: lang.to_string(),
+                    obtaining: downloading(),
+                    on_obtain: { let mut obtain = obtain.clone(); move |_| obtain(only_week) },
+                    on_file,
+                    onclose: only_week.then_some(EventHandler::new(move |_| refreshing.set(None))),
+                }
             }
             match t.as_str() {
                 "statistics" => rsx! { StatisticsTab {} },
@@ -339,45 +390,6 @@ pub fn WeekendPage() -> Element {
         }
         if exporting() {
             ExportDialog { first: export_first, planner, onclose: move |_| exporting.set(false) }
-        }
-    }
-}
-
-/// Shown when the browser cannot download the study edition: the official file, then pick it.
-#[component]
-fn StudyFileNeeded(monday: String, url: String, message: String, planner: bool, onclose: EventHandler<()>) -> Element {
-    let mut state = use_app_state();
-    let toaster = use_toaster();
-    let lang = study_language(&state);
-    let wd = weekday(&state);
-    rsx! {
-        Alert { tone: Tone::Info, title: tr("meetings-weekend-study-file-title"),
-            Stack { gap: Gap::Sm,
-                Text { {tr!("meetings-weekend-study-file-help", reason = message.clone())} }
-                Cluster { gap: Gap::Sm,
-                    LinkButton { href: url.clone(), label: tr("meetings-file-download"), icon: Icon::Download }
-                    FileButton {
-                        label: tr("meetings-file-choose"),
-                        icon: Icon::Upload,
-                        accept: ".epub",
-                        on_file: move |(file, bytes): (String, Vec<u8>)| {
-                            let (issue, l) = theo_core::watchtower::issue_from_file_name(&file)
-                                .unwrap_or_else(|| (theo_core::watchtower::study_issues_for(&monday).first().cloned().unwrap_or_default(), lang.to_string()));
-                            match theo_core::watchtower::read_study_epub(&bytes, &issue, &l) {
-                                Ok(edition) => {
-                                    state.store_study_edition(&edition);
-                                    if planner {
-                                        state.update_directory(|d| d.import_study_edition(&edition, wd, true));
-                                    }
-                                    toaster.success(tr!("meetings-weekend-study-read", count = edition.articles.len()));
-                                    onclose.call(());
-                                }
-                                Err(e) => toaster.error(e),
-                            }
-                        },
-                    }
-                }
-            }
         }
     }
 }

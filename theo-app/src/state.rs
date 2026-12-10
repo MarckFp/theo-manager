@@ -202,6 +202,9 @@ fn no_cloud() -> String {
     tr("account-no-cloud-service")
 }
 
+/// How long a password link stays usable (D-93).
+const RESET_DAYS: u32 = 3;
+
 /// What opening a congregation asks for ([`AppState::secret_for`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Secret {
@@ -750,6 +753,67 @@ impl AppState {
     }
 
     /// Is anyone in the open congregation invited and not linked yet?
+    /// A single-use link with which the member linked to `person` sets a new password for their
+    /// account, keeping its username (D-93). The server makes it only for a "member" account
+    /// whose only congregation is this one. Their keys are granted again once they used it and
+    /// signed in ([`AppState::sync_resets`]).
+    pub async fn create_reset_link(&mut self, person: u32) -> Result<String, String> {
+        let (account, _, _, rid) = self.managed_congregation()?;
+        let Some(crate::people::AccountLink::Linked { username }) = self.directory().person(person).map(|p| p.account.clone()) else {
+            return Err(tr("account-reset-not-linked"));
+        };
+        let token = InviteToken::generate().map_err(|e| e.to_string())?;
+        account.session.create_reset(rid, &token.id(), &username, RESET_DAYS).await.map_err(|e| match e {
+            theo_db::DbError::Denied => tr("account-reset-not-allowed"),
+            e => e.to_string(),
+        })?;
+        let name = self.directory().person(person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default();
+        self.log(&tr!("settings-log-reset-link", name = name));
+        Ok(theo_core::invites::ResetLink::new(&token.to_text(), &username).to_url(&crate::platform::app_address()))
+    }
+
+    /// Password links that were used: once the member signed in with the new password (and so has
+    /// new personal keys), their congregation keys are granted again and the link is deleted.
+    /// Returns how many members got their keys back.
+    pub async fn sync_resets(&mut self) -> Result<usize, String> {
+        let (account, _, _, rid) = self.managed_congregation()?;
+        let resets = account.session.resets(rid).await.map_err(|e| e.to_string())?;
+        let dir = self.directory();
+        let mut n = 0;
+        for (id, username, _) in resets.into_iter().filter(|r| r.2) {
+            let person = dir.people.iter().find(|p| matches!(&p.account, crate::people::AccountLink::Linked { username: u } if *u == username)).map(|p| p.id);
+            match person {
+                // Not before they signed in again (until then they have no public key).
+                Some(p) => {
+                    if self.sync_member(p).await.is_ok() {
+                        account.session.delete_reset(&id).await.map_err(|e| e.to_string())?;
+                        n += 1;
+                    }
+                }
+                None => account.session.delete_reset(&id).await.map_err(|e| e.to_string())?,
+            }
+        }
+        Ok(n)
+    }
+
+    /// Sets a new password with a password link (D-93) and signs in with it: the account gets new
+    /// personal keys, and `name` as its display name (when given).
+    pub async fn reset_cloud_password(&mut self, link: &theo_core::invites::ResetLink, name: &str, password: &str) -> Result<(), AuthError> {
+        let server = crate::cloud::server().ok_or_else(|| AuthError::Storage(no_cloud()))?;
+        let username = link.username.trim().to_lowercase();
+        let token = InviteToken::from_text(&link.token).map_err(|_| AuthError::Storage(tr("account-reset-unusable")))?;
+        let keys = crate::local::cloud_keys(&server, &username, password).ok_or_else(|| AuthError::Storage(tr("account-password-not-processed")))?;
+        let auth = crate::local::to_hex(keys.auth_key());
+        theo_db::surreal::reset_password(&server, &username, &auth, &token.proof()).await.map_err(storage)?;
+        let session = theo_db::surreal::sign_in(&server, &username, &auth).await.map_err(storage)?;
+        session.check_schema().await.map_err(storage)?;
+        if !name.trim().is_empty() {
+            let profile = keys.seal_label(&Profile { name: name.trim().to_string(), layouts: Default::default() }.to_text()).map_err(storage)?;
+            session.set_profile(&crate::local::to_hex(&profile)).await.map_err(storage)?;
+        }
+        self.start_cloud(&server, &username, session, keys).await
+    }
+
     pub fn has_open_invites(&self) -> bool {
         self.with_directory(|d| d.people.iter().any(|p| matches!(&p.account, crate::people::AccountLink::Invited { invite, .. } if !invite.is_empty())))
     }
@@ -1698,8 +1762,15 @@ impl AppState {
         self.unlocked.set(Some(id.to_string()));
         // Retention (m01-people.md): people who moved away more than a year ago are removed for
         // good when a device with access opens the congregation.
+        // Only where this account may change them (a member's app leaves both to administrators).
         let today = crate::people::today_iso();
-        self.update_directory(|d| d.purge_expired(&today));
+        if self.may_write_collection("people") && self.with_directory(|d| d.clone().purge_expired(&today) > 0) {
+            self.update_directory(|d| d.purge_expired(&today));
+        }
+        // Older congregations started with a Zoom host in Audio and video: gone (D-92).
+        if self.may_write_collection("duty_types") && self.with_directory(|d| d.clone().remove_zoom_host()) {
+            self.update_directory(|d| d.remove_zoom_host());
+        }
         self.remember_session();
     }
 

@@ -47,7 +47,7 @@ pub use feedback::{use_toaster, Alert, Badge, EmptyState, Skeleton, Spinner, Toa
 pub use filter::{Facet, FacetOption, FilterBar, FilterSelection};
 pub use form::{
     Checkbox, ChipToggle, Choice, ChoiceCards, ColorPicker, Field, FileButton, Form, GridColumn, GridRow, InputKind, NumberGrid, PasswordInput, RuleChecklist, Select,
-    SelectOption, Switch, TagToggle, TextArea, TextInput,
+    SelectOption, Switch, TagSelect, TagToggle, TextArea, TextInput,
 };
 pub use icon::{Icon, IconSize, IconView};
 pub use illustration::{Illustration, IllustrationKind};

@@ -366,3 +366,5 @@ settings-delete-congregation-local = Alle Personen, Pläne und Berichte werden v
 settings-delete-congregation-cloud = Alle Personen, Pläne und Berichte werden vom Server entfernt, für alle Mitglieder. Das lässt sich nicht rückgängig machen: exportiere vorher eine Sicherung, falls du sie brauchen könntest.
 settings-delete-type-name = Gib „{ $congregation }“ zur Bestätigung ein
 settings-congregation-deleted = Versammlung gelöscht.
+settings-collection-care-turns = Einsätze der Seniorenhilfe
+settings-log-reset-link = Passwort-Link für { $name } erstellt

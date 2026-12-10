@@ -1,4 +1,4 @@
--- Theo Manager: SurrealDB schema, version 4 (SurrealDB 4.x).
+-- Theo Manager: SurrealDB schema, version 5 (SurrealDB 4.x).
 --
 -- ONE database holds every congregation of a server. Congregations are kept apart by the
 -- permissions below: a signed-in account sees and changes only the congregations it is a member
@@ -21,7 +21,7 @@
 
 DEFINE TABLE OVERWRITE meta SCHEMAFULL PERMISSIONS FOR select FULL, FOR create, update, delete NONE;
 DEFINE FIELD OVERWRITE version ON meta TYPE int;
-UPSERT meta:schema SET version = 4;
+UPSERT meta:schema SET version = 5;
 
 -- How many congregations one account may create (own) on this server. A congregation moved to a
 -- device or deleted frees its place. Change the value for your own server.
@@ -92,6 +92,28 @@ DEFINE ACCESS OVERWRITE join ON DATABASE TYPE RECORD
     }
     DURATION FOR TOKEN 5m, FOR SESSION 5m;
 
+-- A new password for a member's account (version 5, D-93): a manager of the member's only
+-- congregation makes a single-use link; whoever opens it sets the account's new password. The
+-- account keeps its username and membership, but its personal keys, display name and grants are
+-- gone (they were sealed with the old password): the account makes new keys when it signs in,
+-- and a manager's app grants the congregation's keys again. Only for "member" accounts with
+-- exactly one membership, checked again when the link is used, so a manager can never take over
+-- an owner, a full-access account, or an account that belongs to other congregations too.
+DEFINE ACCESS OVERWRITE reset ON DATABASE TYPE RECORD
+    SIGNIN {
+        LET $r = (SELECT * FROM type::record('reset', crypto::sha256($proof)))[0];
+        IF $r = NONE OR $r.used_at != NONE OR $r.expires < time::now() { THROW "reset:unusable"; };
+        LET $acct = (SELECT * FROM $r.account)[0];
+        IF $acct = NONE OR $acct.username != $user { THROW "reset:unusable"; };
+        LET $ms = SELECT role, congregation FROM membership WHERE account = $acct.id;
+        IF array::len($ms) != 1 OR $ms[0].role != "member" OR $ms[0].congregation != $r.congregation { THROW "reset:unusable"; };
+        UPDATE $acct.id SET auth_hash = crypto::argon2::generate($pass), keys = NONE, public = NONE, profile = NONE;
+        DELETE grant WHERE account = $acct.id;
+        UPDATE $r.id SET used_at = time::now();
+        RETURN SELECT * FROM account WHERE id = $acct.id;
+    }
+    DURATION FOR TOKEN 5m, FOR SESSION 5m;
+
 -- ----- Congregations and memberships -----
 
 -- The id is the congregation id (32 hex digits). Its name is NOT here: each member keeps it
@@ -151,6 +173,30 @@ DEFINE FIELD OVERWRITE expires ON invite TYPE datetime READONLY;
 DEFINE FIELD OVERWRITE created_by ON invite TYPE option<record<account>> VALUE $before OR $auth.id;
 DEFINE FIELD OVERWRITE used_by ON invite TYPE option<record<account>> PERMISSIONS FOR update NONE;
 DEFINE FIELD OVERWRITE used_at ON invite TYPE option<datetime> PERMISSIONS FOR update NONE;
+
+-- ----- Password links (version 5, D-93) -----
+-- The id is SHA-256 of the link's proof, like invites. Managers of the congregation make them for
+-- a "member" account whose only membership is this congregation (fn::resettable), see whether
+-- they were used and delete them. `used_at` is set only by the `reset` access.
+DEFINE FUNCTION OVERWRITE fn::resettable($c: any, $a: any) {
+    LET $ms = SELECT role, congregation FROM membership WHERE account = $a;
+    RETURN array::len($ms) = 1 AND $ms[0].role = "member" AND $ms[0].congregation = $c;
+};
+DEFINE TABLE OVERWRITE reset SCHEMAFULL
+    PERMISSIONS
+        FOR select, delete WHERE fn::role(congregation) INSIDE ["owner", "full"],
+        FOR create WHERE fn::role(congregation) INSIDE ["owner", "full"] AND fn::resettable(congregation, account),
+        FOR update NONE;
+DEFINE FIELD OVERWRITE congregation ON reset TYPE record<congregation> READONLY;
+DEFINE FIELD OVERWRITE account ON reset TYPE record<account> READONLY;
+DEFINE FIELD OVERWRITE expires ON reset TYPE datetime READONLY ASSERT $value <= time::now() + 8d;
+DEFINE FIELD OVERWRITE created_by ON reset TYPE option<record<account>> VALUE $before OR $auth.id;
+DEFINE FIELD OVERWRITE used_at ON reset TYPE option<datetime> PERMISSIONS FOR update NONE;
+DEFINE EVENT OVERWRITE audit_reset ON reset WHEN $event != "DELETE" THEN {
+    LET $action = IF $event = "UPDATE" AND $after.used_at != NONE AND $before.used_at = NONE { "use" } ELSE { string::lowercase($event) };
+    CREATE audit SET congregation = $value.congregation, actor = $auth.id ?? $value.account, action = $action, what = "reset",
+        target = $value.account.username, at = time::now();
+};
 
 -- ----- Grants (R-321) -----
 -- A domain secret X-Wing-encapsulated to one member's public key: only that member opens it.

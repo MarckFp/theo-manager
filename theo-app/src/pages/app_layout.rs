@@ -92,6 +92,13 @@ pub fn AppLayout() -> Element {
             {
                 dioxus::logger::tracing::warn!("linking used invites failed: {e}");
             }
+            // Someone used a password link and signed in again: their keys, once a minute.
+            if round.is_multiple_of(6)
+                && state.manages_cloud()
+                && let Err(e) = state.sync_resets().await
+            {
+                dioxus::logger::tracing::warn!("granting keys after a new password failed: {e}");
+            }
         }
     });
     // Browsers may clear a site's data when space runs low or after weeks without a visit

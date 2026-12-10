@@ -6,7 +6,7 @@ use crate::people::{parse_date, today_iso, Appointment, Directory};
 use crate::prefs::Preferences;
 use crate::state::use_app_state;
 use dioxus::prelude::*;
-use theo_core::talks::{parse_talks, talks_text, OtherCongregationDraft, Speaker, VisitingSpeakerDraft};
+use theo_core::talks::{talks_text, OtherCongregationDraft, Speaker, VisitingSpeakerDraft};
 use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 use theo_ui::*;
@@ -318,10 +318,10 @@ fn LocalTalksDialog(person: u32, onclose: EventHandler<()>) -> Element {
     let prefs = state.preferences();
     let dir = state.directory();
     let name = dir.speaker_name(Speaker::Local(person), &prefs);
-    let mut talks = use_signal(|| talks_text(&dir.talks_of(Speaker::Local(person))));
+    let talks = use_signal(|| dir.talks_of(Speaker::Local(person)));
     let mut error = use_signal(|| None::<String>);
     let save = move |_| {
-        let r = parse_talks(&talks()).and_then(|set| state.update_directory(|d| d.set_speaker_talks(person, set)));
+        let r = state.update_directory(|d| d.set_speaker_talks(person, talks()));
         match r {
             Ok(()) => {
                 toaster.success(tr("meetings-speakers-saved"));
@@ -345,10 +345,36 @@ fn LocalTalksDialog(person: u32, onclose: EventHandler<()>) -> Element {
                     Alert { tone: Tone::Error, "{e}" }
                 }
                 Field { label: tr("meetings-speakers-talks"), help: tr("meetings-speakers-talks-help"),
-                    TextInput { value: talks(), placeholder: "1, 5, 12-14", oninput: move |v| { talks.set(v); error.set(None); } }
+                    TalkPicker { selected: talks }
                 }
             }
         }
+    }
+}
+
+/// The talks a speaker gives: chosen from the list of talks (number and title), shown as tags.
+#[component]
+fn TalkPicker(selected: Signal<std::collections::BTreeSet<u16>>) -> Element {
+    let state = use_app_state();
+    let dir = state.directory();
+    let options: Vec<SelectOption> = dir.talk_numbers().into_iter().map(|n| SelectOption::new(n.to_string(), talk_label(&dir, n))).collect();
+    let chosen: Vec<String> = selected().iter().map(u16::to_string).collect();
+    rsx! {
+        TagSelect {
+            options,
+            selected: chosen,
+            placeholder: tr("meetings-speakers-add-talk"),
+            remove_label: tr("action-remove"),
+            onchange: move |v: Vec<String>| selected.set(v.iter().filter_map(|x| x.parse().ok()).collect()),
+        }
+    }
+}
+
+/// "12. Title" (just the number for a talk without a title).
+pub(super) fn talk_label(dir: &crate::people::Directory, n: u16) -> String {
+    match dir.talk_title(n) {
+        Some(t) => format!("{n}. {t}"),
+        None => n.to_string(),
     }
 }
 
@@ -365,7 +391,7 @@ fn VisitingDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut appointment = use_signal(|| existing.as_ref().and_then(|s| s.appointment).map(|a| a.value().to_string()).unwrap_or_default());
     let mut phone = use_signal(|| existing.as_ref().and_then(|s| s.phone.clone()).unwrap_or_default());
     let mut email = use_signal(|| existing.as_ref().and_then(|s| s.email.clone()).unwrap_or_default());
-    let mut talks = use_signal(|| existing.as_ref().map(|s| talks_text(&s.talks)).unwrap_or_default());
+    let talks = use_signal(|| existing.as_ref().map(|s| s.talks.clone()).unwrap_or_default());
     let mut notes = use_signal(|| existing.as_ref().and_then(|s| s.notes.clone()).unwrap_or_default());
     let mut error = use_signal(|| None::<String>);
     let mut confirm_delete = use_signal(|| false);
@@ -380,13 +406,7 @@ fn VisitingDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     ];
     let full_name = existing.as_ref().map(|s| format!("{} {}", s.first_name, s.last_name)).unwrap_or_default();
     let save = move |_| {
-        let set = match parse_talks(&talks()) {
-            Ok(set) => set,
-            Err(e) => {
-                error.set(Some(e));
-                return;
-            }
-        };
+        let set = talks();
         let d = VisitingSpeakerDraft {
             first_name: first(),
             last_name: last(),
@@ -448,7 +468,7 @@ fn VisitingDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                     }
                 }
                 Field { label: tr("meetings-speakers-talks"), help: tr("meetings-speakers-talks-help"),
-                    TextInput { value: talks(), placeholder: "1, 5, 12-14", oninput: move |v| { talks.set(v); error.set(None); } }
+                    TalkPicker { selected: talks }
                 }
                 Field { label: tr("common-notes"),
                     TextArea { value: notes(), rows: 2, oninput: move |v| notes.set(v) }
@@ -500,8 +520,8 @@ fn CongregationsTab(planner: bool) -> Element {
                             if outgoing > 0 {
                                 tags.push(Tag::new(tr!("meetings-congregations-outgoing", count = outgoing), Tone::Neutral).with_icon(Icon::Outgoing));
                             }
-                            if let Some(m) = &c.meeting_time {
-                                tags.push(Tag::new(m.clone(), Tone::Neutral).with_icon(Icon::Clock));
+                            if let Some(m) = c.meeting_label() {
+                                tags.push(Tag::new(m, Tone::Neutral).with_icon(Icon::Clock));
                             }
                             let subtitle = c.coordinator_name.clone().map(|n| tr!("meetings-congregations-coordinator-is", name = n)).or(c.address.clone());
                             rsx! {
@@ -536,7 +556,9 @@ fn CongregationDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut name = use_signal(|| existing.as_ref().map(|c| c.name.clone()).unwrap_or_default());
     let mut number = use_signal(|| get(|c| c.number.clone()));
     let mut address = use_signal(|| get(|c| c.address.clone()));
-    let mut meeting_time = use_signal(|| get(|c| c.meeting_time.clone()));
+    let (day0, hour0) = existing.as_ref().map(|c| c.meeting()).unwrap_or_default();
+    let mut meeting_day = use_signal(|| day0.map(|d| d.to_string()).unwrap_or_default());
+    let mut meeting_hour = use_signal(|| hour0.unwrap_or_default());
     let mut coordinator = use_signal(|| get(|c| c.coordinator_name.clone()));
     let mut phone = use_signal(|| get(|c| c.coordinator_phone.clone()));
     let mut email = use_signal(|| get(|c| c.coordinator_email.clone()));
@@ -549,7 +571,8 @@ fn CongregationDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             name: name(),
             number: number(),
             address: address(),
-            meeting_time: meeting_time(),
+            meeting_weekday: meeting_day(),
+            meeting_hour: meeting_hour(),
             coordinator_name: coordinator(),
             coordinator_phone: phone(),
             coordinator_email: email(),
@@ -591,8 +614,19 @@ fn CongregationDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                 Field { label: tr("common-address"),
                     TextInput { value: address(), oninput: move |v| address.set(v) }
                 }
-                Field { label: tr("meetings-congregations-meeting-time"), help: tr("meetings-congregations-meeting-time-help"),
-                    TextInput { value: meeting_time(), oninput: move |v| meeting_time.set(v) }
+                Grid { cols: 2,
+                    Field { label: tr("meetings-congregations-meeting-day"), help: tr("meetings-congregations-meeting-time-help"),
+                        Select {
+                            value: meeting_day(),
+                            options: std::iter::once(SelectOption::new("", tr("common-none")))
+                                .chain([6u8, 0, 1, 2, 3, 4, 5].into_iter().map(|d| SelectOption::new(d.to_string(), theo_core::service_meetings::weekday_label(d))))
+                                .collect(),
+                            onchange: move |v| meeting_day.set(v),
+                        }
+                    }
+                    Field { label: tr("common-time"),
+                        TextInput { kind: InputKind::Time, value: meeting_hour(), icon: Icon::Clock, oninput: move |v| meeting_hour.set(v) }
+                    }
                 }
                 Divider { label: tr("meetings-congregations-coordinator") }
                 Field { label: tr("common-name"),

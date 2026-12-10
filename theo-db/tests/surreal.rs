@@ -333,3 +333,85 @@ fn an_account_creates_at_most_three_congregations() -> Result<(), String> {
         Ok(())
     })
 }
+
+/// Password links (D-93): only a manager of the member's only congregation makes one, only for a
+/// "member" account, once; using it replaces the auth key and removes the keys and grants.
+#[test]
+fn a_password_link_resets_only_a_plain_member_once() -> Result<(), String> {
+    let Some(url) = url() else {
+        eprintln!("THEO_SURREAL_URL is not set: skipped");
+        return Ok(());
+    };
+    pollster::block_on(async {
+        use theo_db::surreal::reset_password;
+        let server = Server::new(&url);
+        let tag = RecordId::random().map_err(err)?.to_hex();
+        let names: Vec<String> = ["own", "mem", "two", "full", "eve"].iter().map(|n| format!("{n}-{}", &tag[..8])).collect();
+        let owner = sign_up(&server, &names[0], "k0").await.map_err(err)?;
+        let member = sign_up(&server, &names[1], "k1").await.map_err(err)?;
+        let two = sign_up(&server, &names[2], "k2").await.map_err(err)?;
+        let _full = sign_up(&server, &names[3], "k3").await.map_err(err)?;
+        let eve = sign_up(&server, &names[4], "k4").await.map_err(err)?;
+        let cong = RecordId::random().map_err(err)?;
+        owner.create_congregation(cong, "l").await.map_err(err)?;
+        for (i, kind) in [(1, "member"), (2, "member"), (3, "full")] {
+            let t = InviteToken::generate().map_err(|e| e.to_string())?;
+            owner.create_invite(cong, &t.id(), kind, "b", &[], 7).await.map_err(err)?;
+            join(&server, &names[i], &format!("k{i}"), &t.proof()).await.map_err(err)?;
+        }
+        // The second member is also in a congregation of their own.
+        let other = RecordId::random().map_err(err)?;
+        two.create_congregation(other, "l2").await.map_err(err)?;
+        member.set_personal_keys("old-wrapped", "old-public").await.map_err(err)?;
+        member.put_grant(cong, 1, 1, "old-grant").await.map_err(err)?;
+
+        let link = |s: &theo_db::surreal::Session, who: usize| {
+            let s = s.clone();
+            let name = names[who].clone();
+            async move {
+                let t = InviteToken::generate().map_err(|e| e.to_string())?;
+                s.create_reset(cong, &t.id(), &name, 3).await.map(|_| t).map_err(err)
+            }
+        };
+        if link(&eve, 1).await.is_ok() {
+            return Err("a stranger made a password link".into());
+        }
+        if link(&member, 2).await.is_ok() {
+            return Err("a member made a password link".into());
+        }
+        if link(&owner, 2).await.is_ok() || link(&owner, 3).await.is_ok() || link(&owner, 0).await.is_ok() {
+            return Err("a link was made for an account that is not a plain member of this congregation only".into());
+        }
+        let t = link(&owner, 1).await?;
+        if reset_password(&server, &names[1], "new-key", "not-the-proof").await.is_ok() || reset_password(&server, &names[2], "new-key", &t.proof()).await.is_ok() {
+            return Err("a link was used without its proof or for another account".into());
+        }
+        reset_password(&server, &names[1], "new-key", &t.proof()).await.map_err(err)?;
+        if reset_password(&server, &names[1], "again", &t.proof()).await.is_ok() {
+            return Err("a link was used twice".into());
+        }
+        if sign_in(&server, &names[1], "k1").await.is_ok() {
+            return Err("the old password still signs in".into());
+        }
+        let again = sign_in(&server, &names[1], "new-key").await.map_err(err)?;
+        let data = again.account_data().await.map_err(err)?;
+        if data.keys.is_some() || data.public.is_some() || data.profile.is_some() {
+            return Err(format!("the old keys stayed: {data:?}"));
+        }
+        if !again.grants(cong).await.map_err(err)?.is_empty() {
+            return Err("the old grants stayed".into());
+        }
+        if !again.memberships().await.map_err(err)?.iter().any(|m| m.congregation == cong.to_hex() && m.role == "member") {
+            return Err("the membership was lost".into());
+        }
+        let resets = owner.resets(cong).await.map_err(err)?;
+        if !resets.iter().any(|(id, u, used)| *id == t.id() && *u == names[1] && *used) {
+            return Err(format!("the owner does not see the used link: {resets:?}"));
+        }
+        owner.delete_reset(&t.id()).await.map_err(err)?;
+        if !owner.resets(cong).await.map_err(err)?.is_empty() {
+            return Err("the link was not deleted".into());
+        }
+        Ok(())
+    })
+}

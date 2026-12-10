@@ -51,7 +51,8 @@ curl -sS -X POST "$H/sql" -H 'Accept: application/json' -H "Authorization: Beare
 - The app uses namespace `theo` and database `theo` unless an invite link names others.
 - Apply the file again after you update Theo Manager. Every statement uses `OVERWRITE`, so it
   upgrades in place, and existing rows get values for new fields. The app refuses a server whose
-  schema version it does not know.
+  schema version it does not know. It still works with version 4, without password links (an
+  administrator's link for a member who forgot their password needs version 5).
 - **Congregations per account.** Each account may create (own) up to 3 congregations; a
   congregation that is deleted or moved to a device frees its place. The limit is the database
   parameter `$max_congregations` at the top of the schema. To change it on your server, apply

@@ -8,12 +8,14 @@ use crate::service_meetings::SendStatus;
 use crate::state::use_app_state;
 use crate::Route;
 use dioxus::prelude::*;
-use theo_core::talks::{talks_text, OutgoingDraft, OutgoingTalk, Speaker};
+use theo_core::talks::{OutgoingDraft, OutgoingTalk, Speaker};
 use theo_i18n::tr;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 use theo_ui::*;
 
 const PAGE: &str = "meetings/outgoing";
+/// The talk choice for a talk without a number (its title is typed).
+const OTHER: &str = "other";
 
 fn this_month() -> Ym {
     let (y, m, _) = crate::prefs::today();
@@ -112,6 +114,8 @@ pub fn OutgoingPage() -> Element {
                             if let Some(n) = t.talk {
                                 let title = dir.talk_title(n).map(|x| format!(" · {x}")).unwrap_or_default();
                                 tags.push(Tag::new(format!("{}{title}", tr!("meetings-weekend-talk-number", number = n)), Tone::Info).with_icon(Icon::PublicTalk));
+                            } else if let Some(title) = &t.title {
+                                tags.push(Tag::new(title.clone(), Tone::Info).with_icon(Icon::PublicTalk));
                             }
                             if planner {
                                 tags.extend(status_tag(dir.outgoing_status(t)));
@@ -171,16 +175,40 @@ fn OutgoingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Elem
     let mut time = use_signal(|| existing.as_ref().and_then(|t| t.time.clone()).unwrap_or_default());
     let mut speaker = use_signal(|| existing.as_ref().map(|t| t.speaker.to_string()).unwrap_or_default());
     let mut congregation = use_signal(|| existing.as_ref().map(|t| t.congregation.to_string()).unwrap_or_default());
-    let mut talk = use_signal(|| existing.as_ref().and_then(|t| t.talk).map(|n| n.to_string()).unwrap_or_default());
+    // The talk: a number from the list, or OTHER with a title typed (a funeral or wedding talk).
+    let mut talk = use_signal(|| match existing.as_ref() {
+        Some(t) if t.talk.is_some() => t.talk.map(|n| n.to_string()).unwrap_or_default(),
+        Some(t) if t.title.is_some() => OTHER.to_string(),
+        _ => String::new(),
+    });
+    let mut custom_title = use_signal(|| existing.as_ref().and_then(|t| t.title.clone()).unwrap_or_default());
     let mut notes = use_signal(|| existing.as_ref().and_then(|t| t.notes.clone()).unwrap_or_default());
     let mut error = use_signal(|| None::<String>);
     let mut confirm_delete = use_signal(|| false);
 
     let number: Option<u16> = talk().trim().parse().ok();
-    let draft = OutgoingDraft { date: date(), time: time(), speaker: speaker().parse().ok(), congregation: congregation().parse().ok(), talk: number, notes: notes() };
+    let other = talk() == OTHER;
+    let draft = OutgoingDraft {
+        date: date(),
+        time: time(),
+        speaker: speaker().parse().ok(),
+        congregation: congregation().parse().ok(),
+        talk: number,
+        title: if other { custom_title() } else { String::new() },
+        notes: notes(),
+    };
     let warnings = dir.outgoing_draft_warnings(id, &draft);
-    let their_talks = draft.speaker.map(|p| dir.talks_of(Speaker::Local(p))).filter(|t| !t.is_empty()).map(|t| tr!("meetings-weekend-gives-talks", talks = talks_text(&t)));
-    let title_of_number = number.and_then(|n| dir.talk_title(n));
+    // His talks; all talks when he has no list yet. The current one stays (even if not in it).
+    let his: Vec<u16> = draft.speaker.map(|p| dir.talks_of(Speaker::Local(p)).into_iter().collect()).unwrap_or_default();
+    let mut listed: Vec<u16> = if his.is_empty() { dir.talk_numbers() } else { his.clone() };
+    if let Some(n) = number.filter(|n| !listed.contains(n)) {
+        listed.push(n);
+    }
+    let talk_options: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("meetings-outgoing-choose-talk")))
+        .chain(listed.into_iter().map(|n| SelectOption::new(n.to_string(), super::talks::talk_label(&dir, n))))
+        .chain(std::iter::once(SelectOption::new(OTHER, tr("meetings-outgoing-other-talk"))))
+        .collect();
+    let talk_help = if draft.speaker.is_some() && his.is_empty() { tr("meetings-outgoing-talk-no-list") } else { tr("meetings-outgoing-talk-help") };
 
     // The speakers with the privilege, and the current one even without it (so it shows).
     let mut speaker_ids = dir.outgoing_speakers();
@@ -195,16 +223,24 @@ fn OutgoingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Elem
     congs.sort_by_cached_key(|(_, n)| crate::people::fold(n));
     let no_congregations = congs.is_empty();
     let cong_options: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("meetings-outgoing-choose-congregation"))).chain(congs.into_iter().map(|(c, n)| SelectOption::new(c.to_string(), n))).collect();
-    let meeting_time = draft.congregation.and_then(|c| dir.other_congregation(c)).and_then(|c| c.meeting_time.clone());
+    let meeting_time = draft.congregation.and_then(|c| dir.other_congregation(c)).and_then(|c| c.meeting_label());
     let privilege = crate::privileges::Privilege::PublicTalkAway.label();
     let was_sent = existing.as_ref().is_some_and(|t| t.sent.is_some());
 
     let save = move |_| {
-        if !talk().trim().is_empty() && number.is_none() {
-            error.set(Some(tr!("meetings-error-not-talk-number", number = talk())));
+        if talk() == OTHER && custom_title().trim().is_empty() {
+            error.set(Some(tr("meetings-outgoing-enter-title")));
             return;
         }
-        let d = OutgoingDraft { date: date(), time: time(), speaker: speaker().parse().ok(), congregation: congregation().parse().ok(), talk: number, notes: notes() };
+        let d = OutgoingDraft {
+            date: date(),
+            time: time(),
+            speaker: speaker().parse().ok(),
+            congregation: congregation().parse().ok(),
+            talk: talk().trim().parse().ok(),
+            title: if talk() == OTHER { custom_title() } else { String::new() },
+            notes: notes(),
+        };
         match state.update_directory(|dir| dir.save_outgoing_talk(id, &d)) {
             Ok(_) => {
                 toaster.success(tr("meetings-outgoing-saved"));
@@ -251,13 +287,32 @@ fn OutgoingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Elem
                     Select { value: speaker(), options: speaker_options, onchange: move |v| { speaker.set(v); error.set(None); } }
                 }
                 Field { label: tr("meetings-outgoing-congregation"), required: true,
-                    Select { value: congregation(), options: cong_options, onchange: move |v| { congregation.set(v); error.set(None); } }
+                    Select {
+                        value: congregation(),
+                        options: cong_options,
+                        onchange: move |v: String| {
+                            // Their meeting day (in the week of the date) and time.
+                            let meeting = v.parse::<u32>().ok().and_then(|c| state.directory().other_congregation(c).map(|c| c.meeting()));
+                            if let Some((day, hour)) = meeting {
+                                if let Some(d) = day.and_then(|d| theo_core::talks::date_in_week(&date(), d)) {
+                                    date.set(d);
+                                }
+                                if let Some(h) = hour {
+                                    time.set(h);
+                                }
+                            }
+                            congregation.set(v);
+                            error.set(None);
+                        },
+                    }
                 }
-                Field { label: tr("meetings-weekend-talk-number-label"), help: their_talks.unwrap_or_else(|| tr("meetings-weekend-talk-number-help")),
-                    TextInput { kind: InputKind::Count, value: talk(), oninput: move |v| { talk.set(v); error.set(None); } }
+                Field { label: tr("meetings-outgoing-talk-label"), help: talk_help,
+                    Select { value: talk(), options: talk_options, onchange: move |v| { talk.set(v); error.set(None); } }
                 }
-                if let Some(title) = title_of_number {
-                    Text { tone: TextTone::Strong, "{title}" }
+                if other {
+                    Field { label: tr("meetings-outgoing-talk-title"), required: true, help: tr("meetings-outgoing-talk-title-help"),
+                        TextInput { value: custom_title(), oninput: move |v| { custom_title.set(v); error.set(None); } }
+                    }
                 }
                 for (i, text) in warnings.iter().enumerate() {
                     Alert { key: "{i}", tone: Tone::Warning, "{text}" }

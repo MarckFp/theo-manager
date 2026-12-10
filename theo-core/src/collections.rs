@@ -42,6 +42,7 @@ pub const COLLECTIONS: &[Collection] = &[
     // Elderly care (M-14): who is helped is personal, so with the people.
     c("care_kinds", PEOPLE),
     c("care_tasks", PEOPLE),
+    c("care_turns", PEOPLE),
     // Reports (M-10, M-11, My ministry).
     c("reports", REPORTS),
     c("aux_short_months", REPORTS),
@@ -103,6 +104,7 @@ pub fn label(collection: &str) -> String {
         "custom_tasks" => tr("settings-collection-custom-tasks"),
         "care_kinds" => tr("settings-collection-care-kinds"),
         "care_tasks" => tr("settings-collection-care-tasks"),
+        "care_turns" => tr("settings-collection-care-turns"),
         "reports" => tr("settings-collection-reports"),
         "aux_short_months" => tr("settings-collection-aux-short-months"),
         "aux_plans" => tr("settings-collection-aux-plans"),

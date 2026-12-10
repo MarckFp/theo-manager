@@ -34,3 +34,17 @@ pub async fn download_study(issue: &str, lang: &str) -> Result<theo_core::watcht
     let bytes = crate::platform::fetch_bytes(&url).await.map_err(|e| fail(theo_i18n::tr!("meetings-workbook-error-download", error = e.to_string()), Some(url.clone())))?;
     read_study_epub(&bytes, issue, lang).map_err(|e| fail(e, None))
 }
+
+/// The address of the official EPUB, from the first of `links` (addresses of the jw.org links
+/// service, see [`links_url`]) that has one. Browsers may ask the links service (it allows them),
+/// so the web build can offer the file even though it cannot download it.
+pub async fn epub_address(links: &[String], lang: &str) -> Option<String> {
+    for l in links {
+        if let Ok(bytes) = crate::platform::fetch_bytes(l).await
+            && let Some(url) = epub_url_from_links(&String::from_utf8_lossy(&bytes), lang)
+        {
+            return Some(url);
+        }
+    }
+    None
+}

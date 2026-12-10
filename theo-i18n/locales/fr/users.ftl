@@ -324,14 +324,12 @@ users-care-no-helper = Aucun aidant
 users-care-last = Dernière : { $date }
 users-care-helpers-list = Aidé par { $names }
 users-care-dialog-title = Aide
-users-care-dialog-description = Un type d’aide pour une personne : qui aide et quand.
+users-care-dialog-description = Un type d'aide pour une personne : quels jours, et qui peut aider.
 users-care-person = Personne aidée
 users-care-person-help = Quelqu’un de l’assemblée.
-users-care-scheduled = À dates fixes
-users-care-scheduled-help = Par exemple chaque jour de réunion, ou une visite toutes les deux semaines. Les aidants voient chaque fois dans Mes attributions.
 users-care-notes = Notes
 users-care-notes-help = Seulement des détails pratiques (adresse, quoi apporter). Pas d’informations de santé.
-users-care-helpers = Qui aide
+users-care-helpers = Seules ces personnes aident cette personne
 users-care-history = Visites et trajets
 users-care-history-empty = Aucun enregistré pour l’instant.
 users-care-visit-date = Jour
@@ -353,3 +351,73 @@ users-care-kind-placeholder = Par exemple : Courses
 users-care-kind-saved = Enregistré.
 users-care-kind-delete-title = Supprimer « { $name } » ?
 users-care-kind-delete-message = Possible seulement si aucune tâche ne l’utilise.
+users-care-helpers-none-for-kind = Personne ne donne encore ce type d'aide : choisissez les personnes ici, ou dans Types d'aide.
+users-care-helpers-from-kind = Aucune choisie : les tours sont remplis avec tous ceux qui donnent cette aide ({ $names }).
+users-care-days = Jours
+users-care-days-help = Les jours de chaque semaine où l'aide est nécessaire. Remplir le mois crée un tour pour chacun.
+users-care-time-help = Par exemple l'heure de départ. Facultatif.
+users-care-per-turn = Aides à chaque fois
+users-care-kind-helpers = Qui peut donner cette aide
+users-care-kind-helpers-help = { $count ->
+    [one] 1 personne choisie. Les tours sont remplis avec elles, à tour de rôle.
+   *[other] { $count } personnes choisies. Les tours sont remplis avec elles, à tour de rôle.
+}
+users-care-kind-helpers-count = { $count ->
+    [one] 1 aide
+   *[other] { $count } aides
+}
+users-care-tab-help = Aide
+users-care-tab-turns = Tours
+users-care-turn-add = Ajouter un tour
+users-care-turns-no-days = Aucune aide n'a encore de jours. Ouvrez une aide et choisissez ses jours d'abord.
+users-care-turns-filled-none = Aucun nouveau tour : chaque jour en a déjà un.
+users-care-turns-added = { $count ->
+    [one] 1 tour ajouté.
+   *[other] { $count } tours ajoutés.
+}
+users-care-turns-helpers-given = { $count ->
+    [one] 1 aide attribuée.
+   *[other] { $count } aides attribuées.
+}
+users-care-turns-left = { $count ->
+    [one] 1 place sans personne : tous sont absents ou aident déjà ce jour-là.
+   *[other] { $count } places sans personne : tous sont absents ou aident déjà ce jour-là.
+}
+users-care-turns-unassigned = Les aides du mois ont été retirées.
+users-care-turns-fill-assign-help = Un tour pour chaque jour de chaque aide, puis les aides à tour de rôle.
+users-care-turns-fill-help = Un tour pour chaque jour de chaque aide, sans aides.
+users-care-turns-assign = Attribuer les aides
+users-care-turns-assign-help = Les tours sans assez d'aides en reçoivent. Les aides choisies restent.
+users-care-turns-unassign = Retirer les aides
+users-care-turns-unassign-help = Chaque tour du mois perd ses aides. Les tours restent.
+users-care-turns-clear-help = Supprime tous les tours du mois.
+users-care-turns-send-message = Les aides voient leurs tours dans Mes attributions et reçoivent un avis de ce qui a changé.
+users-care-turns-clear-message = Tous les tours du mois sont supprimés. Ceux déjà envoyés restent visibles jusqu'au prochain envoi.
+users-care-turns-empty-planner = Choisissez les jours de chaque aide, puis utilisez Remplir le mois.
+users-care-turns-without = { $count ->
+    [one] 1 tour a encore besoin d'une aide.
+   *[other] { $count } tours ont encore besoin d'une aide.
+}
+users-care-turns-calendar-empty = Aucun tour ce mois-ci.
+users-care-turn-no-helper = Sans aide
+users-care-turn-title = Tour
+users-care-turn-description = { $count ->
+    [one] Une personne aide à chaque fois.
+   *[other] { $count } personnes aident à chaque fois.
+}
+users-care-turn-task = Aide
+users-care-turn-helpers = Qui aide
+users-care-turn-helpers-help = { $chosen } sur { $wanted } choisies. Les personnes qui peuvent donner cette aide viennent d'abord.
+users-care-turn-no-tasks = Ajoutez d'abord une aide.
+users-care-turn-saved = Tour enregistré.
+users-care-turn-deleted = Tour supprimé.
+users-care-turn-delete-title = Supprimer ce tour ?
+users-care-turn-delete-message = S'il a été envoyé, les aides le voient jusqu'au prochain envoi.
+users-care-turn-removed-help = Supprimé, mais les aides le voient jusqu'au prochain envoi.
+users-care-turn-changed-help = Modifié : les aides voient la dernière version envoyée jusqu'au prochain envoi.
+users-care-fit-busy = Aide déjà ce jour-là
+users-care-fit-not-listed = Ne fait pas partie des aides de cette aide
+users-reset-password-link = Envoyer un lien pour changer le mot de passe
+users-reset-password-help = Mot de passe oublié ? Un lien lui permet d'en choisir un nouveau en gardant son nom d'utilisateur. Il fonctionne une fois, pendant 3 jours.
+users-reset-link-ready = Lien de mot de passe prêt
+users-reset-link-text = Envoyez-le à cette personne seulement (quiconque l'a peut définir le mot de passe). Son accès revient de lui-même une fois connectée avec le nouveau mot de passe pendant que votre app est ouverte.

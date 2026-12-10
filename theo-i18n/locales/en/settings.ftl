@@ -372,3 +372,5 @@ settings-delete-congregation-local = All its people, plans and reports are remov
 settings-delete-congregation-cloud = All its people, plans and reports are removed from the server, for every member. This cannot be undone: export a backup first if you may need them.
 settings-delete-type-name = Type “{ $congregation }” to confirm
 settings-congregation-deleted = Congregation deleted.
+settings-collection-care-turns = Elderly care turns
+settings-log-reset-link = Password link made for { $name }

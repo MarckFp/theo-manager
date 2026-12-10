@@ -324,14 +324,12 @@ users-care-no-helper = Sin ayudante
 users-care-last = Última: { $date }
 users-care-helpers-list = Ayuda: { $names }
 users-care-dialog-title = Ayuda
-users-care-dialog-description = Un tipo de ayuda para una persona: quién ayuda y cuándo.
+users-care-dialog-description = Un tipo de ayuda para una persona: qué días y quién puede ayudar.
 users-care-person = A quién se ayuda
 users-care-person-help = Alguien de la congregación.
-users-care-scheduled = En días fijos
-users-care-scheduled-help = Por ejemplo cada día de reunión, o una visita cada dos semanas. Los ayudantes ven cada vez en Mis asignaciones.
 users-care-notes = Notas
 users-care-notes-help = Solo detalles prácticos (dirección, qué llevar). No anotes datos de salud.
-users-care-helpers = Quién ayuda
+users-care-helpers = Solo estas personas ayudan a esta persona
 users-care-history = Visitas y viajes
 users-care-history-empty = Aún no hay ninguno registrado.
 users-care-visit-date = Día
@@ -353,3 +351,73 @@ users-care-kind-placeholder = Por ejemplo: Compras
 users-care-kind-saved = Guardado.
 users-care-kind-delete-title = ¿Eliminar «{ $name }»?
 users-care-kind-delete-message = Solo es posible si ninguna tarea lo usa.
+users-care-helpers-none-for-kind = Nadie da aún este tipo de ayuda: elige las personas aquí o en Tipos de ayuda.
+users-care-helpers-from-kind = Ninguna elegida: los turnos se llenan con todos los que dan esta ayuda ({ $names }).
+users-care-days = Días
+users-care-days-help = Los días de cada semana en que se necesita la ayuda. Completar el mes crea un turno para cada uno.
+users-care-time-help = Por ejemplo, cuando sale el coche. Opcional.
+users-care-per-turn = Ayudantes cada vez
+users-care-kind-helpers = Quién puede dar esta ayuda
+users-care-kind-helpers-help = { $count ->
+    [one] 1 persona elegida. Los turnos se llenan con ellas, por turnos.
+   *[other] { $count } personas elegidas. Los turnos se llenan con ellas, por turnos.
+}
+users-care-kind-helpers-count = { $count ->
+    [one] 1 ayudante
+   *[other] { $count } ayudantes
+}
+users-care-tab-help = Ayuda
+users-care-tab-turns = Turnos
+users-care-turn-add = Añadir turno
+users-care-turns-no-days = Ninguna ayuda tiene días aún. Abre una ayuda y elige sus días primero.
+users-care-turns-filled-none = Ningún turno nuevo: cada día ya tiene uno.
+users-care-turns-added = { $count ->
+    [one] 1 turno añadido.
+   *[other] { $count } turnos añadidos.
+}
+users-care-turns-helpers-given = { $count ->
+    [one] 1 ayudante asignado.
+   *[other] { $count } ayudantes asignados.
+}
+users-care-turns-left = { $count ->
+    [one] 1 puesto sin nadie: todos están ausentes o ya ayudan ese día.
+   *[other] { $count } puestos sin nadie: todos están ausentes o ya ayudan ese día.
+}
+users-care-turns-unassigned = Se quitaron los ayudantes del mes.
+users-care-turns-fill-assign-help = Un turno para cada día de cada ayuda, luego ayudantes por turnos.
+users-care-turns-fill-help = Un turno para cada día de cada ayuda, sin ayudantes.
+users-care-turns-assign = Asignar ayudantes
+users-care-turns-assign-help = Los turnos sin suficientes ayudantes los reciben. Los elegidos se mantienen.
+users-care-turns-unassign = Quitar ayudantes
+users-care-turns-unassign-help = Todos los turnos del mes pierden sus ayudantes. Los turnos se mantienen.
+users-care-turns-clear-help = Borra todos los turnos del mes.
+users-care-turns-send-message = Los ayudantes ven sus turnos en Mis asignaciones y reciben un aviso de lo que cambió.
+users-care-turns-clear-message = Se borran todos los turnos del mes. Los ya enviados siguen visibles hasta que envíes otra vez.
+users-care-turns-empty-planner = Elige los días de cada ayuda y usa Completar el mes.
+users-care-turns-without = { $count ->
+    [one] 1 turno aún necesita un ayudante.
+   *[other] { $count } turnos aún necesitan un ayudante.
+}
+users-care-turns-calendar-empty = No hay turnos este mes.
+users-care-turn-no-helper = Sin ayudante
+users-care-turn-title = Turno
+users-care-turn-description = { $count ->
+    [one] Una persona ayuda cada vez.
+   *[other] { $count } personas ayudan cada vez.
+}
+users-care-turn-task = Ayuda
+users-care-turn-helpers = Quién ayuda
+users-care-turn-helpers-help = { $chosen } de { $wanted } elegidos. Primero las personas que pueden dar esta ayuda.
+users-care-turn-no-tasks = Añade una ayuda primero.
+users-care-turn-saved = Turno guardado.
+users-care-turn-deleted = Turno borrado.
+users-care-turn-delete-title = ¿Borrar este turno?
+users-care-turn-delete-message = Si se envió, los ayudantes lo siguen viendo hasta que envíes otra vez.
+users-care-turn-removed-help = Borrado, pero los ayudantes lo siguen viendo hasta que envíes otra vez.
+users-care-turn-changed-help = Cambiado: los ayudantes ven la última versión enviada hasta que envíes otra vez.
+users-care-fit-busy = Ya ayuda ese día
+users-care-fit-not-listed = No está entre quienes dan esta ayuda
+users-reset-password-link = Enviar enlace para cambiar la contraseña
+users-reset-password-help = ¿Olvidó su contraseña? Un enlace le permite elegir una nueva y conservar su nombre de usuario. Funciona una vez, durante 3 días.
+users-reset-link-ready = Enlace de contraseña listo
+users-reset-link-text = Envíaselo solo a esa persona (quien lo tenga puede poner la contraseña). Su acceso vuelve solo cuando haya entrado con la nueva contraseña mientras tu app esté abierta.

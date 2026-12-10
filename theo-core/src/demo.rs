@@ -264,15 +264,16 @@ pub fn demo_directory(size: usize) -> Directory {
 fn demo_talks(dir: &mut Directory) {
     use crate::talks::{OtherCongregationDraft, OutgoingDraft, VisitingSpeakerDraft};
     let congregations = [
-        ("Lakeside", "Sunday 10:00", "Sam Porter", "+1 555 0140", "talks.lakeside@example.org"),
-        ("Hillcrest", "Saturday 17:00", "Ian Brooks", "+1 555 0141", "talks.hillcrest@example.org"),
-        ("Old Town", "Sunday 12:30", "Leo Martin", "+1 555 0142", "talks.oldtown@example.org"),
+        ("Lakeside", "0", "10:00", "Sam Porter", "+1 555 0140", "talks.lakeside@example.org"),
+        ("Hillcrest", "6", "17:00", "Ian Brooks", "+1 555 0141", "talks.hillcrest@example.org"),
+        ("Old Town", "0", "12:30", "Leo Martin", "+1 555 0142", "talks.oldtown@example.org"),
     ];
     let mut ids = Vec::new();
-    for (name, time, coordinator, phone, email) in congregations {
+    for (name, day, time, coordinator, phone, email) in congregations {
         let d = OtherCongregationDraft {
             name: name.into(),
-            meeting_time: time.into(),
+            meeting_weekday: day.into(),
+            meeting_hour: time.into(),
             coordinator_name: coordinator.into(),
             coordinator_phone: phone.into(),
             coordinator_email: email.into(),
@@ -302,7 +303,7 @@ fn demo_talks(dir: &mut Directory) {
     for (i, speaker) in away.into_iter().enumerate() {
         let date = crate::events::add_days(&crate::midweek::monday_of(&today), 13 + 7 * i as i64).unwrap_or_else(|| today.clone());
         let talk = dir.talks_of(crate::talks::Speaker::Local(speaker)).into_iter().next();
-        let d = OutgoingDraft { date, time: "10:00".into(), speaker: Some(speaker), congregation: ids.get(i).copied(), talk, notes: String::new() };
+        let d = OutgoingDraft { date, time: "10:00".into(), speaker: Some(speaker), congregation: ids.get(i).copied(), talk, title: String::new(), notes: String::new() };
         if let Ok(id) = dir.save_outgoing_talk(None, &d) {
             dir.send_outgoing_talks(&[id]);
         }

@@ -78,8 +78,13 @@ pub struct OtherCongregation {
     pub number: Option<String>,
     /// The Kingdom Hall address.
     pub address: Option<String>,
-    /// When their weekend meeting is, as text ("Sunday 10:00").
+    /// When their weekend meeting was, as text ("Sunday 10:00"): older data. New data has
+    /// [`OtherCongregation::meeting_weekday`] and [`OtherCongregation::meeting_hour`].
     pub meeting_time: Option<String>,
+    /// The day of their weekend meeting: 0 = Sunday … 6 = Saturday.
+    pub meeting_weekday: Option<u8>,
+    /// The time of their weekend meeting, `HH:MM`.
+    pub meeting_hour: Option<String>,
     /// The public talk coordinator.
     pub coordinator_name: Option<String>,
     pub coordinator_phone: Option<String>,
@@ -115,8 +120,44 @@ pub struct OutgoingTalk {
     pub speaker: u32,
     pub congregation: u32,
     pub talk: Option<u16>,
+    /// A talk without a number (a funeral or wedding talk): its title. Not with `talk`.
+    pub title: Option<String>,
     pub notes: Option<String>,
     pub sent: Option<SentPlan>,
+}
+
+impl OtherCongregation {
+    /// The day and time of their weekend meeting: the fields, else read from the older text
+    /// (a `HH:MM` in it, and an English weekday name).
+    pub fn meeting(&self) -> (Option<u8>, Option<String>) {
+        if self.meeting_weekday.is_some() || self.meeting_hour.is_some() {
+            return (self.meeting_weekday, self.meeting_hour.clone());
+        }
+        let Some(text) = self.meeting_time.as_deref() else { return (None, None) };
+        let hour = text.split_whitespace().find(|w| crate::midweek::minutes_of(w).is_some()).map(String::from);
+        let lower = text.to_lowercase();
+        let day = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].iter().position(|d| lower.contains(d)).and_then(|i| u8::try_from(i).ok());
+        (day, hour)
+    }
+
+    /// Their weekend meeting as text ("Sunday 10:00"), in the language in use.
+    pub fn meeting_label(&self) -> Option<String> {
+        match self.meeting() {
+            (Some(d), Some(h)) => Some(format!("{} {h}", crate::service_meetings::weekday_label(d))),
+            (Some(d), None) => Some(crate::service_meetings::weekday_label(d)),
+            (None, Some(h)) => Some(h),
+            (None, None) => self.meeting_time.clone(),
+        }
+    }
+}
+
+/// The date of `weekday` (0 = Sunday … 6 = Saturday) in the week (Monday to Sunday) of `date`.
+pub fn date_in_week(date: &str, weekday: u8) -> Option<String> {
+    crate::people::parse_date(date)?;
+    let monday = crate::midweek::monday_of(date);
+    // Monday is 0 days after Monday … Sunday 6.
+    let offset = (i64::from(weekday) + 6) % 7;
+    crate::events::add_days(&monday, offset)
 }
 
 /// The other-congregation form. Text as typed.
@@ -125,7 +166,9 @@ pub struct OtherCongregationDraft {
     pub name: String,
     pub number: String,
     pub address: String,
-    pub meeting_time: String,
+    /// 0 = Sunday … 6 = Saturday; empty: not known.
+    pub meeting_weekday: String,
+    pub meeting_hour: String,
     pub coordinator_name: String,
     pub coordinator_phone: String,
     pub coordinator_email: String,
@@ -153,6 +196,8 @@ pub struct OutgoingDraft {
     pub speaker: Option<u32>,
     pub congregation: Option<u32>,
     pub talk: Option<u16>,
+    /// A talk without a number (funeral, wedding): its title, used when `talk` is None.
+    pub title: String,
     pub notes: String,
 }
 
@@ -211,13 +256,19 @@ impl Directory {
         if let Some(e) = opt(&d.coordinator_email).filter(|e| !e.contains('@')) {
             return Err(theo_i18n::tr!("meetings-error-not-email", email = e));
         }
+        if opt(&d.meeting_hour).is_some_and(|t| crate::midweek::minutes_of(&t).is_none()) {
+            return Err(tr("meetings-error-time"));
+        }
         let new_id = id.unwrap_or_else(|| self.other_congregations.iter().map(|c| c.id).max().unwrap_or(0) + 1);
         let c = OtherCongregation {
             id: new_id,
             name: name.into(),
             number: opt(&d.number),
             address: opt(&d.address),
-            meeting_time: opt(&d.meeting_time),
+            // The day and time replace the older text.
+            meeting_time: None,
+            meeting_weekday: d.meeting_weekday.trim().parse::<u8>().ok().filter(|d| *d <= 6),
+            meeting_hour: opt(&d.meeting_hour),
             coordinator_name: opt(&d.coordinator_name),
             coordinator_phone: opt(&d.coordinator_phone),
             coordinator_email: opt(&d.coordinator_email),
@@ -420,7 +471,8 @@ impl Directory {
         }
         let new_id = id.unwrap_or_else(|| self.outgoing_talks.iter().map(|t| t.id).max().unwrap_or(0) + 1);
         let sent = self.outgoing_talk(new_id).and_then(|t| t.sent.clone());
-        let t = OutgoingTalk { id: new_id, date: d.date.trim().into(), time, speaker, congregation, talk: d.talk, notes: opt(&d.notes), sent };
+        let title = if d.talk.is_some() { None } else { opt(&d.title) };
+        let t = OutgoingTalk { id: new_id, date: d.date.trim().into(), time, speaker, congregation, talk: d.talk, title, notes: opt(&d.notes), sent };
         match self.outgoing_talks.iter_mut().find(|x| x.id == new_id) {
             Some(slot) => *slot = t,
             None => self.outgoing_talks.push(t),
@@ -468,7 +520,7 @@ impl Directory {
         let (Some(speaker), Some(_)) = (d.speaker, crate::people::parse_date(d.date.trim())) else {
             return Vec::new();
         };
-        let t = OutgoingTalk { id: id.unwrap_or(0), date: d.date.trim().into(), time: opt(&d.time), speaker, congregation: d.congregation.unwrap_or(0), talk: d.talk, notes: None, sent: None };
+        let t = OutgoingTalk { id: id.unwrap_or(0), date: d.date.trim().into(), time: opt(&d.time), speaker, congregation: d.congregation.unwrap_or(0), talk: d.talk, title: None, notes: None, sent: None };
         self.outgoing_warnings(&t)
     }
 
@@ -479,7 +531,9 @@ impl Directory {
 
     fn outgoing_title(&self, t: &OutgoingTalk) -> String {
         let cong = self.other_congregation(t.congregation).map(|c| c.name.clone()).unwrap_or_default();
-        match (&t.time, t.talk) {
+        // A numbered talk, or one with only a title (funeral, wedding).
+        let talk = t.talk.map(|n| n.to_string()).or_else(|| t.title.as_ref().map(|x| format!("“{x}”")));
+        match (&t.time, talk) {
             (Some(time), Some(n)) => theo_i18n::tr!("meetings-outgoing-title-time-talk", congregation = cong, time = time, number = n),
             (Some(time), None) => theo_i18n::tr!("meetings-outgoing-title-time", congregation = cong, time = time),
             (None, Some(n)) => theo_i18n::tr!("meetings-outgoing-title-talk", congregation = cong, number = n),
@@ -588,7 +642,7 @@ mod tests {
     fn outgoing_talks_are_checked_and_sent_to_the_speaker() {
         let (mut d, lake) = setup();
         let speaker = d.people.iter().find(|p| p.privileges.contains(&Privilege::PublicTalkAway)).map(|p| p.id).unwrap_or(0);
-        let draft = OutgoingDraft { date: "2026-12-06".into(), time: "10:00".into(), speaker: Some(speaker), congregation: Some(lake), talk: Some(12), notes: String::new() };
+        let draft = OutgoingDraft { date: "2026-12-06".into(), time: "10:00".into(), speaker: Some(speaker), congregation: Some(lake), talk: Some(12), title: String::new(), notes: String::new() };
         let id = d.save_outgoing_talk(None, &draft).unwrap_or(0);
         assert!(d.save_outgoing_talk(None, &OutgoingDraft { time: "ten".into(), ..draft.clone() }).is_err());
         assert!(d.save_outgoing_talk(None, &OutgoingDraft { congregation: None, ..draft.clone() }).is_err());
@@ -606,5 +660,27 @@ mod tests {
         d.mark_notices_seen(speaker);
         d.delete_outgoing_talk(id);
         assert_eq!(d.my_notices(speaker).first().map(|n| n.kind), Some(NoticeKind::Cancelled));
+    }
+
+    #[test]
+    fn congregations_keep_their_meeting_day_and_outgoing_talks_can_have_a_title() {
+        let (mut d, _) = setup();
+        let hill = d.save_other_congregation(None, &OtherCongregationDraft { name: "Hill".into(), meeting_weekday: "6".into(), meeting_hour: "17:30".into(), ..Default::default() }).unwrap_or(0);
+        assert_eq!(d.other_congregation(hill).map(OtherCongregation::meeting), Some((Some(6), Some("17:30".into()))));
+        assert!(d.save_other_congregation(None, &OtherCongregationDraft { name: "Vale".into(), meeting_hour: "late".into(), ..Default::default() }).is_err());
+        // Older data: the day and time read from the text.
+        let old = OtherCongregation { meeting_time: Some("Sunday 10:00".into()), ..Default::default() };
+        assert_eq!(old.meeting(), (Some(0), Some("10:00".into())));
+        // Saturday and Sunday of the week of Wednesday 2026-12-09.
+        assert_eq!(date_in_week("2026-12-09", 6).as_deref(), Some("2026-12-12"));
+        assert_eq!(date_in_week("2026-12-09", 0).as_deref(), Some("2026-12-13"));
+        assert_eq!(date_in_week("2026-12-14", 1).as_deref(), Some("2026-12-14"));
+        let speaker = d.people.iter().find(|p| p.privileges.contains(&Privilege::PublicTalkAway)).map(|p| p.id).unwrap_or(0);
+        let draft = OutgoingDraft { date: "2026-12-12".into(), time: "17:30".into(), speaker: Some(speaker), congregation: Some(hill), talk: None, title: "Funeral talk".into(), notes: String::new() };
+        let id = d.save_outgoing_talk(None, &draft).unwrap_or(0);
+        assert_eq!(d.outgoing_talk(id).and_then(|t| t.title.clone()).as_deref(), Some("Funeral talk"));
+        // A number wins over a title.
+        let id2 = d.save_outgoing_talk(None, &OutgoingDraft { talk: Some(12), date: "2026-12-19".into(), ..draft }).unwrap_or(0);
+        assert_eq!(d.outgoing_talk(id2).map(|t| (t.talk, t.title.clone())), Some((Some(12), None)));
     }
 }

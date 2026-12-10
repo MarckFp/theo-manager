@@ -100,6 +100,9 @@ mod routes {
         /// Join a Cloud congregation with an invite link (5.6); the invite is in the fragment.
         #[route("/join")]
         Join {},
+        /// Set a new password with a password link (D-93); the link is in the fragment.
+        #[route("/reset")]
+        ResetPassword {},
         #[route("/congregations/new")]
         NewCongregation {},
         #[nest("/app")]

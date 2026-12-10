@@ -372,3 +372,5 @@ settings-delete-congregation-local = Todas sus personas, programas e informes se
 settings-delete-congregation-cloud = Todas sus personas, programas e informes se borran del servidor, para todos los miembros. No se puede deshacer: exporta antes una copia de seguridad si puedes necesitarlos.
 settings-delete-type-name = Escribe «{ $congregation }» para confirmar
 settings-congregation-deleted = Congregación eliminada.
+settings-collection-care-turns = Turnos de ayuda a mayores
+settings-log-reset-link = Enlace de contraseña creado para { $name }

@@ -324,14 +324,12 @@ users-care-no-helper = Kein Helfer
 users-care-last = Zuletzt: { $date }
 users-care-helpers-list = Hilfe von { $names }
 users-care-dialog-title = Hilfe
-users-care-dialog-description = Eine Art der Hilfe für eine Person: wer hilft und wann.
+users-care-dialog-description = Eine Art von Hilfe für eine Person: an welchen Tagen und wer helfen kann.
 users-care-person = Wem geholfen wird
 users-care-person-help = Jemand aus der Versammlung.
-users-care-scheduled = An festen Tagen
-users-care-scheduled-help = Zum Beispiel an jedem Zusammenkunftstag oder ein Besuch alle zwei Wochen. Helfer sehen jeden Termin unter Meine Aufgaben.
 users-care-notes = Notizen
 users-care-notes-help = Nur Praktisches (Adresse, was mitzubringen ist). Keine Gesundheitsangaben.
-users-care-helpers = Wer hilft
+users-care-helpers = Nur diese Personen helfen dieser Person
 users-care-history = Besuche und Fahrten
 users-care-history-empty = Noch keine eingetragen.
 users-care-visit-date = Tag
@@ -353,3 +351,73 @@ users-care-kind-placeholder = Zum Beispiel: Einkaufen
 users-care-kind-saved = Gespeichert.
 users-care-kind-delete-title = „{ $name }“ löschen?
 users-care-kind-delete-message = Nur möglich, wenn keine Aufgabe sie verwendet.
+users-care-helpers-none-for-kind = Noch niemand gibt diese Hilfe: Wähle die Personen hier oder unter Arten der Hilfe.
+users-care-helpers-from-kind = Niemand gewählt: Die Einsätze werden mit allen gefüllt, die diese Hilfe geben ({ $names }).
+users-care-days = Tage
+users-care-days-help = Die Wochentage, an denen die Hilfe gebraucht wird. Monat füllen legt für jeden einen Einsatz an.
+users-care-time-help = Zum Beispiel, wann die Fahrt losgeht. Optional.
+users-care-per-turn = Helfer pro Einsatz
+users-care-kind-helpers = Wer diese Hilfe geben kann
+users-care-kind-helpers-help = { $count ->
+    [one] 1 Person gewählt. Die Einsätze werden reihum mit ihnen gefüllt.
+   *[other] { $count } Personen gewählt. Die Einsätze werden reihum mit ihnen gefüllt.
+}
+users-care-kind-helpers-count = { $count ->
+    [one] 1 Helfer
+   *[other] { $count } Helfer
+}
+users-care-tab-help = Hilfe
+users-care-tab-turns = Einsätze
+users-care-turn-add = Einsatz hinzufügen
+users-care-turns-no-days = Noch keine Hilfe hat Tage. Öffne eine Hilfe und wähle zuerst ihre Tage.
+users-care-turns-filled-none = Keine neuen Einsätze: Jeder Tag hat schon einen.
+users-care-turns-added = { $count ->
+    [one] 1 Einsatz hinzugefügt.
+   *[other] { $count } Einsätze hinzugefügt.
+}
+users-care-turns-helpers-given = { $count ->
+    [one] 1 Helfer eingeteilt.
+   *[other] { $count } Helfer eingeteilt.
+}
+users-care-turns-left = { $count ->
+    [one] 1 Platz ist leer: Alle sind abwesend oder helfen an dem Tag schon.
+   *[other] { $count } Plätze sind leer: Alle sind abwesend oder helfen an dem Tag schon.
+}
+users-care-turns-unassigned = Die Helfer des Monats wurden entfernt.
+users-care-turns-fill-assign-help = Ein Einsatz für jeden Tag jeder Hilfe, dann Helfer reihum.
+users-care-turns-fill-help = Ein Einsatz für jeden Tag jeder Hilfe, ohne Helfer.
+users-care-turns-assign = Helfer einteilen
+users-care-turns-assign-help = Einsätze ohne genug Helfer bekommen welche. Gewählte Helfer bleiben.
+users-care-turns-unassign = Helfer entfernen
+users-care-turns-unassign-help = Alle Einsätze des Monats verlieren ihre Helfer. Die Einsätze bleiben.
+users-care-turns-clear-help = Löscht alle Einsätze des Monats.
+users-care-turns-send-message = Die Helfer sehen ihre Einsätze unter Meine Aufgaben und bekommen einen Hinweis auf Änderungen.
+users-care-turns-clear-message = Alle Einsätze des Monats werden gelöscht. Schon gesendete bleiben sichtbar, bis du wieder sendest.
+users-care-turns-empty-planner = Wähle die Tage jeder Hilfe und nutze dann Monat füllen.
+users-care-turns-without = { $count ->
+    [one] 1 Einsatz braucht noch einen Helfer.
+   *[other] { $count } Einsätze brauchen noch einen Helfer.
+}
+users-care-turns-calendar-empty = Keine Einsätze in diesem Monat.
+users-care-turn-no-helper = Kein Helfer
+users-care-turn-title = Einsatz
+users-care-turn-description = { $count ->
+    [one] Eine Person hilft jedes Mal.
+   *[other] { $count } Personen helfen jedes Mal.
+}
+users-care-turn-task = Hilfe
+users-care-turn-helpers = Wer hilft
+users-care-turn-helpers-help = { $chosen } von { $wanted } gewählt. Wer diese Hilfe geben kann, steht oben.
+users-care-turn-no-tasks = Füge zuerst eine Hilfe hinzu.
+users-care-turn-saved = Einsatz gespeichert.
+users-care-turn-deleted = Einsatz gelöscht.
+users-care-turn-delete-title = Diesen Einsatz löschen?
+users-care-turn-delete-message = Wenn er gesendet wurde, sehen die Helfer ihn, bis du wieder sendest.
+users-care-turn-removed-help = Gelöscht, aber die Helfer sehen ihn, bis du wieder sendest.
+users-care-turn-changed-help = Geändert: Die Helfer sehen die zuletzt gesendete Fassung, bis du wieder sendest.
+users-care-fit-busy = Hilft an dem Tag schon
+users-care-fit-not-listed = Nicht unter den Helfern dieser Hilfe
+users-reset-password-link = Link zum Ändern des Passworts senden
+users-reset-password-help = Passwort vergessen? Mit einem Link wählt die Person ein neues und behält ihren Benutzernamen. Er funktioniert einmal, 3 Tage lang.
+users-reset-link-ready = Passwort-Link bereit
+users-reset-link-text = Schick ihn nur dieser Person (wer ihn hat, kann das Passwort setzen). Ihr Zugang kommt von selbst zurück, sobald sie sich mit dem neuen Passwort angemeldet hat, während deine App offen ist.

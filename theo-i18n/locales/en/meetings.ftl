@@ -73,8 +73,6 @@ meetings-fill-done = { $filled ->
 }
 meetings-cleared = Assignments cleared.
 meetings-getting-plan = Getting the plan…
-meetings-refresh-plan = Refresh plan
-meetings-get-plan = Get the plan
 meetings-autofill = Autofill
 meetings-fill-month = Fill the month
 meetings-fill-week = Fill this week
@@ -84,8 +82,6 @@ meetings-clear-week = Clear this week
 meetings-clear-help = Empty every place
 meetings-send = Send
 meetings-send-count = Send ({ $count })
-meetings-getting-plan-title = Getting the meeting plan…
-meetings-getting-plan-help = The workbook is downloaded from jw.org and read on this device.
 meetings-send-month-title = Send { $month }?
 meetings-send-week-title = Send this week?
 meetings-send-message = Everyone who can see the midweek meeting sees the assignments as they are now, and only the people whose parts are new, changed or removed get a notice.
@@ -99,14 +95,6 @@ meetings-aux-classroom-help = A second hall for the Bible reading and the studen
 ## Workbook
 
 meetings-workbook-week-missing = This week is not in the workbooks yet.
-meetings-file-needed-title = Get the workbook in two steps
-meetings-file-needed-help = { $reason } Download the official file from jw.org, then choose it here. It is read on this device only.
-meetings-file-download = 1. Download from jw.org
-meetings-file-choose = 2. Choose the file
-meetings-workbook-read = { $count ->
-    [one] Workbook read: 1 week.
-   *[other] Workbook read: { $count } weeks.
-}
 meetings-workbook-not-on-device = Workbook not on this device
 meetings-workbook-error-invalid = The file is not a valid EPUB.
 meetings-workbook-error-too-big = The file is too big for a workbook.
@@ -122,7 +110,7 @@ meetings-workbook-error-download = The workbook could not be downloaded: { $erro
 
 meetings-away-that-day = Away that day
 meetings-no-plan = No plan for this week yet
-meetings-no-plan-help-planner = The workbook is fetched by itself when it is available. You can also plan the week by hand.
+meetings-no-plan-help-planner = Get the workbook above, or plan the week by hand.
 meetings-no-plan-help = It appears here when the planners have made it.
 meetings-plan-by-hand = Plan this week by hand
 meetings-not-sent-yet = Not sent yet
@@ -413,19 +401,12 @@ meetings-weekend-export-title = Export the weekend meeting
 meetings-weekend-export-help = Every meeting of the chosen months, one line per meeting, with the talk and who has each place.
 meetings-weekend-study-not-found = No study articles were found in this file.
 meetings-talk-number-title = No. { $number } · { $title }
-meetings-weekend-study-get = Get study articles
 meetings-weekend-study-getting = Getting the study articles…
 meetings-weekend-study-updated = { $count ->
     [one] 1 week with its study.
    *[other] { $count } weeks with their study.
 }
-meetings-weekend-study-read = { $count ->
-    [one] 1 study article read.
-   *[other] { $count } study articles read.
-}
 meetings-weekend-study-not-available = The study edition is not available for this week yet.
-meetings-weekend-study-file-title = Get the study edition by hand
-meetings-weekend-study-file-help = The browser could not download it ({ $reason }). Download the Watchtower study edition, then choose the file: its study articles and songs are read on this device.
 meetings-weekend-main-conductor = Main Watchtower conductor
 meetings-weekend-main-conductor-help = He conducts every week; the others with the privilege are auxiliary (when he is away or busy).
 meetings-weekend-no-main-conductor = None (take turns)
@@ -489,7 +470,7 @@ meetings-speakers-no-local = No brother has the public talk privilege yet. Give 
 meetings-speakers-local-help = Brothers with the public talk privilege. Choose one to set the talks he gives.
 meetings-speakers-local-dialog-help = The talks this brother gives. The weekend meeting and outgoing talks warn when another is chosen.
 meetings-speakers-talks = Talks he gives
-meetings-speakers-talks-help = Numbers, with ranges: 1, 5, 12-14.
+meetings-speakers-talks-help = Choose from the list; each talk shows as a tag. × takes one off.
 meetings-speakers-visiting = Visiting speakers
 meetings-speakers-visiting-one = Visiting speaker
 meetings-speakers-visiting-help = A speaker of another congregation who comes to give talks here.
@@ -507,7 +488,7 @@ meetings-congregations-empty-help = Add the congregations your speakers visit an
 meetings-congregations-dialog-help = Where visiting speakers come from and where local speakers go. Nothing here is shared with that congregation.
 meetings-congregations-number = Congregation number
 meetings-congregations-meeting-time = Weekend meeting
-meetings-congregations-meeting-time-help = As text, for example “Sunday 10:00”.
+meetings-congregations-meeting-time-help = Day and time: an outgoing talk to them gets them.
 meetings-congregations-coordinator = Public talk coordinator
 meetings-congregations-coordinator-is = Coordinator: { $name }
 meetings-congregations-speakers = { $count ->
@@ -522,3 +503,32 @@ meetings-congregations-saved = Congregation saved.
 meetings-congregations-delete-title = Delete { $name }?
 meetings-congregations-delete-message = Only possible while no visiting speaker or outgoing talk belongs to it.
 meetings-congregations-deleted = Congregation deleted.
+meetings-speakers-add-talk = Add a talk…
+meetings-congregations-meeting-day = Weekend meeting
+meetings-outgoing-talk-label = Talk
+meetings-outgoing-choose-talk = Choose a talk
+meetings-outgoing-other-talk = Other talk (type its title)…
+meetings-outgoing-talk-help = The talks he gives (Public talks › Speakers).
+meetings-outgoing-talk-no-list = He has no list of talks yet (Public talks › Speakers): all talks are shown.
+meetings-outgoing-talk-title = Title of the talk
+meetings-outgoing-talk-title-help = A talk without a number, for example a funeral or a wedding talk.
+meetings-outgoing-enter-title = Type the title of the talk.
+meetings-refresh-workbook = Refresh workbook
+meetings-source-title = Get this week's workbook
+meetings-source-refresh-title = Refresh this week from the workbook
+meetings-source-help = Download the official file from jw.org and upload it here. It is read on this device only.
+meetings-source-missing-help = This week is planned, but the workbook text is not on this device. Download the file from jw.org and upload it.
+meetings-source-refresh-help = Only this week changes: its parts follow the workbook and the assignments stay. Download the file from jw.org and upload it.
+meetings-source-obtain = Obtain from the web
+meetings-source-download = Download from jw.org
+meetings-source-upload = Upload file
+meetings-workbook-on-device = The workbook is now on this device.
+meetings-workbook-file-other-weeks = This file does not have the shown week. Choose the workbook of this week.
+meetings-weekend-study-refresh = Refresh study
+meetings-weekend-source-title = Get this week's study edition
+meetings-weekend-source-refresh-title = Refresh this week from the study edition
+meetings-weekend-source-help = The Watchtower study edition gives the study article and its songs. Download the official file from jw.org and upload it here. It is read on this device only.
+meetings-weekend-source-missing-help = This week has its study article, but its title is not on this device. Download the study edition from jw.org and upload it.
+meetings-weekend-source-refresh-help = Only this week changes: its study article and songs follow the edition, the opening song and the assignments stay. Download the file from jw.org and upload it.
+meetings-weekend-study-on-device = The study edition is now on this device.
+meetings-weekend-study-file-other-weeks = This file does not have the shown week. Choose the study edition of this week.

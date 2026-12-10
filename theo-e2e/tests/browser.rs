@@ -425,6 +425,54 @@ fn a_member_sees_and_changes_only_what_their_permissions_allow() -> Result<(), S
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));
     }
+    drop(b);
+
+    // Bob forgot his password: the owner sends him a password link (D-93). He chooses a new one
+    // on another device, keeps his username, and gets his congregation back from the owner's app.
+    a.go(&format!("/app/users/all/{bob}"))?;
+    a.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'Send change password link')", 30)?;
+    a.click("Send change password link")?;
+    a.wait("[...document.querySelectorAll('code')].some(c => c.innerText.includes('/reset#'))", 60)
+        .map_err(|e| format!("no password link: {e} {:?}", a.eval("document.body.innerText.slice(0, 2000)")))?;
+    let reset = a.eval("[...document.querySelectorAll('code')].map(c => c.innerText).find(t => t.includes('/reset#'))")?.as_str().unwrap_or_default().to_string();
+    if !reset.starts_with(&url) || !reset.contains(&format!("u={member}")) {
+        return Err(format!("the password link {reset:?} is not for {member} at {url:?}"));
+    }
+    let new_password = "Another-Staple-Horse-7";
+    let mut c = Browser::launch("en-US")?;
+    c.open(&reset)?;
+    c.wait("document.querySelectorAll('form input[type=password]').length >= 2", 90)?;
+    if c.eval(&format!("document.body.innerText.includes({member:?})"))?.as_bool() != Some(true) {
+        return Err("the reset page does not name the account".into());
+    }
+    // The link, the name, the password and its repetition.
+    c.type_into("form input", 1, "Bob Member")?;
+    c.type_into("form input[type=password]", 0, new_password)?;
+    c.type_into("form input[type=password]", 1, new_password)?;
+    submit_until(&mut c, "location.pathname.startsWith('/unlock') || location.pathname.startsWith('/app')", 120)?;
+    // The owner's app grants his keys again (once a minute); until then the congregation does not open.
+    let mut back = false;
+    for _ in 0..12 {
+        if c.eval("location.pathname.startsWith('/unlock')")?.as_bool() == Some(true) {
+            c.wait("!!document.querySelector('form button[type=submit]')", 30)?;
+            c.eval("(() => { const s = document.querySelector('form input[type=checkbox]:checked'); if (s) s.click(); return true; })()")?;
+            c.submit()?;
+        }
+        if c.wait("location.pathname.startsWith('/app')", 10).is_ok() {
+            c.go("/app/users/all")?;
+            if c.wait("document.querySelector('main').innerText.includes('Olga Owner')", 15).is_ok() {
+                back = true;
+                break;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+    if !back {
+        return Err(format!("the member did not get his congregation back after the new password: {:?}", c.eval("document.body.innerText.slice(0, 1500)")));
+    }
+    if !c.errors.is_empty() {
+        return Err(format!("JavaScript errors after the reset: {:?}", c.errors));
+    }
     Ok(())
 }
 
@@ -479,7 +527,8 @@ fn an_export_file_starts_a_new_congregation() -> Result<(), String> {
     Ok(())
 }
 
-/// Elderly care: help planned for one person shows on the page.
+/// Elderly care: help planned for one person on Fridays, with one helper, gives that helper a turn
+/// every Friday of the month (Fill and assign).
 #[test]
 fn elderly_care_plans_help_for_a_person() -> Result<(), String> {
     let Some(url) = site() else { return Ok(()) };
@@ -498,9 +547,23 @@ fn elderly_care_plans_help_for_a_person() -> Result<(), String> {
     if name.is_empty() {
         return Err("no person to choose".into());
     }
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Friday').click(); true")?;
+    // One helper: the first person of the list (not "Select all").
+    let helper = b
+        .eval("(() => { const i = [...document.querySelectorAll('[role=dialog] input[type=checkbox]')].find(i => !(i.closest('label') || i.parentElement).innerText.includes('Select all')); i.click(); return (i.closest('label') || i.parentElement).innerText.split('\\n').map(l => l.trim()).find(l => l.includes(' ')) || ''; })()")?
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
     b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
     b.wait(&format!("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes({name:?})"), 10)
         .map_err(|e| format!("the help for {name} is not on the page: {e}"))?;
+    // The turns of next month: one for each Friday, all with the helper.
+    b.click("Turns")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'Fill month')", 10)?;
+    b.click("Fill month")?;
+    b.click("Fill and assign")?;
+    b.wait(&format!("document.querySelector('main').innerText.includes({helper:?})"), 10)
+        .map_err(|e| format!("no turns for {helper} helping {name}: {e}"))?;
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));
     }
@@ -521,6 +584,9 @@ fn an_outgoing_talk_is_planned_for_a_new_congregation() -> Result<(), String> {
     b.click("Add a congregation")?;
     b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
     b.type_into("[role=dialog] input", 0, "Eastside Test")?;
+    // Their meeting: Saturday at 18:00.
+    b.eval("(() => { const s = document.querySelector('[role=dialog] select'); s.value = '6'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
+    b.type_into("[role=dialog] input[type=time]", 0, "18:00")?;
     b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
     b.wait("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Eastside Test')", 10)
         .map_err(|e| format!("the congregation is not listed: {e}"))?;
@@ -537,8 +603,16 @@ fn an_outgoing_talk_is_planned_for_a_new_congregation() -> Result<(), String> {
         .to_string();
     b.eval("(() => { const s = document.querySelectorAll('[role=dialog] select')[1]; const o = [...s.options].find(o => o.text === 'Eastside Test'); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
     std::thread::sleep(std::time::Duration::from_millis(300));
+    // Their meeting time is filled in, and the date moves to their Saturday.
+    b.wait("document.querySelector('[role=dialog] input[type=time]').value === '18:00'", 5).map_err(|e| format!("their meeting time was not filled in: {e}"))?;
+    b.wait("new Date(document.querySelector('[role=dialog] input[type=date]').value + 'T12:00').getDay() === 6", 5).map_err(|e| format!("the date is not their meeting day: {e}"))?;
+    // A talk without a number: its title.
+    b.eval("(() => { const s = document.querySelectorAll('[role=dialog] select')[2]; s.value = 'other'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
+    b.wait("document.querySelectorAll('[role=dialog] input[type=text], [role=dialog] input:not([type])').length > 0", 5)?;
+    b.eval("(() => { const i = [...document.querySelectorAll('[role=dialog] input')].find(i => !['date', 'time'].includes(i.type)); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Funeral talk'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()")?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
     b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
-    b.wait(&format!("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Eastside Test') && document.querySelector('main').innerText.includes({speaker:?})"), 10)
+    b.wait(&format!("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Eastside Test') && document.querySelector('main').innerText.includes({speaker:?}) && document.querySelector('main').innerText.includes('Funeral talk')"), 10)
         .map_err(|e| format!("the outgoing talk of {speaker} is not listed: {e}"))?;
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));

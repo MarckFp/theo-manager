@@ -856,6 +856,7 @@ fn PersonEditor(id: Option<u32>) -> Element {
                                     _ => None,
                                 },
                                 can_remove: manages && !is_me && !dir.is_owner(p.id),
+                                can_reset: manages && !is_me && !dir.is_owner(p.id),
                                 on_remove: move |_| {
                                     let Some(n) = id else { return };
                                     remove_error.set(None);
@@ -1249,11 +1250,29 @@ fn AccountCard(
     /// (expired, expiry date) of an open invite, when the server was asked.
     invite_expires: Option<(bool, String)>,
     can_remove: bool,
+    /// May send a password link (managers, for someone else's account; the server allows it only
+    /// for a member account of this congregation only, D-93).
+    can_reset: bool,
     on_invite: EventHandler<()>,
     on_revoke: EventHandler<()>,
     on_remove: EventHandler<()>,
 ) -> Element {
     let navigator = navigator();
+    let mut state = crate::state::use_app_state();
+    let toaster = use_toaster();
+    let mut reset_link = use_signal(|| None::<String>);
+    let mut reset_busy = use_signal(|| false);
+    let make_reset = move |_| {
+        reset_busy.set(true);
+        spawn(async move {
+            let result = state.create_reset_link(person).await;
+            reset_busy.set(false);
+            match result {
+                Ok(link) => reset_link.set(Some(link)),
+                Err(e) => toaster.error(e),
+            }
+        });
+    };
     rsx! {
         Card { title: tr("users-account"), icon: Icon::Key,
             match account {
@@ -1290,9 +1309,38 @@ fn AccountCard(
                     Text { tone: TextTone::Muted, {theo_i18n::tr!("users-linked-text", username = &username, permissions = &permissions)} }
                     Cluster { gap: Gap::Sm,
                         ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("users-edit-permissions"), onclick: move |_| { navigator.push(Route::PermissionsDetail { id: person }); } }
+                        if can_reset {
+                            Button { variant: ButtonVariant::Secondary, icon: Icon::Key, loading: reset_busy(), disabled: reset_busy(), onclick: make_reset, {tr("users-reset-password-link")} }
+                        }
                         if can_remove {
                             ActionButton { action: Action::Remove, variant: ButtonVariant::Ghost, label: tr("users-remove-account"), onclick: move |_| on_remove.call(()) }
                         }
+                    }
+                    if let Some(link) = reset_link() {
+                        Alert { tone: Tone::Info, title: tr("users-reset-link-ready"),
+                            Stack { gap: Gap::Sm,
+                                Text { {tr("users-reset-link-text")} }
+                                Code { "{link}" }
+                                Cluster { gap: Gap::Sm,
+                                    ActionButton {
+                                        action: Action::CopyLink,
+                                        variant: ButtonVariant::Secondary,
+                                        onclick: move |_| {
+                                            let link = link.clone();
+                                            spawn(async move {
+                                                if crate::platform::copy_text(&link).await {
+                                                    toaster.success(tr("users-link-copied"));
+                                                } else {
+                                                    toaster.error(tr("users-link-copy-failed"));
+                                                }
+                                            });
+                                        },
+                                    }
+                                }
+                            }
+                        }
+                    } else if can_reset {
+                        Text { tone: TextTone::Small, {tr("users-reset-password-help")} }
                     }
                 },
             }

@@ -361,6 +361,18 @@ impl Directory {
     }
 
     /// Deletes a duty type and its places in meetings not sent yet.
+    /// Removes the *Zoom host* duty that older congregations started with in Audio and video (the
+    /// Zoom attendant does that work now), with its places in unsent plans. Returns whether there
+    /// was one.
+    pub fn remove_zoom_host(&mut self) -> bool {
+        let names = theo_i18n::tr_all("service-duty-zoom-host");
+        let ids: Vec<u32> = self.duty_types.iter().filter(|t| t.department == Department::AudioVideo && names.contains(&t.name)).map(|t| t.id).collect();
+        for id in &ids {
+            self.delete_duty_type(*id);
+        }
+        !ids.is_empty()
+    }
+
     pub fn delete_duty_type(&mut self, id: u32) {
         self.duty_types.retain(|t| t.id != id);
         for m in self.duty_meetings.iter_mut().filter(|m| m.sent.is_none()) {
@@ -920,5 +932,18 @@ mod tests {
         assert_eq!(d.maintenance_task(id).and_then(|t| t.due.clone()).as_deref(), Some("2027-06-03"));
         assert_eq!(d.maintenance_task(once).and_then(|t| t.due.clone()), None);
         assert!(d.maintenance_due("2027-01-01").is_empty());
+    }
+
+    #[test]
+    fn the_old_zoom_host_duty_is_removed() {
+        let mut d = Directory { duty_types: default_duty_types(), ..Directory::default() };
+        let before = d.duty_types.len();
+        assert!(!d.remove_zoom_host());
+        let id = d.duty_types.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        d.duty_types.push(DutyType { id, department: Department::AudioVideo, name: tr("service-duty-zoom-host"), ..d.duty_types[0].clone() });
+        assert!(d.remove_zoom_host());
+        assert_eq!(d.duty_types.len(), before);
+        // The Zoom attendant stays.
+        assert!(d.duty_types.iter().any(|t| t.name == tr("service-duty-zoom-attendant")));
     }
 }

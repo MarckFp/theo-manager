@@ -72,8 +72,6 @@ meetings-fill-done = { $filled ->
 }
 meetings-cleared = Zuteilungen gelöscht.
 meetings-getting-plan = Plan wird geholt…
-meetings-refresh-plan = Plan aktualisieren
-meetings-get-plan = Plan holen
 meetings-autofill = Automatisch füllen
 meetings-fill-month = Monat füllen
 meetings-fill-week = Diese Woche füllen
@@ -83,8 +81,6 @@ meetings-clear-week = Diese Woche leeren
 meetings-clear-help = Alle Plätze leeren
 meetings-send = Senden
 meetings-send-count = Senden ({ $count })
-meetings-getting-plan-title = Der Plan der Zusammenkunft wird geholt…
-meetings-getting-plan-help = Das Arbeitsheft wird von jw.org heruntergeladen und auf diesem Gerät gelesen.
 meetings-send-month-title = { $month } senden?
 meetings-send-week-title = Diese Woche senden?
 meetings-send-message = Alle, die die Zusammenkunft unter der Woche sehen können, sehen die Zuteilungen so, wie sie jetzt sind. Nur wer neue, geänderte oder entfernte Aufgaben hat, bekommt eine Benachrichtigung.
@@ -98,14 +94,6 @@ meetings-aux-classroom-help = Ein zweiter Saal für die Bibellesung und die Sch�
 ## Arbeitsheft
 
 meetings-workbook-week-missing = Diese Woche ist noch in keinem Arbeitsheft.
-meetings-file-needed-title = Das Arbeitsheft in zwei Schritten holen
-meetings-file-needed-help = { $reason } Lade die offizielle Datei von jw.org herunter und wähle sie dann hier aus. Sie wird nur auf diesem Gerät gelesen.
-meetings-file-download = 1. Von jw.org herunterladen
-meetings-file-choose = 2. Datei auswählen
-meetings-workbook-read = { $count ->
-    [one] Arbeitsheft gelesen: 1 Woche.
-   *[other] Arbeitsheft gelesen: { $count } Wochen.
-}
 meetings-workbook-not-on-device = Arbeitsheft nicht auf diesem Gerät
 meetings-workbook-error-invalid = Die Datei ist kein gültiges EPUB.
 meetings-workbook-error-too-big = Die Datei ist zu groß für ein Arbeitsheft.
@@ -121,7 +109,7 @@ meetings-workbook-error-download = Das Arbeitsheft konnte nicht heruntergeladen 
 
 meetings-away-that-day = An dem Tag abwesend
 meetings-no-plan = Noch kein Plan für diese Woche
-meetings-no-plan-help-planner = Das Arbeitsheft wird automatisch geholt, sobald es verfügbar ist. Du kannst die Woche auch von Hand planen.
+meetings-no-plan-help-planner = Hol das Arbeitsheft oben, oder plane die Woche von Hand.
 meetings-no-plan-help = Er erscheint hier, wenn die Planer ihn erstellt haben.
 meetings-plan-by-hand = Diese Woche von Hand planen
 meetings-not-sent-yet = Noch nicht gesendet
@@ -412,19 +400,12 @@ meetings-weekend-export-title = Wochenendzusammenkunft exportieren
 meetings-weekend-export-help = Jede Zusammenkunft der gewählten Monate, eine Zeile pro Zusammenkunft, mit dem Vortrag und wer welche Aufgabe hat.
 meetings-weekend-study-not-found = In dieser Datei wurden keine Studienartikel gefunden.
 meetings-talk-number-title = Nr. { $number } · { $title }
-meetings-weekend-study-get = Studienartikel holen
 meetings-weekend-study-getting = Studienartikel werden geholt…
 meetings-weekend-study-updated = { $count ->
     [one] 1 Woche mit ihrem Studium.
    *[other] { $count } Wochen mit ihrem Studium.
 }
-meetings-weekend-study-read = { $count ->
-    [one] 1 Studienartikel gelesen.
-   *[other] { $count } Studienartikel gelesen.
-}
 meetings-weekend-study-not-available = Die Studienausgabe ist für diese Woche noch nicht verfügbar.
-meetings-weekend-study-file-title = Studienausgabe von Hand holen
-meetings-weekend-study-file-help = Der Browser konnte sie nicht herunterladen ({ $reason }). Lade den Wachtturm (Studienausgabe) herunter und wähle die Datei: Ihre Studienartikel und Lieder werden auf diesem Gerät gelesen.
 meetings-weekend-main-conductor = Hauptleiter des Wachtturm-Studiums
 meetings-weekend-main-conductor-help = Er leitet jede Woche; die anderen mit dem Vorrecht sind Hilfsleiter (wenn er abwesend oder verplant ist).
 meetings-weekend-no-main-conductor = Keiner (im Wechsel)
@@ -488,7 +469,7 @@ meetings-speakers-no-local = Noch kein Bruder hat die Aufgabe für öffentliche 
 meetings-speakers-local-help = Brüder mit der Aufgabe für öffentliche Vorträge. Wähle einen, um seine Vorträge anzugeben.
 meetings-speakers-local-dialog-help = Die Vorträge, die dieser Bruder hält. Die Zusammenkunft am Wochenende und die auswärtigen Vorträge warnen, wenn ein anderer gewählt wird.
 meetings-speakers-talks = Seine Vorträge
-meetings-speakers-talks-help = Nummern, mit Bereichen: 1, 5, 12-14.
+meetings-speakers-talks-help = Aus der Liste wählen; jeder Vortrag erscheint als Etikett. × nimmt einen weg.
 meetings-speakers-visiting = Gastredner
 meetings-speakers-visiting-one = Gastredner
 meetings-speakers-visiting-help = Ein Redner einer anderen Versammlung, der hier Vorträge hält.
@@ -506,7 +487,7 @@ meetings-congregations-empty-help = Füge die Versammlungen hinzu, die eure Redn
 meetings-congregations-dialog-help = Woher Gastredner kommen und wohin eigene Redner gehen. Nichts davon wird mit dieser Versammlung geteilt.
 meetings-congregations-number = Versammlungsnummer
 meetings-congregations-meeting-time = Zusammenkunft am Wochenende
-meetings-congregations-meeting-time-help = Als Text, zum Beispiel „Sonntag 10:00“.
+meetings-congregations-meeting-time-help = Tag und Uhrzeit: ein auswärtiger Vortrag bei ihnen übernimmt sie.
 meetings-congregations-coordinator = Koordinator für öffentliche Vorträge
 meetings-congregations-coordinator-is = Koordinator: { $name }
 meetings-congregations-speakers = { $count ->
@@ -521,3 +502,32 @@ meetings-congregations-saved = Versammlung gespeichert.
 meetings-congregations-delete-title = { $name } löschen?
 meetings-congregations-delete-message = Nur möglich, solange kein Gastredner und kein auswärtiger Vortrag zu ihr gehört.
 meetings-congregations-deleted = Versammlung gelöscht.
+meetings-speakers-add-talk = Vortrag hinzufügen…
+meetings-congregations-meeting-day = Zusammenkunft am Wochenende
+meetings-outgoing-talk-label = Vortrag
+meetings-outgoing-choose-talk = Vortrag wählen
+meetings-outgoing-other-talk = Anderer Vortrag (Titel eingeben)…
+meetings-outgoing-talk-help = Die Vorträge, die er hält (Öffentliche Vorträge › Redner).
+meetings-outgoing-talk-no-list = Er hat noch keine Vortragsliste (Öffentliche Vorträge › Redner): alle Vorträge werden gezeigt.
+meetings-outgoing-talk-title = Titel des Vortrags
+meetings-outgoing-talk-title-help = Ein Vortrag ohne Nummer, zum Beispiel bei einer Beerdigung oder Hochzeit.
+meetings-outgoing-enter-title = Gib den Titel des Vortrags ein.
+meetings-refresh-workbook = Arbeitsheft aktualisieren
+meetings-source-title = Arbeitsheft dieser Woche holen
+meetings-source-refresh-title = Diese Woche aus dem Arbeitsheft aktualisieren
+meetings-source-help = Lade die offizielle Datei von jw.org herunter und lade sie hier hoch. Sie wird nur auf diesem Gerät gelesen.
+meetings-source-missing-help = Diese Woche ist geplant, aber der Text des Arbeitshefts ist nicht auf diesem Gerät. Lade die Datei von jw.org herunter und lade sie hoch.
+meetings-source-refresh-help = Nur diese Woche ändert sich: ihre Programmpunkte folgen dem Arbeitsheft, die Zuteilungen bleiben. Lade die Datei von jw.org herunter und lade sie hoch.
+meetings-source-obtain = Aus dem Web holen
+meetings-source-download = Von jw.org herunterladen
+meetings-source-upload = Datei hochladen
+meetings-workbook-on-device = Das Arbeitsheft ist jetzt auf diesem Gerät.
+meetings-workbook-file-other-weeks = Diese Datei enthält die angezeigte Woche nicht. Wähle das Arbeitsheft dieser Woche.
+meetings-weekend-study-refresh = Studium aktualisieren
+meetings-weekend-source-title = Studienausgabe dieser Woche holen
+meetings-weekend-source-refresh-title = Diese Woche aus der Studienausgabe aktualisieren
+meetings-weekend-source-help = Die Studienausgabe des Wachtturms gibt den Studienartikel und seine Lieder. Lade die offizielle Datei von jw.org herunter und lade sie hier hoch. Sie wird nur auf diesem Gerät gelesen.
+meetings-weekend-source-missing-help = Diese Woche hat ihren Studienartikel, aber sein Titel ist nicht auf diesem Gerät. Lade die Studienausgabe von jw.org herunter und lade sie hoch.
+meetings-weekend-source-refresh-help = Nur diese Woche ändert sich: Artikel und Lieder folgen der Ausgabe, das Anfangslied und die Zuteilungen bleiben. Lade die Datei von jw.org herunter und lade sie hoch.
+meetings-weekend-study-on-device = Die Studienausgabe ist jetzt auf diesem Gerät.
+meetings-weekend-study-file-other-weeks = Diese Datei enthält die angezeigte Woche nicht. Wähle die Studienausgabe dieser Woche.

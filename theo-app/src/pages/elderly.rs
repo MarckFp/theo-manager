@@ -1,13 +1,16 @@
 //! *Users › Elderly care* (M-14): help for older or ill ones. Each task is one kind of help for one
-//! person: a ride to the meetings, a care visit, or a kind the congregation adds; who helps, when,
-//! and the visits and rides that took place.
+//! person: a ride to the meetings, a care visit, or a kind the congregation adds. Every kind has
+//! the people who may give it; a task has its weekdays, and the turns of each month are filled
+//! from those people (around their absences) and sent, like the departments.
 
-use crate::elderly::{BuiltInCare, CareKind, CareTaskDraft};
+use crate::elderly::{BuiltInCare, CareFit, CareKind, CareTaskDraft, CareTurnVersion};
 use crate::people::{self, Person};
-use crate::prefs::Preferences;
+use crate::prefs::{Preferences, WeekStart};
 use crate::privileges::Privilege;
+use crate::reports::{month_label, Ym};
+use crate::service_meetings::{weekday_label, SendStatus};
 use crate::state::use_app_state;
-use crate::tasks::{Repeat, TaskSchedule};
+use crate::tasks::Repeat;
 use dioxus::prelude::*;
 use std::collections::BTreeSet;
 use theo_i18n::tr;
@@ -31,10 +34,50 @@ fn day_text(prefs: &Preferences, iso: &str) -> String {
     people::parse_date(iso).map(|d| prefs.format_date(d)).unwrap_or_else(|| iso.to_string())
 }
 
+fn this_month() -> Ym {
+    let (y, m, _) = crate::prefs::today();
+    (y, m)
+}
+
+/// Weekday numbers (0 = Sunday) in the user's week order.
+fn week_order(prefs: &Preferences) -> Vec<u8> {
+    let first = if prefs.week_start == WeekStart::Sunday { 0 } else { 1 };
+    (0..7).map(|i| (first + i) % 7).collect()
+}
+
+/// "Fridays and Sundays · 09:30".
+fn days_text(prefs: &Preferences, days: &[u8], time: Option<&str>) -> String {
+    let names: Vec<String> = week_order(prefs).into_iter().filter(|d| days.contains(d)).map(weekday_label).collect();
+    match time {
+        Some(t) => format!("{} · {t}", names.join(", ")),
+        None => names.join(", "),
+    }
+}
+
+/// The tag that says a planner's change is not sent yet (nothing for sent turns).
+fn status_tag(s: SendStatus) -> Option<Tag> {
+    match s {
+        SendStatus::Sent => None,
+        SendStatus::NotSent => Some(Tag::new(tr("service-status-not-sent"), Tone::Warning).with_icon(Icon::Clock)),
+        SendStatus::Changed => Some(Tag::new(tr("service-status-changed"), Tone::Warning).with_icon(Icon::Edit)),
+        SendStatus::Removed => Some(Tag::new(tr("service-status-removed"), Tone::Error).with_icon(Icon::Trash)),
+    }
+}
+
+fn fit_tag(f: CareFit) -> Option<Tag> {
+    match f {
+        CareFit::Available => Some(Tag::new(f.label(), Tone::Success).with_icon(Icon::Check)),
+        CareFit::BusyThatDay => Some(Tag::new(f.label(), Tone::Warning).with_icon(Icon::Calendar)),
+        CareFit::Away => Some(Tag::new(f.label(), Tone::Error).with_icon(Icon::Absence)),
+        CareFit::NotListed => None,
+    }
+}
+
 /// `/app/users/elderly-care`
 #[component]
 pub fn ElderlyCarePage() -> Element {
-    let state = use_app_state();
+    let mut state = use_app_state();
+    let toaster = use_toaster();
     let prefs = state.preferences();
     let dir = state.directory();
     let can_write = state.can_write(PAGE);
@@ -42,6 +85,11 @@ pub fn ElderlyCarePage() -> Element {
     let mut sel = use_signal(FilterSelection::new);
     let mut editing = use_signal(|| None::<Option<u32>>);
     let mut kinds_open = use_signal(|| false);
+    let mut tab = use_signal(|| "help".to_string());
+    let mut month = use_signal(this_month);
+    let mut turn_open = use_signal(|| None::<Option<u32>>);
+    let mut confirm_send = use_signal(|| false);
+    let mut confirm_clear = use_signal(|| false);
     if !state.can_read(PAGE) {
         return rsx! {
             Page { title: tr("account-nav-elderly-care"),
@@ -73,17 +121,151 @@ pub fn ElderlyCarePage() -> Element {
     let mut shown: Vec<&crate::elderly::CareTask> = searched.into_iter().filter(|t| chosen_kinds.is_empty() || chosen_kinds.contains(&t.kind.to_string())).collect();
     shown.sort_by_cached_key(|t| (people::fold(&name_of(t.person)), t.kind));
     let total = dir.care_tasks.len();
+    let t = tab();
+    let ym = month();
+    let unsent = dir.unsent_care_changes(ym);
+    let on_fill = move |id: String| match id.as_str() {
+        "fill" | "fill-assign" => {
+            if state.directory().care_tasks.iter().all(|t| t.days.is_empty()) {
+                toaster.error(tr("users-care-turns-no-days"));
+                return;
+            }
+            let r = state.update_directory(|d| d.fill_care_month(ym, id == "fill-assign"));
+            let mut text = match r.added {
+                0 => tr("users-care-turns-filled-none"),
+                n => tr!("users-care-turns-added", count = n),
+            };
+            if id == "fill-assign" {
+                text.push(' ');
+                text.push_str(&tr!("users-care-turns-helpers-given", count = r.assigned));
+            }
+            if r.left > 0 {
+                toaster.show(Tone::Warning, format!("{text} {}", tr!("users-care-turns-left", count = r.left)));
+            } else {
+                toaster.success(text);
+            }
+        }
+        "assign" => {
+            let (a, left) = state.update_directory(|d| d.assign_care_month(ym));
+            let text = tr!("users-care-turns-helpers-given", count = a);
+            if left > 0 {
+                toaster.show(Tone::Warning, format!("{text} {}", tr!("users-care-turns-left", count = left)));
+            } else {
+                toaster.success(text);
+            }
+        }
+        "unassign" => {
+            state.update_directory(|d| d.unassign_care_month(ym));
+            toaster.success(tr("users-care-turns-unassigned"));
+        }
+        "clear" => confirm_clear.set(true),
+        _ => {}
+    };
+    let actions = if t == "help" {
+        rsx! {
+            if can_write {
+                ActionButton { action: Action::ManageLabels, label: tr("users-care-kinds"), onclick: move |_| kinds_open.set(true) }
+                ActionButton { action: Action::Add, label: tr("users-care-add"), onclick: move |_| editing.set(Some(None)) }
+            }
+        }
+    } else {
+        rsx! {
+            if can_write {
+                MenuButton {
+                    label: tr("service-fill-month"),
+                    icon: Icon::Magic,
+                    items: vec![
+                        MenuItem::new("fill-assign", tr("service-fill-and-assign"), Icon::Magic).with_description(tr("users-care-turns-fill-assign-help")),
+                        MenuItem::new("fill", tr("service-fill"), Icon::Calendar).with_description(tr("users-care-turns-fill-help")),
+                        MenuItem::new("assign", tr("users-care-turns-assign"), Icon::User).with_description(tr("users-care-turns-assign-help")),
+                        MenuItem::new("unassign", tr("users-care-turns-unassign"), Icon::UserMinus).with_description(tr("users-care-turns-unassign-help")),
+                        MenuItem::new("clear", tr("service-clear-month"), Icon::Trash).with_description(tr("users-care-turns-clear-help")),
+                    ],
+                    onselect: on_fill,
+                }
+                ActionButton {
+                    action: Action::Send,
+                    variant: ButtonVariant::Secondary,
+                    label: if unsent.is_empty() { tr("service-send") } else { tr!("service-send-count", count = unsent.len()) },
+                    disabled: unsent.is_empty(),
+                    onclick: move |_| confirm_send.set(true),
+                }
+                ActionButton { action: Action::Add, label: tr("users-care-turn-add"), onclick: move |_| turn_open.set(Some(None)) }
+            }
+        }
+    };
+    let tabs = rsx! {
+        Segmented {
+            value: t.clone(),
+            options: vec![
+                Segment { value: "help".into(), label: tr("users-care-tab-help"), icon: Some(Icon::Family) },
+                Segment { value: "turns".into(), label: tr("users-care-tab-turns"), icon: Some(Icon::Report) },
+                Segment { value: "calendar".into(), label: tr("service-view-calendar"), icon: Some(Icon::Calendar) },
+            ],
+            onchange: move |v: String| tab.set(v),
+        }
+    };
+    if t != "help" {
+        return rsx! {
+            Page {
+                title: tr("account-nav-elderly-care"),
+                subtitle: tr("users-care-subtitle"),
+                actions,
+                StickyBar {
+                    {tabs}
+                    if t == "turns" {
+                        MonthPicker {
+                            value: ym,
+                            today: this_month(),
+                            min: crate::reports::shift(this_month(), -24),
+                            max: crate::reports::shift(this_month(), 12),
+                            full_width: true,
+                            onchange: move |m| month.set(m),
+                        }
+                    }
+                }
+                if t == "calendar" {
+                    TurnsCalendar { month: ym, planner: can_write, on_month: move |m| month.set(m), on_open: move |id| turn_open.set(Some(Some(id))) }
+                } else {
+                    TurnsList { month: ym, planner: can_write, on_open: move |id| turn_open.set(Some(Some(id))) }
+                }
+            }
+            if let Some(id) = turn_open() {
+                TurnDialog { key: "{id:?}", id, month: ym, can_write, onclose: move |_| turn_open.set(None) }
+            }
+            ConfirmDialog {
+                open: confirm_send(),
+                title: tr!("service-send-title", month = month_label(ym)),
+                message: tr("users-care-turns-send-message"),
+                confirm: Action::Send,
+                oncancel: move |_| confirm_send.set(false),
+                onconfirm: move |_| {
+                    let n = state.update_directory(|d| d.send_care_month(ym));
+                    confirm_send.set(false);
+                    toaster.success(tr!("service-changes-sent", count = n));
+                },
+            }
+            ConfirmDialog {
+                open: confirm_clear(),
+                title: tr!("service-clear-title", month = month_label(ym)),
+                message: tr("users-care-turns-clear-message"),
+                confirm: Action::Delete,
+                oncancel: move |_| confirm_clear.set(false),
+                onconfirm: move |_| {
+                    state.update_directory(|d| d.clear_care_month(ym));
+                    confirm_clear.set(false);
+                    toaster.success(tr("service-month-cleared"));
+                },
+            }
+        };
+    }
     rsx! {
         Page {
             title: tr("account-nav-elderly-care"),
             subtitle: tr("users-care-subtitle"),
-            actions: rsx! {
-                if can_write {
-                    ActionButton { action: Action::ManageLabels, label: tr("users-care-kinds"), onclick: move |_| kinds_open.set(true) }
-                    ActionButton { action: Action::Add, label: tr("users-care-add"), onclick: move |_| editing.set(Some(None)) }
-                }
-            },
+            actions,
             StickyBar {
+                {tabs}
                 FilterBar {
                     query: query(),
                     on_query: move |q| query.set(q),
@@ -116,10 +298,12 @@ pub fn ElderlyCarePage() -> Element {
                             if let Some(k) = &kind {
                                 tags.push(Tag::new(k.label(), Tone::Info).with_icon(kind_icon(k)));
                             }
-                            if helpers.is_empty() {
+                            if dir.care_eligible(t).is_empty() {
                                 tags.push(Tag::new(tr("users-care-no-helper"), Tone::Warning).with_icon(Icon::Warning));
                             }
-                            if let Some(s) = &t.schedule {
+                            if !t.days.is_empty() {
+                                tags.push(Tag::new(days_text(&prefs, &t.days, t.time.as_deref()), Tone::Neutral).with_icon(Icon::Calendar));
+                            } else if let Some(s) = &t.schedule {
                                 match s.next(&today) {
                                     Some((from, _)) => tags.push(Tag::new(day_text(&prefs, &from), Tone::Neutral).with_icon(Icon::Calendar)),
                                     None => tags.push(Tag::new(tr("territories-tasks-over"), Tone::Neutral).with_icon(Icon::Calendar)),
@@ -174,13 +358,10 @@ fn CareDialog(id: Option<u32>, can_write: bool, onclose: EventHandler<()>) -> El
     let mut person = use_signal(|| existing.as_ref().map(|t| t.person.to_string()).unwrap_or_default());
     let mut helpers = use_signal(|| existing.as_ref().map(|t| t.helpers.iter().map(|p| p.to_string()).collect::<BTreeSet<_>>()).unwrap_or_default());
     let mut notes = use_signal(|| existing.as_ref().and_then(|t| t.notes.clone()).unwrap_or_default());
-    let mut scheduled = use_signal(|| existing.as_ref().is_some_and(|t| t.schedule.is_some()));
-    let mut schedule = use_signal(|| {
-        existing.as_ref().and_then(|t| t.schedule.clone()).unwrap_or_else(|| {
-            let today = people::today_iso();
-            TaskSchedule { from: today.clone(), to: today, repeat: Repeat::Weekly, ..TaskSchedule::default() }
-        })
-    });
+    let mut days = use_signal(|| existing.as_ref().map(|t| t.days.clone()).unwrap_or_default());
+    let mut time = use_signal(|| existing.as_ref().and_then(|t| t.time.clone()).unwrap_or_default());
+    let mut per_turn = use_signal(|| existing.as_ref().map(|t| t.per_turn).unwrap_or(1).to_string());
+    let old_schedule = existing.as_ref().and_then(|t| t.schedule.clone());
     let mut error = use_signal(|| None::<String>);
     let mut confirm = use_signal(|| false);
     // Who is helped: search and filters.
@@ -219,8 +400,8 @@ fn CareDialog(id: Option<u32>, can_write: bool, onclose: EventHandler<()>) -> El
             r
         })
         .collect();
-    let s = schedule();
-    let repeats: Vec<SelectOption> = Repeat::ALL.iter().map(|r| SelectOption::new(r.value(), r.label())).collect();
+    let order = week_order(&prefs);
+    let kind_helpers: Vec<String> = dir.care_kind(kind()).map(|k| k.helpers).unwrap_or_default().iter().filter(|p| **p != helped).filter_map(|p| dir.person(*p)).map(|p| p.display_name(&prefs)).collect();
     let kind_options: Vec<SelectOption> = kinds.iter().map(|k| SelectOption::new(k.id.to_string(), k.label())).collect();
     let helper_options: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("users-care-visit-by-nobody")))
         .chain(helpers().iter().filter_map(|h| h.parse::<u32>().ok()).filter_map(|h| dir.person(h)).map(|p| SelectOption::new(p.id.to_string(), p.display_name(&prefs))))
@@ -245,8 +426,12 @@ fn CareDialog(id: Option<u32>, can_write: bool, onclose: EventHandler<()>) -> El
             kind: kind(),
             person: person().parse().unwrap_or(0),
             helpers: helpers().iter().filter_map(|p| p.parse().ok()).collect(),
-            schedule: if scheduled() { Some(schedule()) } else { None },
+            // Set days of an older version stay until the task gets its weekdays.
+            schedule: if days().is_empty() { old_schedule.clone() } else { None },
             notes: notes(),
+            days: days(),
+            time: time(),
+            per_turn: per_turn().parse().unwrap_or(1),
         };
         if draft.person == 0 {
             error.set(Some(tr("users-care-error-person")));
@@ -311,47 +496,46 @@ fn CareDialog(id: Option<u32>, can_write: bool, onclose: EventHandler<()>) -> El
                     selected: Some(person()).filter(|p| !p.is_empty()),
                     on_choose: move |v: Option<String>| { person.set(v.unwrap_or_default()); error.set(None); },
                 }
-                Switch {
-                    checked: scheduled(),
-                    label: tr("users-care-scheduled"),
-                    description: tr("users-care-scheduled-help"),
-                    onchange: move |on| { scheduled.set(on); error.set(None); },
-                }
-                if scheduled() {
-                    Grid { cols: 2,
-                        Field { label: tr("people-first-day"), required: true,
-                            TextInput {
-                                kind: InputKind::Date,
-                                value: s.from.clone(),
-                                oninput: move |v: String| {
-                                    let mut w = schedule.write();
-                                    let length = crate::events::days_between(&w.from, &w.to).unwrap_or(0).max(0);
-                                    w.to = crate::events::add_days(&v, length).unwrap_or_else(|| v.clone());
-                                    w.from = v;
+                Field { label: tr("users-care-days"), help: tr("users-care-days-help"),
+                    Cluster { gap: Gap::Xs,
+                        for d in order.iter().copied() {
+                            ChipToggle {
+                                key: "{d}",
+                                label: weekday_label(d),
+                                selected: days().contains(&d),
+                                onclick: move |_| {
+                                    let mut w = days.write();
+                                    match w.iter().position(|x| *x == d) {
+                                        Some(i) => {
+                                            w.remove(i);
+                                        }
+                                        None => w.push(d),
+                                    }
                                     error.set(None);
                                 },
                             }
                         }
-                        Field { label: tr("territories-tasks-repeat"),
-                            Select { value: s.repeat.value(), options: repeats, onchange: move |v: String| schedule.write().repeat = Repeat::parse(&v) }
-                        }
-                        Field { label: tr("territories-tasks-start-time"), help: tr("territories-tasks-hours-help"),
-                            TextInput { kind: InputKind::Time, value: s.start.clone().unwrap_or_default(), oninput: move |v: String| { schedule.write().start = Some(v); error.set(None); } }
-                        }
-                        Field { label: tr("territories-tasks-end-time"),
-                            TextInput { kind: InputKind::Time, value: s.end.clone().unwrap_or_default(), oninput: move |v: String| { schedule.write().end = Some(v); error.set(None); } }
-                        }
-                        if s.repeat != Repeat::Never {
-                            Field { label: tr("territories-tasks-until"), help: tr("territories-tasks-until-help"),
-                                TextInput { kind: InputKind::Date, value: s.until.clone().unwrap_or_default(), oninput: move |v: String| { schedule.write().until = Some(v); error.set(None); } }
-                            }
-                        }
+                    }
+                }
+                Grid { cols: 2,
+                    Field { label: tr("common-time"), help: tr("users-care-time-help"),
+                        TextInput { kind: InputKind::Time, value: time(), oninput: move |v| { time.set(v); error.set(None); } }
+                    }
+                    Field { label: tr("users-care-per-turn"),
+                        TextInput { kind: InputKind::Number, value: per_turn(), oninput: move |v| per_turn.set(v) }
                     }
                 }
                 Field { label: tr("users-care-notes"), help: tr("users-care-notes-help"),
                     TextArea { value: notes(), rows: 2, oninput: move |v| notes.set(v) }
                 }
-                Field { label: tr("users-care-helpers"), help: tr!("territories-tasks-chosen", count = helpers().len()) }
+                Field {
+                    label: tr("users-care-helpers"),
+                    help: if helpers().is_empty() {
+                        if kind_helpers.is_empty() { tr("users-care-helpers-none-for-kind") } else { tr!("users-care-helpers-from-kind", names = kind_helpers.join(", ")) }
+                    } else {
+                        tr!("territories-tasks-chosen", count = helpers().len())
+                    },
+                }
                 FilterBar {
                     query: query(),
                     on_query: move |q| query.set(q),
@@ -432,6 +616,26 @@ fn KindsDialog(onclose: EventHandler<()>) -> Element {
     let mut name = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
     let mut confirm_delete = use_signal(|| false);
+    let mut chosen = use_signal(BTreeSet::<String>::new);
+    let mut query = use_signal(String::new);
+    let mut sel = use_signal(FilterSelection::new);
+    let prefs = state.preferences();
+    let pool = helped_pool(&dir);
+    let facets = people::facets_for(&dir, &pool, &query(), &sel(), people::standard_facets(&dir, &PICK_FACETS), &[]);
+    let mut current: Vec<&Person> = people::filter_pool(&dir, &pool, &query(), &sel(), &[], &prefs);
+    current.sort_by_cached_key(|p| (!chosen().contains(&p.id.to_string()), !p.privileges.contains(&Privilege::ElderlyCare), people::fold(&p.display_name(&prefs))));
+    let summary = tr!("people-people-shown", shown = current.len(), total = pool.len());
+    let shown: Vec<String> = current.iter().map(|p| p.id.to_string()).collect();
+    let rows: Vec<Row> = current
+        .iter()
+        .map(|p| {
+            let mut r = Row::new(p.id.to_string(), p.display_name(&prefs)).with_subtitle(p.publisher_type.label());
+            if p.privileges.contains(&Privilege::ElderlyCare) {
+                r = r.with_tag(Tag::new(tr("people-privilege-elderly-care"), Tone::Info).with_icon(Icon::Family));
+            }
+            r
+        })
+        .collect();
     let entries: Vec<ListEntry> = kinds
         .iter()
         .map(|k| {
@@ -439,19 +643,28 @@ fn KindsDialog(onclose: EventHandler<()>) -> Element {
             ListEntry {
                 icon: kind_icon(k),
                 title: k.label(),
-                subtitle: if k.built_in.is_some() { tr("users-care-kind-built-in") } else { String::new() },
+                subtitle: match (k.built_in.is_some(), k.helpers.len()) {
+                    (_, h) if h > 0 => tr!("users-care-kind-helpers-count", count = h),
+                    (true, _) => tr("users-care-kind-built-in"),
+                    _ => String::new(),
+                },
                 meta: tr!("users-care-tasks-count", count = n),
             }
         })
         .collect();
     let options: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("users-care-kind-new"))).chain(kinds.iter().map(|k| SelectOption::new(k.id.to_string(), k.label()))).collect();
     let reset = move || {
-        let (mut e, mut n, mut err) = (editing, name, error);
+        let (mut e, mut n, mut err, mut c) = (editing, name, error, chosen);
         e.set(None);
         n.set(String::new());
         err.set(None);
+        c.set(BTreeSet::new());
     };
-    let save = move |_| match state.update_directory(|d| d.save_care_kind(editing(), &name())) {
+    let save = move |_| match state.update_directory(|d| {
+        let id = d.save_care_kind(editing(), &name())?;
+        d.set_care_kind_helpers(id, chosen().iter().filter_map(|p| p.parse().ok()).collect());
+        Ok::<u32, String>(id)
+    }) {
         Ok(_) => {
             toaster.success(tr("users-care-kind-saved"));
             reset();
@@ -477,14 +690,42 @@ fn KindsDialog(onclose: EventHandler<()>) -> Element {
                         onchange: move |v: String| {
                             let id: Option<u32> = v.parse().ok();
                             editing.set(id);
-                            let current = id.and_then(|i| state.directory().care_kind(i)).map(|k| k.label()).unwrap_or_default();
-                            name.set(current);
+                            let kind = id.and_then(|i| state.directory().care_kind(i));
+                            name.set(kind.as_ref().map(|k| k.label()).unwrap_or_default());
+                            chosen.set(kind.map(|k| k.helpers.iter().map(|p| p.to_string()).collect()).unwrap_or_default());
                             error.set(None);
                         },
                     }
                 }
                 Field { label: tr("common-name"), help: if editing().is_some_and(|i| i <= 2) { tr("users-care-kind-name-help") } else { String::new() },
                     TextInput { value: name(), placeholder: tr("users-care-kind-placeholder"), oninput: move |v| { name.set(v); error.set(None); } }
+                }
+                Field { label: tr("users-care-kind-helpers"), help: tr!("users-care-kind-helpers-help", count = chosen().len()) }
+                FilterBar {
+                    query: query(),
+                    on_query: move |q| query.set(q),
+                    search_placeholder: tr("common-search-by-name"),
+                    facets,
+                    selected: sel(),
+                    on_select: move |v| sel.set(v),
+                    summary,
+                }
+                PickList {
+                    rows,
+                    selected: chosen(),
+                    on_toggle: move |pid: String| {
+                        let mut c = chosen.write();
+                        if !c.remove(&pid) {
+                            c.insert(pid);
+                        }
+                    },
+                    on_all: move |on: bool| {
+                        let mut c = chosen.write();
+                        c.retain(|x| !shown.contains(x));
+                        if on {
+                            c.extend(shown.iter().cloned());
+                        }
+                    },
                 }
                 Cluster { gap: Gap::Sm,
                     ActionButton { action: if editing().is_some() { Action::Save } else { Action::Add }, variant: ButtonVariant::Secondary, onclick: save }
@@ -509,6 +750,313 @@ fn KindsDialog(onclose: EventHandler<()>) -> Element {
                         Err(e) => error.set(Some(e)),
                     }
                 }
+            },
+        }
+    }
+}
+
+/// The turns of a month: planners see them as they are (with what is not sent yet); everyone else
+/// sees what was sent.
+#[component]
+fn TurnsList(month: Ym, planner: bool, on_open: EventHandler<u32>) -> Element {
+    let state = use_app_state();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let shown: Vec<(u32, u32, CareTurnVersion, Option<SendStatus>)> = if planner {
+        dir.care_turns_in(month).iter().map(|t| (t.id, t.task, t.current(), Some(t.status()))).collect()
+    } else {
+        let mut v: Vec<(u32, u32, CareTurnVersion, Option<SendStatus>)> = dir
+            .care_turns
+            .iter()
+            .filter_map(|t| t.sent.clone().map(|s| (t.id, t.task, s, None)))
+            .filter(|(_, _, s, _)| people::parse_date(&s.date).is_some_and(|(y, m, _)| (y, m) == month))
+            .collect();
+        v.sort_by(|a, b| (&a.2.date, &a.2.time).cmp(&(&b.2.date, &b.2.time)));
+        v
+    };
+    let without = shown.iter().filter(|(_, task, v, s)| *s != Some(SendStatus::Removed) && dir.care_task(*task).is_some_and(|t| v.helpers.len() < usize::from(t.per_turn.max(1)))).count();
+    if shown.is_empty() {
+        return rsx! {
+            EmptyState {
+                icon: Icon::Family,
+                title: tr!("service-nothing-planned", month = month_label(month)),
+                description: if planner { tr("users-care-turns-empty-planner") } else { tr("service-appear-when-sent") },
+            }
+        };
+    }
+    rsx! {
+        if planner && without > 0 {
+            Alert { tone: Tone::Warning, {tr!("users-care-turns-without", count = without)} }
+        }
+        Grid { cols: 3, gap: Gap::Sm,
+            for (id, task, v, status) in shown {
+                {
+                    let t = dir.care_task(task);
+                    let helped = t.and_then(|t| dir.person(t.person)).map(|p| p.display_name(&prefs)).unwrap_or_else(|| tr("common-unknown"));
+                    let kind = t.and_then(|t| dir.care_kind(t.kind));
+                    let names: Vec<String> = v.helpers.iter().filter_map(|p| dir.person(*p)).map(|p| p.display_name(&prefs)).collect();
+                    let mut tags = Vec::new();
+                    if let Some(k) = &kind {
+                        tags.push(Tag::new(k.label(), Tone::Info).with_icon(kind_icon(k)));
+                    }
+                    if names.is_empty() {
+                        tags.push(Tag::new(tr("users-care-turn-no-helper"), Tone::Error).with_icon(Icon::Warning));
+                    } else {
+                        tags.push(Tag::new(names.join(", "), Tone::Neutral).with_icon(Icon::User));
+                    }
+                    if let Some(tag) = status.and_then(status_tag) {
+                        tags.push(tag);
+                    }
+                    let title = match &v.time {
+                        Some(time) => format!("{} · {time}", day_text(&prefs, &v.date)),
+                        None => day_text(&prefs, &v.date),
+                    };
+                    rsx! {
+                        RecordCard {
+                            key: "{id}",
+                            title,
+                            avatar: helped.clone(),
+                            subtitle: helped,
+                            tags,
+                            onclick: move |_| if planner { on_open.call(id) },
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn TurnsCalendar(month: Ym, planner: bool, on_month: EventHandler<Ym>, on_open: EventHandler<u32>) -> Element {
+    let state = use_app_state();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let (y, m, d) = crate::prefs::today();
+    let versions: Vec<(u32, u32, CareTurnVersion, Option<SendStatus>)> = if planner {
+        dir.care_turns.iter().filter(|t| !t.removed).map(|t| (t.id, t.task, t.current(), Some(t.status()))).collect()
+    } else {
+        dir.care_turns.iter().filter_map(|t| t.sent.clone().map(|s| (t.id, t.task, s, None))).collect()
+    };
+    let entries: Vec<CalendarEntry> = versions
+        .into_iter()
+        .filter_map(|(id, task, v, status)| {
+            let date = people::parse_date(&v.date)?;
+            let t = dir.care_task(task)?;
+            let helped = dir.person(t.person).map(|p| p.display_name(&prefs)).unwrap_or_default();
+            let kind = dir.care_kind(t.kind).map(|k| k.label()).unwrap_or_default();
+            let names: Vec<String> = v.helpers.iter().filter_map(|p| dir.person(*p)).map(|p| p.display_name(&prefs)).collect();
+            let tone = match (names.is_empty(), status) {
+                (true, _) => Tone::Error,
+                (_, Some(SendStatus::NotSent | SendStatus::Changed)) => Tone::Warning,
+                _ => Tone::Info,
+            };
+            let who = if names.is_empty() { tr("users-care-turn-no-helper") } else { names.join(", ") };
+            Some(CalendarEntry {
+                id: id.to_string(),
+                title: format!("{}{helped}", v.time.as_ref().map(|t| format!("{t} ")).unwrap_or_default()),
+                subtitle: format!("{kind} · {who}"),
+                from: date,
+                to: date,
+                tone,
+                icon: Icon::Family,
+                detail: Some(who),
+            })
+        })
+        .collect();
+    rsx! {
+        Calendar {
+            month,
+            entries,
+            today: (y, m, d),
+            min: crate::reports::shift(this_month(), -24),
+            max: crate::reports::shift(this_month(), 12),
+            week_starts_sunday: prefs.week_start == WeekStart::Sunday,
+            empty_text: tr("users-care-turns-calendar-empty"),
+            on_month: move |v| on_month.call(v),
+            on_select: move |id: String| {
+                if planner && let Ok(id) = id.parse::<u32>() {
+                    on_open.call(id);
+                }
+            },
+        }
+    }
+}
+
+/// One turn: its day, time and helpers (the people who may give the help first, with whether
+/// they can that day).
+#[component]
+fn TurnDialog(id: Option<u32>, month: Ym, can_write: bool, onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let existing = id.and_then(|i| dir.care_turn(i).cloned());
+    let tasks: Vec<crate::elderly::CareTask> = dir.care_tasks.clone();
+    let default_date = if month == this_month() { people::today_iso() } else { format!("{:04}-{:02}-01", month.0, month.1) };
+    let mut task = use_signal(|| existing.as_ref().map(|t| t.task).or_else(|| tasks.first().map(|t| t.id)).unwrap_or(0));
+    let mut date = use_signal(|| existing.as_ref().map(|t| t.date.clone()).unwrap_or(default_date));
+    let mut time = use_signal(|| existing.as_ref().and_then(|t| t.time.clone()).or_else(|| tasks.first().and_then(|t| t.time.clone())).unwrap_or_default());
+    let mut chosen = use_signal(|| existing.as_ref().map(|t| t.helpers.iter().map(|p| p.to_string()).collect::<BTreeSet<String>>()).unwrap_or_default());
+    let mut error = use_signal(|| None::<String>);
+    let mut confirm = use_signal(|| false);
+    let task_options: Vec<SelectOption> = tasks
+        .iter()
+        .map(|t| {
+            let helped = dir.person(t.person).map(|p| p.display_name(&prefs)).unwrap_or_default();
+            let kind = dir.care_kind(t.kind).map(|k| k.label()).unwrap_or_default();
+            SelectOption::new(t.id.to_string(), format!("{helped} · {kind}"))
+        })
+        .collect();
+    let the_task = dir.care_task(task()).cloned();
+    let probe = crate::elderly::CareTurn {
+        id: id.unwrap_or(0),
+        task: task(),
+        date: date(),
+        time: None,
+        helpers: Vec::new(),
+        sent: None,
+        removed: false,
+    };
+    let eligible: BTreeSet<u32> = the_task.as_ref().map(|t| dir.care_eligible(t).into_iter().collect()).unwrap_or_default();
+    let order = |f: CareFit| match f {
+        CareFit::Available => 0,
+        CareFit::BusyThatDay => 1,
+        CareFit::Away => 2,
+        CareFit::NotListed => 3,
+    };
+    let helped = the_task.as_ref().map(|t| t.person).unwrap_or(0);
+    let mut people_rows: Vec<(&Person, CareFit)> = dir.people.iter().filter(|p| p.moved_away.is_none() && p.id != helped).map(|p| (p, dir.care_fit(p.id, &probe))).collect();
+    people_rows.sort_by_cached_key(|(p, f)| (!chosen().contains(&p.id.to_string()), !eligible.contains(&p.id), order(*f), people::fold(&p.display_name(&prefs))));
+    let rows: Vec<Row> = people_rows
+        .iter()
+        .map(|(p, f)| {
+            let mut r = Row::new(p.id.to_string(), p.display_name(&prefs));
+            if let Some(t) = fit_tag(*f) {
+                r = r.with_tag(t);
+            }
+            if !eligible.contains(&p.id) {
+                r = r.with_subtitle(tr("users-care-fit-not-listed"));
+            }
+            r
+        })
+        .collect();
+    let all: Vec<String> = people_rows.iter().map(|(p, _)| p.id.to_string()).collect();
+    let wanted = the_task.as_ref().map(|t| t.per_turn.max(1)).unwrap_or(1);
+    let status = existing.as_ref().map(|t| t.status());
+    let save = move |_| {
+        let helpers: Vec<u32> = chosen().iter().filter_map(|p| p.parse().ok()).collect();
+        match state.update_directory(|d| d.save_care_turn(id, task(), &date(), &time(), helpers)) {
+            Ok(_) => {
+                toaster.success(tr("users-care-turn-saved"));
+                onclose.call(());
+            }
+            Err(e) => error.set(Some(e)),
+        }
+    };
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title: if existing.is_some() { tr("users-care-turn-title") } else { tr("users-care-turn-add") },
+            description: tr!("users-care-turn-description", count = wanted),
+            actions: if can_write {
+                Some(rsx! {
+                    EditActions {
+                        on_save: save,
+                        on_cancel: move |_| onclose.call(()),
+                        on_delete: existing.as_ref().is_some_and(|t| !t.removed).then_some(EventHandler::new(move |_| confirm.set(true))),
+                    }
+                })
+            } else {
+                None
+            },
+            Stack {
+                if let Some(e) = error() {
+                    Alert { tone: Tone::Error, "{e}" }
+                }
+                match status {
+                    Some(SendStatus::Removed) => rsx! {
+                        Alert { tone: Tone::Error, title: tr("service-removed-title"),
+                            Stack { gap: Gap::Sm,
+                                Text { {tr("users-care-turn-removed-help")} }
+                                Cluster {
+                                    ActionButton {
+                                        action: Action::Undo,
+                                        label: tr("service-keep-it"),
+                                        onclick: move |_| {
+                                            if let Some(i) = id {
+                                                state.update_directory(|d| d.keep_care_turn(i));
+                                            }
+                                            onclose.call(());
+                                        },
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    Some(SendStatus::Changed) => rsx! { Text { tone: TextTone::Small, {tr("users-care-turn-changed-help")} } },
+                    Some(SendStatus::NotSent) => rsx! { Text { tone: TextTone::Small, {tr("service-not-sent-help")} } },
+                    _ => rsx! {},
+                }
+                if tasks.is_empty() {
+                    Alert { tone: Tone::Info, {tr("users-care-turn-no-tasks")} }
+                } else {
+                    Field { label: tr("users-care-turn-task"), required: true,
+                        Select {
+                            value: task().to_string(),
+                            options: task_options,
+                            onchange: move |v: String| {
+                                let t: u32 = v.parse().unwrap_or(0);
+                                task.set(t);
+                                if let Some(x) = state.directory().care_task(t).and_then(|x| x.time.clone()) {
+                                    time.set(x);
+                                }
+                                error.set(None);
+                            },
+                        }
+                    }
+                }
+                Grid { cols: 2,
+                    Field { label: tr("common-date"), required: true,
+                        TextInput { kind: InputKind::Date, value: date(), oninput: move |v| { date.set(v); error.set(None); } }
+                    }
+                    Field { label: tr("common-time"),
+                        TextInput { kind: InputKind::Time, value: time(), oninput: move |v| { time.set(v); error.set(None); } }
+                    }
+                }
+                Field { label: tr("users-care-turn-helpers"), help: tr!("users-care-turn-helpers-help", chosen = chosen().len(), wanted = wanted) }
+                PickList {
+                    rows,
+                    selected: chosen(),
+                    on_toggle: move |pid: String| {
+                        let mut c = chosen.write();
+                        if !c.remove(&pid) {
+                            c.insert(pid);
+                        }
+                    },
+                    on_all: move |on: bool| {
+                        let mut c = chosen.write();
+                        c.retain(|x| !all.contains(x));
+                        if on {
+                            c.extend(all.iter().cloned());
+                        }
+                    },
+                }
+            }
+        }
+        ConfirmDialog {
+            open: confirm(),
+            title: tr("users-care-turn-delete-title"),
+            message: tr("users-care-turn-delete-message"),
+            confirm: Action::Delete,
+            oncancel: move |_| confirm.set(false),
+            onconfirm: move |_| {
+                if let Some(i) = id {
+                    state.update_directory(|d| d.delete_care_turn(i));
+                }
+                toaster.success(tr("users-care-turn-deleted"));
+                onclose.call(());
             },
         }
     }

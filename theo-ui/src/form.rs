@@ -309,6 +309,80 @@ pub fn Select(
     }
 }
 
+/// Several values from a list: a select to add one more (`placeholder` is its first line), and
+/// the chosen ones as tags with a button to take each off. `onchange` gets the new list, in the
+/// order of `options`.
+#[component]
+pub fn TagSelect(
+    options: Vec<SelectOption>,
+    selected: Vec<String>,
+    onchange: EventHandler<Vec<String>>,
+    placeholder: String,
+    /// Accessible name of the remove button of a tag (for example "Remove").
+    remove_label: String,
+) -> Element {
+    let fid = crate::form::use_field_id();
+    let left: Vec<SelectOption> = options.iter().filter(|o| !selected.contains(&o.value)).cloned().collect();
+    let chosen: Vec<SelectOption> = options.iter().filter(|o| selected.contains(&o.value)).cloned().collect();
+    let order: Vec<String> = options.iter().map(|o| o.value.clone()).collect();
+    rsx! {
+        div { class: "flex flex-col gap-2",
+            select {
+                id: "{fid}",
+                class: "select w-full",
+                onchange: {
+                    let selected = selected.clone();
+                    let order = order.clone();
+                    move |e: FormEvent| {
+                        let v = e.value();
+                        if v.is_empty() || selected.contains(&v) {
+                            return;
+                        }
+                        let mut next = selected.clone();
+                        next.push(v);
+                        next.sort_by_key(|x| order.iter().position(|o| o == x).unwrap_or(usize::MAX));
+                        onchange.call(next);
+                    }
+                },
+                option { value: "", selected: true, "{placeholder}" }
+                for (i, (group, list)) in sections(left).into_iter().enumerate() {
+                    if let Some(g) = group {
+                        optgroup { key: "g{i}", label: "{g}",
+                            for o in list {
+                                option { key: "{o.value}", value: "{o.value}", "{o.label}" }
+                            }
+                        }
+                    } else {
+                        for o in list {
+                            option { key: "{o.value}", value: "{o.value}", "{o.label}" }
+                        }
+                    }
+                }
+            }
+            if !chosen.is_empty() {
+                div { class: "flex flex-wrap gap-1.5",
+                    for o in chosen {
+                        span { key: "{o.value}", class: "inline-flex min-h-8 items-center gap-1 rounded-full border border-base-content/20 bg-base-content/5 py-0.5 pl-3 pr-1 text-sm",
+                            "{o.label}"
+                            button {
+                                r#type: "button",
+                                class: "grid size-6 place-items-center rounded-full text-base-content/60 hover:bg-base-content/10 hover:text-base-content",
+                                "aria-label": "{remove_label}: {o.label}",
+                                onclick: {
+                                    let selected = selected.clone();
+                                    let v = o.value.clone();
+                                    move |_| onchange.call(selected.iter().filter(|x| **x != v).cloned().collect())
+                                },
+                                IconView { icon: Icon::Close, size: IconSize::Xs }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// An on/off switch with a label and an optional description.
 #[component]
 pub fn Switch(

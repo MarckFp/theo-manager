@@ -19,11 +19,14 @@ use crate::{DbError, Header, KeyringEntry, NewRecord, Record, RecordId, Write};
 use theo_i18n::tr;
 
 /// The schema version this app speaks (`meta:schema` on the server).
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
+/// The oldest schema this app still works with (version 4 has no password links, D-93).
+pub const MIN_SCHEMA_VERSION: i64 = 4;
 /// The access method of accounts.
 const ACCESS: &str = "account";
 /// The access method that uses an invite (it signs in and joins in one step).
 const JOIN: &str = "join";
+const RESET: &str = "reset";
 
 /// A SurrealDB server: its address, namespace and database.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -243,6 +246,18 @@ pub async fn join(server: &Server, username: &str, auth_key_hex: &str, proof: &s
     })
 }
 
+/// Sets a new password with a password link (D-93): the server checks the link's `proof` and the
+/// username, replaces the account's auth key and removes its personal keys, display name and
+/// grants. Afterwards, sign in as usual with the new auth key (new personal keys are made then).
+pub async fn reset_password(server: &Server, username: &str, auth_key_hex: &str, proof: &str) -> Result<(), DbError> {
+    let params = json!({ "NS": server.namespace, "DB": server.database, "AC": RESET, "user": username, "pass": auth_key_hex, "proof": proof });
+    post_access(server, "signin", params).await.map(|_| ()).map_err(|e| match e {
+        DbError::Auth(_) => DbError::Auth(tr("account-reset-unusable")),
+        DbError::Service(m) if m == tr("account-server-not-set-up") => DbError::Service(tr("account-reset-needs-schema")),
+        e => e,
+    })
+}
+
 /// The text of a failed statement ("An error occurred: conflict:3").
 fn error_text(statement: &Value) -> String {
     match statement.get("result") {
@@ -330,7 +345,7 @@ impl Session {
     /// Refuses a server without the schema, or with one this app does not know.
     pub async fn check_schema(&self) -> Result<(), DbError> {
         match self.schema_version().await? {
-            SCHEMA_VERSION => Ok(()),
+            MIN_SCHEMA_VERSION..=SCHEMA_VERSION => Ok(()),
             0 => Err(DbError::Storage(tr("account-schema-missing"))),
             v if v > SCHEMA_VERSION => Err(DbError::Storage(tr("account-schema-newer"))),
             _ => Err(DbError::Storage(tr("account-schema-older"))),
@@ -439,6 +454,35 @@ impl Session {
             {WRITTEN}"
         );
         self.query(&sql, json!({ "c": congregation.to_hex(), "id": id, "kind": kind, "bundle": bundle, "writes": writes, "days": days })).await.map(|_| ())
+    }
+
+    /// Makes a password link for the account `username` (D-93): `id` is the token's id. The server
+    /// refuses it unless the caller manages the congregation and the account is a "member" whose
+    /// only congregation this is.
+    pub async fn create_reset(&self, congregation: RecordId, id: &str, username: &str, days: u32) -> Result<(), DbError> {
+        let sql = format!(
+            "LET $a = (SELECT VALUE id FROM account WHERE username = $u)[0];
+            IF $a = NONE {{ THROW 'notfound'; }};
+            LET $w = (CREATE type::record('reset', $id) SET congregation = type::record('congregation', $c), account = $a,
+                expires = time::now() + type::duration(string::concat(<string> $days, 'd')) RETURN VALUE id);
+            {WRITTEN}"
+        );
+        self.query(&sql, json!({ "c": congregation.to_hex(), "id": id, "u": username, "days": days })).await.map(|_| ())
+    }
+
+    /// The password links of a congregation: (id, username, used).
+    pub async fn resets(&self, congregation: RecordId) -> Result<Vec<(String, String, bool)>, DbError> {
+        let sql = "SELECT record::id(id) AS id, account.username AS username, used_at != NONE AS used FROM reset WHERE congregation = type::record('congregation', $c);";
+        let r = self.query(sql, json!({ "c": congregation.to_hex() })).await?;
+        Ok(rows(&r, 0)
+            .iter()
+            .filter_map(|x| Some((x.get("id")?.as_str()?.to_string(), x.get("username")?.as_str()?.to_string(), x.get("used").and_then(Value::as_bool).unwrap_or(false))))
+            .collect())
+    }
+
+    /// Deletes a password link (used and handled, or no longer wanted).
+    pub async fn delete_reset(&self, id: &str) -> Result<(), DbError> {
+        self.query("DELETE type::record('reset', $id);", json!({ "id": id })).await.map(|_| ())
     }
 
     /// The members of a congregation (owner and full-access members).

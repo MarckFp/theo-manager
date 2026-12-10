@@ -96,18 +96,17 @@ fn status_tag(s: SendStatus) -> Option<Tag> {
     }
 }
 
-/// Downloads the workbook for a week (trying the issues that may hold it), keeps it on this
-/// device and, for planners, creates or refreshes the plans of its weeks.
-async fn pull(mut state: AppState, monday: String, planner: bool, lang: &'static str) -> Result<usize, crate::workbook::DownloadError> {
+/// Downloads the workbook that holds the week of `monday` (trying the issues that may hold it)
+/// and keeps it on this device; planners plan from it (see [`save_workbook`]).
+async fn pull(mut state: AppState, monday: String, planner: bool, lang: &'static str, only_week: bool) -> Result<usize, crate::workbook::DownloadError> {
     let mut last = None;
     for issue in issues_for(&monday) {
         match crate::workbook::download(&issue, lang).await {
             Ok(wb) => {
-                let has = wb.week(&monday).is_some();
-                let n = save_workbook(&mut state, wb, planner);
-                if has {
-                    return Ok(n);
+                if wb.week(&monday).is_some() {
+                    return Ok(save_workbook(&mut state, wb, planner, &monday, only_week));
                 }
+                state.store_workbook(wb);
             }
             Err(e) => {
                 if e.epub_url.is_some() {
@@ -120,17 +119,23 @@ async fn pull(mut state: AppState, monday: String, planner: bool, lang: &'static
     Err(last.unwrap_or(crate::workbook::DownloadError { message: tr("meetings-workbook-week-missing"), epub_url: None }))
 }
 
-/// Keeps a workbook and (planners) plans its weeks. Returns the number of weeks.
-fn save_workbook(state: &mut AppState, wb: Workbook, planner: bool) -> usize {
-    let n = wb.weeks.len();
+/// Keeps a workbook on this device. Planners refresh the plan of the week of `monday` from it
+/// (assignments and edited parts stay) and, unless `only_week`, plan the weeks of the workbook
+/// that have no plan yet; other planned weeks are left alone. Returns the weeks planned.
+fn save_workbook(state: &mut AppState, wb: Workbook, planner: bool, monday: &str, only_week: bool) -> usize {
+    let mut n = 0;
     if planner {
-        let weeks = wb.weeks.clone();
-        let (issue, lang) = (wb.issue.clone(), wb.lang.clone());
-        state.update_directory(|d| {
-            for w in &weeks {
-                d.import_midweek_week(w, Some(crate::midweek::WeekSource { issue: issue.clone(), lang: lang.clone(), doc: w.doc.clone() }));
-            }
-        });
+        let dir = state.directory();
+        let weeks: Vec<WeekContent> = wb.weeks.iter().filter(|w| w.monday == monday || (!only_week && dir.midweek_week(&w.monday).is_none())).cloned().collect();
+        n = weeks.len();
+        if n > 0 {
+            let (issue, lang) = (wb.issue.clone(), wb.lang.clone());
+            state.update_directory(|d| {
+                for w in &weeks {
+                    d.import_midweek_week(w, Some(crate::midweek::WeekSource { issue: issue.clone(), lang: lang.clone(), doc: w.doc.clone() }));
+                }
+            });
+        }
     }
     state.store_workbook(wb);
     n
@@ -158,64 +163,98 @@ pub fn MidweekPage() -> Element {
     let monday = (state.mw_monday)().unwrap_or_else(|| next_monday(wd));
     let month = (state.mw_month)().unwrap_or_else(this_month);
     let mut downloading = use_signal(|| false);
-    // (week, the official EPUB address, message) when the browser could not download it.
-    let mut need_file = use_signal(|| None::<(String, String, String)>);
-    let mut tried = use_signal(BTreeSet::<String>::new);
+    // The week whose workbook is asked for by *Refresh workbook* (the alert shows for it), and the
+    // reason the last download failed.
+    let mut refreshing = use_signal(|| None::<String>);
+    let mut failure = use_signal(|| None::<(String, String)>);
     let mut confirm_send = use_signal(|| false);
     let mut settings = use_signal(|| false);
     let mut exporting = use_signal(|| false);
 
-    // The workbook is fetched in the background when the shown week needs it (once per week and
-    // session). On the web the browser may refuse; then the page offers to pick the file.
-    let needed = {
-        let w = dir.midweek_week(&monday);
-        let has_content = w.is_some_and(|w| w.source.is_none() || content_of(&state, w).is_some());
-        let cached = issues_for(&monday).iter().any(|i| state.workbook(i, lang).is_some_and(|wb| wb.week(&monday).is_some()));
-        // Once per workbook issue and session, and never while a download is running.
-        let issue = issues_for(&monday).first().cloned().unwrap_or_default();
-        tab == "week" && !(has_content && w.is_some()) && !cached && !downloading() && !tried.read().contains(&issue)
-    };
-    use_effect(use_reactive!(|needed, monday| {
-        if !needed {
-            return;
-        }
-        tried.write().insert(issues_for(&monday).first().cloned().unwrap_or_default());
-        downloading.set(true);
-        spawn(async move {
-            match pull(state, monday.clone(), planner, lang).await {
-                Ok(_) => need_file.set(None),
-                Err(e) => match e.epub_url {
-                    Some(url) => need_file.set(Some((monday.clone(), url, e.message))),
-                    None => toaster.show(Tone::Warning, e.message),
-                },
-            }
-            downloading.set(false);
-        });
-    }));
-    // One click: download, read and plan (or refresh) the weeks of the workbook.
-    let has_plan = dir.midweek_week(&monday).is_some();
-    let pull_now = {
+    // Nothing is downloaded by itself: the week shows how to get its workbook when it needs it
+    // (a planner's week without a plan, or a planned week whose text is not on this device, for
+    // example on another device of a Cloud congregation).
+    let week = dir.midweek_week(&monday).cloned();
+    let has_plan = week.is_some();
+    let missing_text = week.as_ref().is_some_and(|w| w.source.is_some() && content_of(&state, w).is_none() && (planner || w.sent.is_some()));
+    let only_week = refreshing().as_deref() == Some(monday.as_str());
+    let show_source = tab == "week" && (only_week || (planner && !has_plan) || missing_text);
+    let obtain = {
         let monday = monday.clone();
-        move |_| {
+        move |only_week: bool| {
             let monday = monday.clone();
             downloading.set(true);
             spawn(async move {
-                match pull(state, monday.clone(), planner, lang).await {
+                match pull(state, monday.clone(), planner, lang, only_week).await {
                     Ok(n) => {
-                        need_file.set(None);
-                        toaster.success(theo_i18n::tr!("meetings-plan-updated", count = n));
+                        refreshing.set(None);
+                        failure.set(None);
+                        if planner {
+                            toaster.success(theo_i18n::tr!("meetings-plan-updated", count = n));
+                        } else {
+                            toaster.success(tr("meetings-workbook-on-device"));
+                        }
                     }
-                    Err(e) => match e.epub_url {
-                        Some(url) => need_file.set(Some((monday.clone(), url, e.message))),
-                        None => toaster.error(e.message),
-                    },
+                    Err(e) => {
+                        if crate::platform::IS_WEB || e.epub_url.is_none() {
+                            toaster.error(e.message.clone());
+                        }
+                        failure.set(Some((monday.clone(), e.message)));
+                        if only_week {
+                            refreshing.set(Some(monday.clone()));
+                        }
+                    }
                 }
                 downloading.set(false);
             });
         }
     };
-    // The file help is only for the week that needs it, while it has no plan.
-    let file_help = need_file().filter(|(m, _, _)| *m == monday && !has_plan && tab == "week");
+    // *Refresh workbook*: only the shown week changes. Installed apps download it at once; the
+    // web shows the alert (download the file and choose it).
+    let refresh_now = {
+        let monday = monday.clone();
+        let mut obtain = obtain.clone();
+        move |_| {
+            if crate::platform::IS_WEB {
+                refreshing.set(Some(monday.clone()));
+            } else {
+                obtain(true);
+            }
+        }
+    };
+    let on_file = {
+        let monday = monday.clone();
+        move |(file, bytes): (String, Vec<u8>)| {
+            let (issue, l) = crate::workbook::issue_from_file_name(&file).unwrap_or_else(|| (issues_for(&monday).first().cloned().unwrap_or_default(), lang.to_string()));
+            match crate::workbook::read_epub(&bytes, &issue, &l) {
+                Ok(wb) => {
+                    let has = wb.week(&monday).is_some();
+                    let n = save_workbook(&mut state, wb, planner, &monday, only_week);
+                    if !has {
+                        toaster.show(Tone::Warning, tr("meetings-workbook-file-other-weeks"));
+                    } else if planner {
+                        toaster.success(theo_i18n::tr!("meetings-plan-updated", count = n));
+                    } else {
+                        toaster.success(tr("meetings-workbook-on-device"));
+                    }
+                    if has {
+                        refreshing.set(None);
+                        failure.set(None);
+                    }
+                }
+                Err(e) => toaster.error(e),
+            }
+        }
+    };
+    let source_help = {
+        let reason = failure().filter(|(m, _)| *m == monday).map(|(_, r)| r);
+        let base = tr(if only_week { "meetings-source-refresh-help" } else if missing_text { "meetings-source-missing-help" } else { "meetings-source-help" });
+        match reason {
+            Some(r) => format!("{r} {base}"),
+            None => base,
+        }
+    };
+    let source_links: Vec<String> = issues_for(&monday).iter().map(|i| crate::workbook::links_url(i, lang)).collect();
 
     let scope: Vec<String> = if tab == "month" { mondays_in(month, wd) } else { vec![monday.clone()] };
     let unsent = dir.unsent_midweek(&scope, wd);
@@ -245,13 +284,15 @@ pub fn MidweekPage() -> Element {
         ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
         if planner {
             ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("common-settings"), onclick: move |_| settings.set(true) }
-            ActionButton {
-                action: Action::Regenerate,
-                variant: ButtonVariant::Secondary,
-                label: tr(if downloading() { "meetings-getting-plan" } else if has_plan { "meetings-refresh-plan" } else { "meetings-get-plan" }),
-                loading: downloading(),
-                disabled: downloading(),
-                onclick: pull_now,
+            if tab == "week" && has_plan {
+                ActionButton {
+                    action: Action::Regenerate,
+                    variant: ButtonVariant::Secondary,
+                    label: tr(if downloading() { "meetings-getting-plan" } else { "meetings-refresh-workbook" }),
+                    loading: downloading(),
+                    disabled: downloading(),
+                    onclick: refresh_now,
+                }
             }
             MenuButton {
                 label: tr("meetings-autofill"),
@@ -298,11 +339,17 @@ pub fn MidweekPage() -> Element {
                     MonthPicker { value: month, min: crate::reports::shift(this_month(), -24), max: crate::reports::shift(this_month(), 6), today: this_month(), full_width: true, onchange: move |m| state.mw_month.set(Some(m)) }
                 }
             }
-            if downloading() {
-                Alert { tone: Tone::Info, title: tr("meetings-getting-plan-title"), {tr("meetings-getting-plan-help")} }
-            }
-            if let Some((_, url, message)) = file_help {
-                FileNeeded { url, message, planner, onclose: move |_| need_file.set(None) }
+            if show_source {
+                super::source_needed::SourceNeeded {
+                    title: tr(if only_week { "meetings-source-refresh-title" } else { "meetings-source-title" }),
+                    help: source_help,
+                    links: source_links,
+                    lang: lang.to_string(),
+                    obtaining: downloading(),
+                    on_obtain: { let mut obtain = obtain.clone(); move |_| obtain(only_week) },
+                    on_file,
+                    onclose: only_week.then_some(EventHandler::new(move |_| refreshing.set(None))),
+                }
             }
             match tab.as_str() {
                 "statistics" => rsx! { StatisticsTab {} },
@@ -327,41 +374,6 @@ pub fn MidweekPage() -> Element {
         }
         if exporting() {
             ExportDialog { first: if tab == "month" { month } else { meeting_date(&monday, wd).get(..7).and_then(|m| Some((m.get(..4)?.parse().ok()?, m.get(5..7)?.parse().ok()?))).unwrap_or_else(this_month) }, planner, onclose: move |_| exporting.set(false) }
-        }
-    }
-}
-
-/// Shown when the browser cannot download the workbook: the official file, then pick it.
-#[component]
-fn FileNeeded(url: String, message: String, planner: bool, onclose: EventHandler<()>) -> Element {
-    let mut state = use_app_state();
-    let toaster = use_toaster();
-    let lang = language(&state);
-    let monday = (state.mw_monday)().unwrap_or_else(|| next_monday(weekday(&state)));
-    rsx! {
-        Alert { tone: Tone::Info, title: tr("meetings-file-needed-title"),
-            Stack { gap: Gap::Sm,
-                Text { {theo_i18n::tr!("meetings-file-needed-help", reason = message.clone())} }
-                Cluster { gap: Gap::Sm,
-                    LinkButton { href: url.clone(), label: tr("meetings-file-download"), icon: Icon::Download }
-                    FileButton {
-                        label: tr("meetings-file-choose"),
-                        icon: Icon::Upload,
-                        accept: ".epub",
-                        on_file: move |(file, bytes): (String, Vec<u8>)| {
-                            let (issue, l) = crate::workbook::issue_from_file_name(&file).unwrap_or_else(|| (issues_for(&monday).first().cloned().unwrap_or_default(), lang.to_string()));
-                            match crate::workbook::read_epub(&bytes, &issue, &l) {
-                                Ok(wb) => {
-                                    let n = save_workbook(&mut state, wb, planner);
-                                    toaster.success(theo_i18n::tr!("meetings-workbook-read", count = n));
-                                    onclose.call(());
-                                }
-                                Err(e) => toaster.error(e),
-                            }
-                        },
-                    }
-                }
-            }
         }
     }
 }

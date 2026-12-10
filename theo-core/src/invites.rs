@@ -76,6 +76,49 @@ impl InviteLink {
     }
 }
 
+/// A password link (D-93): a manager gives it to a member who forgot their password. Whoever
+/// opens it sets a new password for that account (same username). The username is in the link,
+/// because the new auth key is derived from it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResetLink {
+    /// The token (64 hex digits, `theo_crypto::invite::InviteToken::to_text`).
+    pub token: String,
+    pub username: String,
+}
+
+fn encode(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_alphanumeric() || "-._~@".contains(c) { c.to_string() } else { c.to_string().bytes().map(|b| format!("%{b:02X}")).collect() }).collect()
+}
+
+impl ResetLink {
+    pub fn new(token: &str, username: &str) -> Self {
+        ResetLink { token: token.to_string(), username: username.to_string() }
+    }
+
+    /// The link to send (`app` as for [`InviteLink::to_url`]).
+    pub fn to_url(&self, app: &str) -> String {
+        format!("{}/reset#t={}&u={}", app.trim_end_matches('/'), self.token, encode(&self.username))
+    }
+
+    /// Reads a link, or just its fragment. None without a valid token and a username.
+    pub fn parse(text: &str) -> Option<ResetLink> {
+        let text = text.trim();
+        let fragment = text.split_once('#').map_or(text, |(_, f)| f);
+        let (mut t, mut u) = (None, None);
+        for pair in fragment.split('&') {
+            let Some((k, v)) = pair.split_once('=') else { continue };
+            match k {
+                "t" => t = Some(decode(v)),
+                "u" => u = Some(decode(v)),
+                _ => {}
+            }
+        }
+        let token = t.filter(|t| t.len() == 64 && t.chars().all(|c| c.is_ascii_hexdigit()))?;
+        let username = u.map(|u| u.trim().to_lowercase()).filter(|u| !u.is_empty())?;
+        Some(ResetLink { token, username })
+    }
+}
+
 /// The key domains an account with `access` gets (6.2, R-247). Administrators get every domain
 /// (they join with the congregation password instead, a full-access invite).
 ///
@@ -108,7 +151,7 @@ pub const PAGE_WRITES: &[(&str, &[&str])] = &[
     ("users/all", &["people", "families", "labels"]),
     ("users/privileges", &["people"]),
     ("users/absences", &["absences"]),
-    ("users/elderly-care", &["care_kinds", "care_tasks"]),
+    ("users/elderly-care", &["care_kinds", "care_tasks", "care_turns"]),
     ("users/moved-away", &["people", "families"]),
     ("meetings/midweek", &["midweek_weeks", "midweek_settings", "notices"]),
     ("meetings/weekend", &["weekend_weeks", "weekend_settings", "notices"]),
@@ -156,6 +199,16 @@ pub fn writes_for(access: &Access) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn password_links_carry_the_token_and_the_username() {
+        let token = "ab".repeat(32);
+        let url = ResetLink::new(&token, "anna m&b").to_url("https://example.org/theo/");
+        assert_eq!(url, format!("https://example.org/theo/reset#t={token}&u=anna%20m%26b"));
+        assert_eq!(ResetLink::parse(&url), Some(ResetLink::new(&token, "anna m&b")));
+        assert_eq!(ResetLink::parse(&format!("#t={token}")), None, "no username");
+        assert_eq!(ResetLink::parse("#t=12&u=anna"), None, "no valid token");
+    }
 
     fn token() -> String {
         "ab".repeat(32)

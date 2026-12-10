@@ -233,6 +233,21 @@ impl Directory {
         }
         changed
     }
+
+    /// Refreshes one week from a study edition (*Refresh*): its middle and closing songs and its
+    /// article follow the edition; the opening song and the assignments stay. A week without a
+    /// plan gets one. False when the edition does not have the week.
+    pub fn refresh_study_week(&mut self, edition: &StudyEdition, monday: &str, weekday: i64) -> bool {
+        let Some(a) = edition.articles.iter().find(|a| a.monday == monday) else { return false };
+        if self.weekend_week(monday).is_none() {
+            self.add_weekend_week(monday, weekday);
+        }
+        let Some(w) = self.weekend_weeks.iter_mut().find(|w| w.monday == monday) else { return false };
+        w.songs[1] = a.songs[0];
+        w.songs[2] = a.songs[1];
+        w.watchtower = Some(crate::weekend::WatchtowerRef { issue: edition.issue.clone(), article: a.article });
+        true
+    }
 }
 
 #[cfg(test)]
@@ -312,5 +327,20 @@ mod tests {
         assert_eq!(d.weekend_week("2026-12-07").map(|w| w.songs), Some([None, Some(46), Some(139)]));
         // Again: nothing changes.
         assert_eq!(d.import_study_edition(&e, 6, true), 0);
+    }
+
+    #[test]
+    fn refreshing_a_week_changes_only_that_week() {
+        let mut d = crate::demo::demo_directory(20);
+        d.weekend_weeks.clear();
+        let e = read_study_epub(&sample_epub(), "202610", "E").unwrap_or_else(|_| StudyEdition { issue: String::new(), lang: String::new(), articles: Vec::new() });
+        d.add_weekend_week("2026-12-14", 6);
+        d.set_weekend_header("2026-12-14", [Some(3), None, Some(77)], None, "");
+        assert!(d.refresh_study_week(&e, "2026-12-14", 6));
+        let w = d.weekend_week("2026-12-14").cloned().unwrap_or_default();
+        assert_eq!(w.songs, [Some(3), Some(143), Some(154)], "the opening song stays, the others follow the edition");
+        assert!(w.watchtower.is_some());
+        assert!(d.weekend_week("2026-12-07").is_none(), "other weeks are left alone");
+        assert!(!d.refresh_study_week(&e, "2030-01-07", 6));
     }
 }

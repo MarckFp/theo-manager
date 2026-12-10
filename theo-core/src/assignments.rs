@@ -167,8 +167,13 @@ impl Directory {
                 v.push(Assignment { kind: AssignmentKind::CustomTask, record: t.id, date: from, time: schedule.start.clone(), detail });
             }
         }
-        // Elderly care: each time of the help the person gives, same window.
-        for t in self.care_tasks.iter().filter(|t| t.helpers.contains(&person)) {
+        // Elderly care: the sent turns the person helps in.
+        for t in &self.care_turns {
+            let Some(s) = t.sent.as_ref().filter(|s| s.helpers.contains(&person)) else { continue };
+            v.push(Assignment { kind: AssignmentKind::ElderlyCare, record: t.id, date: s.date.clone(), time: s.time.clone(), detail: self.care_turn_detail(t.task) });
+        }
+        // Elderly care of an older version (set days, before the turns), same window.
+        for t in self.care_tasks.iter().filter(|t| t.helpers.contains(&person) && t.days.is_empty()) {
             let Some(schedule) = &t.schedule else { continue };
             let kind = self.care_kind(t.kind).map(|k| k.label()).unwrap_or_default();
             let helped = self.person(t.person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default();

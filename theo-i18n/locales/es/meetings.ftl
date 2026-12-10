@@ -72,8 +72,6 @@ meetings-fill-done = { $filled ->
 }
 meetings-cleared = Asignaciones borradas.
 meetings-getting-plan = Obteniendo el programa…
-meetings-refresh-plan = Actualizar programa
-meetings-get-plan = Obtener el programa
 meetings-autofill = Rellenar
 meetings-fill-month = Rellenar el mes
 meetings-fill-week = Rellenar esta semana
@@ -83,8 +81,6 @@ meetings-clear-week = Vaciar esta semana
 meetings-clear-help = Deja todos los lugares vacíos
 meetings-send = Enviar
 meetings-send-count = Enviar ({ $count })
-meetings-getting-plan-title = Obteniendo el programa de la reunión…
-meetings-getting-plan-help = La guía de actividades se descarga de jw.org y se lee en este dispositivo.
 meetings-send-month-title = ¿Enviar { $month }?
 meetings-send-week-title = ¿Enviar esta semana?
 meetings-send-message = Todos los que pueden ver la reunión de entre semana ven las asignaciones tal como están ahora, y solo reciben un aviso las personas cuyas partes son nuevas, cambiaron o se quitaron.
@@ -98,14 +94,6 @@ meetings-aux-classroom-help = Un segundo salón para la lectura de la Biblia y l
 ## Guía de actividades
 
 meetings-workbook-week-missing = Esta semana todavía no está en las guías de actividades.
-meetings-file-needed-title = Obtén la guía de actividades en dos pasos
-meetings-file-needed-help = { $reason } Descarga el archivo oficial de jw.org y luego elígelo aquí. Solo se lee en este dispositivo.
-meetings-file-download = 1. Descargar de jw.org
-meetings-file-choose = 2. Elegir el archivo
-meetings-workbook-read = { $count ->
-    [one] Guía de actividades leída: 1 semana.
-   *[other] Guía de actividades leída: { $count } semanas.
-}
 meetings-workbook-not-on-device = La guía de actividades no está en este dispositivo
 meetings-workbook-error-invalid = El archivo no es un EPUB válido.
 meetings-workbook-error-too-big = El archivo es demasiado grande para una guía de actividades.
@@ -121,7 +109,7 @@ meetings-workbook-error-download = No se pudo descargar la guía de actividades:
 
 meetings-away-that-day = Ausente ese día
 meetings-no-plan = Todavía no hay programa para esta semana
-meetings-no-plan-help-planner = La guía de actividades se obtiene sola cuando está disponible. También puedes preparar la semana a mano.
+meetings-no-plan-help-planner = Obtén la guía arriba, o planifica la semana a mano.
 meetings-no-plan-help = Aparece aquí cuando los encargados lo hayan preparado.
 meetings-plan-by-hand = Preparar esta semana a mano
 meetings-not-sent-yet = Todavía no enviado
@@ -412,19 +400,12 @@ meetings-weekend-export-title = Exportar la reunión del fin de semana
 meetings-weekend-export-help = Cada reunión de los meses elegidos, una línea por reunión, con el discurso y quién tiene cada asignación.
 meetings-weekend-study-not-found = No se encontraron artículos de estudio en este archivo.
 meetings-talk-number-title = N.º { $number } · { $title }
-meetings-weekend-study-get = Obtener artículos de estudio
 meetings-weekend-study-getting = Obteniendo los artículos de estudio…
 meetings-weekend-study-updated = { $count ->
     [one] 1 semana con su estudio.
    *[other] { $count } semanas con su estudio.
 }
-meetings-weekend-study-read = { $count ->
-    [one] 1 artículo de estudio leído.
-   *[other] { $count } artículos de estudio leídos.
-}
 meetings-weekend-study-not-available = La edición de estudio aún no está disponible para esta semana.
-meetings-weekend-study-file-title = Obtener la edición de estudio a mano
-meetings-weekend-study-file-help = El navegador no pudo descargarla ({ $reason }). Descarga La Atalaya edición de estudio y elige el archivo: sus artículos de estudio y canciones se leen en este dispositivo.
 meetings-weekend-main-conductor = Conductor principal de La Atalaya
 meetings-weekend-main-conductor-help = Conduce cada semana; los demás con el privilegio son auxiliares (cuando está ausente u ocupado).
 meetings-weekend-no-main-conductor = Ninguno (por turnos)
@@ -488,7 +469,7 @@ meetings-speakers-no-local = Ningún hermano tiene aún el privilegio de discurs
 meetings-speakers-local-help = Hermanos con el privilegio de discurso público. Elige uno para indicar los discursos que da.
 meetings-speakers-local-dialog-help = Los discursos que da este hermano. La reunión del fin de semana y los discursos fuera avisan si se elige otro.
 meetings-speakers-talks = Discursos que da
-meetings-speakers-talks-help = Números, con intervalos: 1, 5, 12-14.
+meetings-speakers-talks-help = Elige de la lista; cada discurso aparece como etiqueta. × quita uno.
 meetings-speakers-visiting = Oradores visitantes
 meetings-speakers-visiting-one = Orador visitante
 meetings-speakers-visiting-help = Un orador de otra congregación que viene a dar discursos aquí.
@@ -506,7 +487,7 @@ meetings-congregations-empty-help = Añade las congregaciones que visitan tus or
 meetings-congregations-dialog-help = De donde vienen los oradores visitantes y adonde van los oradores locales. Nada de esto se comparte con esa congregación.
 meetings-congregations-number = Número de congregación
 meetings-congregations-meeting-time = Reunión del fin de semana
-meetings-congregations-meeting-time-help = Como texto, por ejemplo «Domingo 10:00».
+meetings-congregations-meeting-time-help = Día y hora: un discurso fuera hacia ellos los toma.
 meetings-congregations-coordinator = Coordinador de discursos públicos
 meetings-congregations-coordinator-is = Coordinador: { $name }
 meetings-congregations-speakers = { $count ->
@@ -521,3 +502,32 @@ meetings-congregations-saved = Congregación guardada.
 meetings-congregations-delete-title = ¿Eliminar { $name }?
 meetings-congregations-delete-message = Solo es posible si ningún orador visitante ni discurso fuera pertenece a ella.
 meetings-congregations-deleted = Congregación eliminada.
+meetings-speakers-add-talk = Añadir un discurso…
+meetings-congregations-meeting-day = Reunión del fin de semana
+meetings-outgoing-talk-label = Discurso
+meetings-outgoing-choose-talk = Elige un discurso
+meetings-outgoing-other-talk = Otro discurso (escribe su título)…
+meetings-outgoing-talk-help = Los discursos que da (Discursos públicos › Oradores).
+meetings-outgoing-talk-no-list = Aún no tiene lista de discursos (Discursos públicos › Oradores): se muestran todos.
+meetings-outgoing-talk-title = Título del discurso
+meetings-outgoing-talk-title-help = Un discurso sin número, por ejemplo de funeral o de boda.
+meetings-outgoing-enter-title = Escribe el título del discurso.
+meetings-refresh-workbook = Actualizar guía
+meetings-source-title = Obtener la guía de esta semana
+meetings-source-refresh-title = Actualizar esta semana desde la guía
+meetings-source-help = Descarga el archivo oficial de jw.org y súbelo aquí. Se lee solo en este dispositivo.
+meetings-source-missing-help = Esta semana está planificada, pero el texto de la guía no está en este dispositivo. Descarga el archivo de jw.org y súbelo.
+meetings-source-refresh-help = Solo cambia esta semana: sus partes siguen la guía y las asignaciones se mantienen. Descarga el archivo de jw.org y súbelo.
+meetings-source-obtain = Obtener de la web
+meetings-source-download = Descargar de jw.org
+meetings-source-upload = Subir archivo
+meetings-workbook-on-device = La guía ya está en este dispositivo.
+meetings-workbook-file-other-weeks = Este archivo no tiene la semana mostrada. Elige la guía de esta semana.
+meetings-weekend-study-refresh = Actualizar estudio
+meetings-weekend-source-title = Obtener la edición de estudio de esta semana
+meetings-weekend-source-refresh-title = Actualizar esta semana desde la edición de estudio
+meetings-weekend-source-help = La edición de estudio de La Atalaya da el artículo de estudio y sus canciones. Descarga el archivo oficial de jw.org y súbelo aquí. Se lee solo en este dispositivo.
+meetings-weekend-source-missing-help = Esta semana tiene su artículo de estudio, pero su título no está en este dispositivo. Descarga la edición de estudio de jw.org y súbela.
+meetings-weekend-source-refresh-help = Solo cambia esta semana: su artículo y sus canciones siguen la edición; la canción inicial y las asignaciones se mantienen. Descarga el archivo de jw.org y súbelo.
+meetings-weekend-study-on-device = La edición de estudio ya está en este dispositivo.
+meetings-weekend-study-file-other-weeks = Este archivo no tiene la semana mostrada. Elige la edición de estudio de esta semana.

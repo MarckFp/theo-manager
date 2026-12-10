@@ -512,6 +512,8 @@ pub struct Directory {
     /// `src/elderly.rs`).
     pub care_kinds: Vec<crate::elderly::CareKind>,
     pub care_tasks: Vec<crate::elderly::CareTask>,
+    /// The turns of the help (who helps on which day).
+    pub care_turns: Vec<crate::elderly::CareTurn>,
     /// Meeting attendance per month (M-11, `src/attendance.rs`).
     pub attendance: Vec<crate::attendance::MonthAttendance>,
     /// Events (M-12, `src/events.rs`).

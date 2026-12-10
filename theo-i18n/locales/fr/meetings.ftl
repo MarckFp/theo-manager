@@ -72,8 +72,6 @@ meetings-fill-done = { $filled ->
 }
 meetings-cleared = Attributions effacées.
 meetings-getting-plan = Récupération du programme…
-meetings-refresh-plan = Actualiser le programme
-meetings-get-plan = Récupérer le programme
 meetings-autofill = Remplir
 meetings-fill-month = Remplir le mois
 meetings-fill-week = Remplir cette semaine
@@ -83,8 +81,6 @@ meetings-clear-week = Vider cette semaine
 meetings-clear-help = Vide toutes les places
 meetings-send = Envoyer
 meetings-send-count = Envoyer ({ $count })
-meetings-getting-plan-title = Récupération du programme de la réunion…
-meetings-getting-plan-help = Le cahier est téléchargé depuis jw.org et lu sur cet appareil.
 meetings-send-month-title = Envoyer { $month } ?
 meetings-send-week-title = Envoyer cette semaine ?
 meetings-send-message = Tous ceux qui peuvent voir la réunion de semaine voient les attributions telles qu’elles sont maintenant, et seules les personnes dont les parties sont nouvelles, modifiées ou retirées reçoivent un avis.
@@ -98,14 +94,6 @@ meetings-aux-classroom-help = Une deuxième salle pour la lecture de la Bible et
 ## Cahier
 
 meetings-workbook-week-missing = Cette semaine n’est pas encore dans les cahiers.
-meetings-file-needed-title = Obtenez le cahier en deux étapes
-meetings-file-needed-help = { $reason } Téléchargez le fichier officiel sur jw.org, puis choisissez-le ici. Il est lu uniquement sur cet appareil.
-meetings-file-download = 1. Télécharger sur jw.org
-meetings-file-choose = 2. Choisir le fichier
-meetings-workbook-read = { $count ->
-    [one] Cahier lu : 1 semaine.
-   *[other] Cahier lu : { $count } semaines.
-}
 meetings-workbook-not-on-device = Cahier absent de cet appareil
 meetings-workbook-error-invalid = Le fichier n’est pas un EPUB valide.
 meetings-workbook-error-too-big = Le fichier est trop volumineux pour un cahier.
@@ -121,7 +109,7 @@ meetings-workbook-error-download = Le cahier n’a pas pu être téléchargé : 
 
 meetings-away-that-day = Absent ce jour-là
 meetings-no-plan = Pas encore de programme pour cette semaine
-meetings-no-plan-help-planner = Le cahier est récupéré automatiquement dès qu’il est disponible. Vous pouvez aussi préparer la semaine à la main.
+meetings-no-plan-help-planner = Obtenez le cahier ci-dessus, ou planifiez la semaine à la main.
 meetings-no-plan-help = Il apparaîtra ici quand les responsables l’auront préparé.
 meetings-plan-by-hand = Préparer cette semaine à la main
 meetings-not-sent-yet = Pas encore envoyé
@@ -412,19 +400,12 @@ meetings-weekend-export-title = Exporter la réunion du week-end
 meetings-weekend-export-help = Chaque réunion des mois choisis, une ligne par réunion, avec le discours et qui a chaque attribution.
 meetings-weekend-study-not-found = Aucun article d’étude n’a été trouvé dans ce fichier.
 meetings-talk-number-title = N° { $number } · { $title }
-meetings-weekend-study-get = Obtenir les articles d’étude
 meetings-weekend-study-getting = Récupération des articles d’étude…
 meetings-weekend-study-updated = { $count ->
     [one] 1 semaine avec son étude.
    *[other] { $count } semaines avec leur étude.
 }
-meetings-weekend-study-read = { $count ->
-    [one] 1 article d’étude lu.
-   *[other] { $count } articles d’étude lus.
-}
 meetings-weekend-study-not-available = L’édition d’étude n’est pas encore disponible pour cette semaine.
-meetings-weekend-study-file-title = Obtenir l’édition d’étude à la main
-meetings-weekend-study-file-help = Le navigateur n’a pas pu la télécharger ({ $reason }). Téléchargez La Tour de Garde édition d’étude, puis choisissez le fichier : ses articles d’étude et ses cantiques sont lus sur cet appareil.
 meetings-weekend-main-conductor = Conducteur principal de La Tour de Garde
 meetings-weekend-main-conductor-help = Il conduit chaque semaine ; les autres ayant le privilège sont auxiliaires (quand il est absent ou occupé).
 meetings-weekend-no-main-conductor = Aucun (à tour de rôle)
@@ -488,7 +469,7 @@ meetings-speakers-no-local = Aucun frère n’a encore le privilège de discours
 meetings-speakers-local-help = Frères avec le privilège de discours public. Choisissez-en un pour indiquer les discours qu’il donne.
 meetings-speakers-local-dialog-help = Les discours que donne ce frère. La réunion du week-end et les discours à l’extérieur avertissent si un autre est choisi.
 meetings-speakers-talks = Discours qu’il donne
-meetings-speakers-talks-help = Numéros, avec des plages : 1, 5, 12-14.
+meetings-speakers-talks-help = Choisissez dans la liste ; chaque discours apparaît comme une étiquette. × en retire un.
 meetings-speakers-visiting = Orateurs visiteurs
 meetings-speakers-visiting-one = Orateur visiteur
 meetings-speakers-visiting-help = Un orateur d’une autre assemblée qui vient donner des discours ici.
@@ -506,7 +487,7 @@ meetings-congregations-empty-help = Ajoutez les assemblées que visitent vos ora
 meetings-congregations-dialog-help = D’où viennent les orateurs visiteurs et où vont les orateurs locaux. Rien n’est partagé avec cette assemblée.
 meetings-congregations-number = Numéro d’assemblée
 meetings-congregations-meeting-time = Réunion du week-end
-meetings-congregations-meeting-time-help = En texte, par exemple « Dimanche 10:00 ».
+meetings-congregations-meeting-time-help = Jour et heure : un discours à l’extérieur chez eux les reprend.
 meetings-congregations-coordinator = Coordinateur des discours publics
 meetings-congregations-coordinator-is = Coordinateur : { $name }
 meetings-congregations-speakers = { $count ->
@@ -521,3 +502,32 @@ meetings-congregations-saved = Assemblée enregistrée.
 meetings-congregations-delete-title = Supprimer { $name } ?
 meetings-congregations-delete-message = Possible seulement si aucun orateur visiteur ni discours à l’extérieur n’y est lié.
 meetings-congregations-deleted = Assemblée supprimée.
+meetings-speakers-add-talk = Ajouter un discours…
+meetings-congregations-meeting-day = Réunion du week-end
+meetings-outgoing-talk-label = Discours
+meetings-outgoing-choose-talk = Choisissez un discours
+meetings-outgoing-other-talk = Autre discours (saisir son titre)…
+meetings-outgoing-talk-help = Les discours qu’il donne (Discours publics › Orateurs).
+meetings-outgoing-talk-no-list = Il n’a pas encore de liste de discours (Discours publics › Orateurs) : tous sont proposés.
+meetings-outgoing-talk-title = Titre du discours
+meetings-outgoing-talk-title-help = Un discours sans numéro, par exemple pour des funérailles ou un mariage.
+meetings-outgoing-enter-title = Saisissez le titre du discours.
+meetings-refresh-workbook = Actualiser le cahier
+meetings-source-title = Obtenir le cahier de cette semaine
+meetings-source-refresh-title = Actualiser cette semaine depuis le cahier
+meetings-source-help = Téléchargez le fichier officiel sur jw.org et importez-le ici. Il est lu sur cet appareil uniquement.
+meetings-source-missing-help = Cette semaine est planifiée, mais le texte du cahier n'est pas sur cet appareil. Téléchargez le fichier sur jw.org et importez-le.
+meetings-source-refresh-help = Seule cette semaine change : ses parties suivent le cahier et les attributions restent. Téléchargez le fichier sur jw.org et importez-le.
+meetings-source-obtain = Obtenir sur le web
+meetings-source-download = Télécharger sur jw.org
+meetings-source-upload = Importer le fichier
+meetings-workbook-on-device = Le cahier est maintenant sur cet appareil.
+meetings-workbook-file-other-weeks = Ce fichier ne contient pas la semaine affichée. Choisissez le cahier de cette semaine.
+meetings-weekend-study-refresh = Actualiser l'étude
+meetings-weekend-source-title = Obtenir l'édition d'étude de cette semaine
+meetings-weekend-source-refresh-title = Actualiser cette semaine depuis l'édition d'étude
+meetings-weekend-source-help = L'édition d'étude de La Tour de Garde donne l'article d'étude et ses cantiques. Téléchargez le fichier officiel sur jw.org et importez-le ici. Il est lu sur cet appareil uniquement.
+meetings-weekend-source-missing-help = Cette semaine a son article d'étude, mais son titre n'est pas sur cet appareil. Téléchargez l'édition d'étude sur jw.org et importez-la.
+meetings-weekend-source-refresh-help = Seule cette semaine change : son article et ses cantiques suivent l'édition ; le cantique d'ouverture et les attributions restent. Téléchargez le fichier sur jw.org et importez-le.
+meetings-weekend-study-on-device = L'édition d'étude est maintenant sur cet appareil.
+meetings-weekend-study-file-other-weeks = Ce fichier ne contient pas la semaine affichée. Choisissez l'édition d'étude de cette semaine.

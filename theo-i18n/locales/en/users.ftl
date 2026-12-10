@@ -324,14 +324,12 @@ users-care-no-helper = No helper
 users-care-last = Last: { $date }
 users-care-helpers-list = Helped by { $names }
 users-care-dialog-title = Help
-users-care-dialog-description = One kind of help for one person: who helps and when.
+users-care-dialog-description = One kind of help for one person: on which days, and who may help.
 users-care-person = Who is helped
 users-care-person-help = Someone of the congregation.
-users-care-scheduled = On set days
-users-care-scheduled-help = For example every meeting day, or a visit every two weeks. Helpers see each time in My assignments.
 users-care-notes = Notes
 users-care-notes-help = Practical details only (address, what to bring). Keep health details out.
-users-care-helpers = Who helps
+users-care-helpers = Only these people help this person
 users-care-history = Visits and rides
 users-care-history-empty = None recorded yet.
 users-care-visit-date = Day
@@ -353,3 +351,73 @@ users-care-kind-placeholder = For example: Shopping
 users-care-kind-saved = Saved.
 users-care-kind-delete-title = Delete “{ $name }”?
 users-care-kind-delete-message = Only possible when no task uses it.
+users-care-helpers-none-for-kind = Nobody gives this kind of help yet: choose the people here, or under Kinds of help.
+users-care-helpers-from-kind = None chosen: the turns are filled from everyone who gives this help ({ $names }).
+users-care-days = Days
+users-care-days-help = The days the help is needed every week. Fill month makes a turn for each of them.
+users-care-time-help = For example when the ride leaves. Optional.
+users-care-per-turn = Helpers each time
+users-care-kind-helpers = Who can give this help
+users-care-kind-helpers-help = { $count ->
+    [one] 1 person chosen. The turns are filled from them, in rotation.
+   *[other] { $count } people chosen. The turns are filled from them, in rotation.
+}
+users-care-kind-helpers-count = { $count ->
+    [one] 1 helper
+   *[other] { $count } helpers
+}
+users-care-tab-help = Help
+users-care-tab-turns = Turns
+users-care-turn-add = Add turn
+users-care-turns-no-days = No help has days yet. Open a help and choose its days first.
+users-care-turns-filled-none = No new turns: every day already has one.
+users-care-turns-added = { $count ->
+    [one] 1 turn added.
+   *[other] { $count } turns added.
+}
+users-care-turns-helpers-given = { $count ->
+    [one] 1 helper given.
+   *[other] { $count } helpers given.
+}
+users-care-turns-left = { $count ->
+    [one] 1 place has nobody: everyone is away or already helps that day.
+   *[other] { $count } places have nobody: everyone is away or already helps that day.
+}
+users-care-turns-unassigned = The helpers of the month were taken out.
+users-care-turns-fill-assign-help = A turn for each day of each help, then helpers in rotation.
+users-care-turns-fill-help = A turn for each day of each help, without helpers.
+users-care-turns-assign = Give helpers
+users-care-turns-assign-help = Turns without enough helpers get them. Chosen helpers stay.
+users-care-turns-unassign = Take out helpers
+users-care-turns-unassign-help = Every turn of the month loses its helpers. The turns stay.
+users-care-turns-clear-help = Deletes every turn of the month.
+users-care-turns-send-message = Helpers see their turns in My assignments and get a notice of what changed.
+users-care-turns-clear-message = Every turn of the month is deleted. Turns already sent stay visible until you send again.
+users-care-turns-empty-planner = Choose the days of each help, then use Fill month.
+users-care-turns-without = { $count ->
+    [one] 1 turn still needs a helper.
+   *[other] { $count } turns still need a helper.
+}
+users-care-turns-calendar-empty = No turns this month.
+users-care-turn-no-helper = No helper
+users-care-turn-title = Turn
+users-care-turn-description = { $count ->
+    [one] One person helps each time.
+   *[other] { $count } people help each time.
+}
+users-care-turn-task = Help
+users-care-turn-helpers = Who helps
+users-care-turn-helpers-help = { $chosen } of { $wanted } chosen. The people who may give this help come first.
+users-care-turn-no-tasks = Add a help first.
+users-care-turn-saved = Turn saved.
+users-care-turn-deleted = Turn deleted.
+users-care-turn-delete-title = Delete this turn?
+users-care-turn-delete-message = If it was sent, helpers still see it until you send again.
+users-care-turn-removed-help = Deleted, but helpers still see it until you send again.
+users-care-turn-changed-help = Changed: helpers still see the version sent last until you send again.
+users-care-fit-busy = Already helps that day
+users-care-fit-not-listed = Not among the helpers of this help
+users-reset-password-link = Send change password link
+users-reset-password-help = Forgot their password? A link lets them choose a new one and keep their username. It works once, for 3 days.
+users-reset-link-ready = Password link ready
+users-reset-link-text = Send it to them only (it lets anyone who has it set the password). Their access comes back by itself once they signed in with the new password while your app is open.

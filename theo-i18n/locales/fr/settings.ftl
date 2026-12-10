@@ -372,3 +372,5 @@ settings-delete-congregation-local = Toutes ses personnes, programmes et rapport
 settings-delete-congregation-cloud = Toutes ses personnes, programmes et rapports sont effacés du serveur, pour tous les membres. C’est irréversible : exportez d’abord une sauvegarde si vous pourriez en avoir besoin.
 settings-delete-type-name = Saisissez « { $congregation } » pour confirmer
 settings-congregation-deleted = Assemblée supprimée.
+settings-collection-care-turns = Tours d'aide aux personnes âgées
+settings-log-reset-link = Lien de mot de passe créé pour { $name }
