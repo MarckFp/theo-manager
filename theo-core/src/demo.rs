@@ -253,6 +253,7 @@ pub fn demo_directory(size: usize) -> Directory {
     demo_talks(&mut dir);
     demo_weekend(&mut dir);
     demo_duties(&mut dir);
+    demo_announcements(&mut dir);
     dir
 }
 
@@ -653,6 +654,21 @@ fn demo_service_meetings(dir: &mut Directory) {
 
 /// A few events around today (invented, R-022): the circuit overseer's visit, a circuit assembly,
 /// the Memorial, regional conventions, and two custom events, one only for the elders.
+/// The notice board: one public announcement and one not public yet (no files: the demo keeps
+/// none).
+fn demo_announcements(dir: &mut Directory) {
+    use crate::announcements::AnnouncementDraft;
+    let today = crate::people::today_iso();
+    let day = |n: i64| crate::events::add_days(&today, n).unwrap_or_else(|| today.clone());
+    let board = [
+        ("Kingdom Hall cleaning day", "Saturday at 9:00. Please bring gloves; breakfast is provided.", day(-2), day(12)),
+        ("New meeting times from next month", "The midweek meeting moves to 19:30. The weekend meeting stays the same.", day(5), String::new()),
+    ];
+    for (title, description, from, to) in board {
+        let _ = dir.save_announcement(None, &AnnouncementDraft { title: title.into(), description: description.into(), from, to, file: None });
+    }
+}
+
 fn demo_events(dir: &mut Directory) {
     use crate::events::{add_days, EventDraft, EventKind};
     let today = crate::people::today_iso();

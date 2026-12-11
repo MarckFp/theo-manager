@@ -26,6 +26,7 @@ mod illustration;
 mod landing;
 mod layout;
 mod map;
+mod media;
 mod menu;
 mod overlay;
 mod page;
@@ -53,6 +54,7 @@ pub use icon::{Icon, IconSize, IconView};
 pub use illustration::{Illustration, IllustrationKind};
 pub use landing::{CompareCard, FeatureCard, Hero, PublicLayout, Section, StepCard};
 pub use layout::{Align, Cluster, Container, Divider, Gap, Grid, Grow, Justify, Spacer, Split, Stack, StickyBar};
+pub use media::Photo;
 pub use map::{fit_camera, project, tile_grid, to_pixels, unproject, GeoPoint, MapCamera, MapShape, MapSize, MapTone, MapView, ShapeKind, TileSource};
 pub use menu::{
     MenuButton, MenuItem, Placement, Popover, Segment, Segmented, SwitcherItem, WorkspaceSwitcher,

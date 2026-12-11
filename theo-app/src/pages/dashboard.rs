@@ -103,11 +103,6 @@ pub fn Dashboard() -> Element {
             title: tr!("reports-welcome", name = first.clone()),
             subtitle: tr!("reports-home-subtitle", congregation = congregation.clone()),
             actions: rsx! {
-                // Shortcuts to the user's own pages (My ministry is no longer on the Me page).
-                if !editing() {
-                    Button { icon: Icon::Footprints, onclick: move |_| { navigator.push(crate::Route::MyMinistryPage {}); }, {tr("common-my-ministry")} }
-                    Button { icon: Icon::Assignment, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, {tr("common-my-assignments")} }
-                }
                 if editing() && !hidden.is_empty() {
                     MenuButton {
                         label: tr("reports-add-widget"),
@@ -128,11 +123,24 @@ pub fn Dashboard() -> Element {
                 ActionButton {
                     action: if editing() { Action::Done } else { Action::Customize },
                     variant: if editing() { ButtonVariant::Primary } else { ButtonVariant::Secondary },
-                    // On phones only the cog, so the shortcuts fit next to it.
+                    // Only the cog until customizing.
                     compact: !editing(),
                     onclick: move |_| editing.set(!editing()),
                 }
             },
+            // Shortcuts to the user's own pages, pinned above the widgets.
+            if !editing() {
+                Card {
+                    Cluster {
+                        Button { icon: Icon::Footprints, onclick: move |_| { navigator.push(crate::Route::MyMinistryPage {}); }, {tr("common-my-ministry")} }
+                        Button { icon: Icon::Assignment, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, {tr("common-my-assignments")} }
+                        Button { icon: Icon::Absence, onclick: move |_| { navigator.push(crate::Route::MyAbsencesPage {}); }, {tr("people-my-absences")} }
+                    }
+                }
+            }
+            if !editing() {
+                AnnouncementBoard {}
+            }
             if editing() {
                 Alert { tone: Tone::Info, {tr("reports-customize-help")} }
             }
@@ -179,6 +187,8 @@ pub fn Dashboard() -> Element {
                     render: move |w: WidgetLayout| widget(&w, &state),
                 }
             }
+            // Which build is running, also inside the app (not only in the account menu).
+            VersionNote {}
         }
     }
 }
@@ -494,6 +504,52 @@ fn ServiceMeetings(rows: u8) -> Element {
     }
 }
 
+/// The notice board on the home page (D-98): the newest announcements and a button to all of
+/// them. Hidden when there are none, except for those who may add one.
+#[component]
+fn AnnouncementBoard() -> Element {
+    let state = use_app_state();
+    let navigator = navigator();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let today = today_iso();
+    let editor = state.page_writable(super::announcements::PAGE);
+    let list = dir.visible_announcements(&today, editor);
+    if list.is_empty() && !editor {
+        return rsx! {};
+    }
+    let total = list.len();
+    let items: Vec<ListEntry> = list
+        .iter()
+        .take(3)
+        .map(|a| ListEntry {
+            icon: super::announcements::icon_of(a),
+            title: a.title.clone(),
+            subtitle: if a.released(&today) { a.description.clone().unwrap_or_default() } else { tr("meetings-announcement-not-public") },
+            meta: super::announcements::period(&prefs, a),
+        })
+        .collect();
+    let open = move |_| {
+        navigator.push(crate::Route::AnnouncementsPage {});
+    };
+    rsx! {
+        Card {
+            title: tr("meetings-announcements"),
+            icon: Icon::Megaphone,
+            actions: rsx! {
+                Button { size: ButtonSize::Sm, variant: ButtonVariant::Ghost, icon: Icon::ArrowRight, onclick: open,
+                    if total > 3 { {tr!("meetings-announcements-see-all-count", count = total)} } else { {tr("meetings-announcements-see-all")} }
+                }
+            },
+            if items.is_empty() {
+                Text { tone: TextTone::Muted, {tr("meetings-announcements-none")} }
+            } else {
+                ItemList { items, on_select: move |_| { navigator.push(crate::Route::AnnouncementsPage {}); } }
+            }
+        }
+    }
+}
+
 /// "Upcoming events": the events I may see, from today.
 #[component]
 fn Events(rows: u8) -> Element {
@@ -645,7 +701,7 @@ fn territories(dir: &Directory, prefs: &crate::prefs::Preferences, w: &WidgetLay
 fn away(dir: &Directory, prefs: &crate::prefs::Preferences, w: &WidgetLayout) -> Element {
     let today = today_iso();
     let until = crate::events::add_days(&today, 6).unwrap_or_else(|| today.clone());
-    let mut list: Vec<&crate::absences::Absence> = dir.absences.iter().filter(|a| a.from <= until && a.to >= today).collect();
+    let mut list: Vec<&crate::absences::Absence> = dir.all_absences().filter(|a| a.from <= until && a.to >= today).collect();
     list.sort_by(|a, b| a.from.cmp(&b.from));
     if list.is_empty() {
         return rsx! { Text { tone: TextTone::Muted, {tr("reports-nobody-away")} } };

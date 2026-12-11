@@ -385,6 +385,38 @@ pub async fn render_tiles(tiles: &[(String, f64, f64)], width: u32, height: u32)
     crate::territory_card::base64_decode(value.as_str()?)
 }
 
+/// A `data:` URL of a file, to show a photo in the page.
+pub fn data_url(mime: &str, bytes: &[u8]) -> String {
+    format!("data:{mime};base64,{}", crate::territory_card::base64_encode(bytes))
+}
+
+/// The page makes a photo smaller (a canvas, the same on every platform): at most `max_side`
+/// pixels each way, as a JPEG on white. None when the webview cannot read the photo.
+pub async fn shrink_photo(bytes: &[u8], max_side: u32) -> Option<Vec<u8>> {
+    let script = format!(
+        r##"
+        const b64 = await dioxus.recv();
+        try {{
+            const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+            const bmp = await createImageBitmap(new Blob([bin]));
+            const s = Math.min(1, {max_side} / Math.max(bmp.width, bmp.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(bmp.width * s));
+            canvas.height = Math.max(1, Math.round(bmp.height * s));
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+        }} catch (e) {{ return null; }}
+        "##
+    );
+    let page = document::eval(&script);
+    page.send(crate::territory_card::base64_encode(bytes)).ok()?;
+    let value = page.await.ok()?;
+    crate::territory_card::base64_decode(value.as_str()?)
+}
+
 /// Copies text to the clipboard (the webview's clipboard API, the same on every platform).
 pub async fn copy_text(text: &str) -> bool {
     let Ok(quoted) = serde_json::to_string(text) else { return false };

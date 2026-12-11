@@ -121,6 +121,14 @@ pub struct Slot {
 pub struct WitnessingSettings {
     pub supervisors_on: bool,
     pub supervisors: BTreeSet<u32>,
+    /// Assigning together (D-97): filling a month puts partners in the same shift when they can
+    /// both take a place in it.
+    #[serde(default)]
+    pub together_on: bool,
+    /// Who may be assigned with whom: pairs (smaller id first). A person may have several
+    /// partners (a family of three).
+    #[serde(default)]
+    pub pairs: BTreeSet<(u32, u32)>,
 }
 
 /// A weekly shift.
@@ -393,6 +401,38 @@ impl Directory {
 
     // ----- who fits -----
 
+    /// The people `person` may be assigned with.
+    pub fn partners_of(&self, person: u32) -> Vec<u32> {
+        self.witnessing.pairs.iter().filter_map(|(a, b)| if *a == person { Some(*b) } else if *b == person { Some(*a) } else { None }).collect()
+    }
+
+    /// Sets the partners of `person` (they become each other's partners).
+    pub fn set_partners(&mut self, person: u32, partners: &BTreeSet<u32>) {
+        self.witnessing.pairs.retain(|(a, b)| *a != person && *b != person);
+        for p in partners.iter().filter(|p| **p != person) {
+            self.witnessing.pairs.insert((person.min(*p), person.max(*p)));
+        }
+    }
+
+    /// Makes partners of the witnesses of each family. Returns how many pairs are new.
+    pub fn pair_families(&mut self) -> usize {
+        let witnesses: BTreeSet<u32> = self.witnesses().iter().map(|p| p.id).collect();
+        let mut new = 0;
+        for f in self.families.clone() {
+            let members: Vec<u32> = f.members.iter().copied().filter(|m| witnesses.contains(m)).collect();
+            for (i, a) in members.iter().enumerate() {
+                for b in members.iter().skip(i + 1) {
+                    new += usize::from(self.witnessing.pairs.insert(((*a).min(*b), (*a).max(*b))));
+                }
+            }
+        }
+        new
+    }
+
+    pub fn set_together_on(&mut self, on: bool) {
+        self.witnessing.together_on = on;
+    }
+
     /// Whether `person` can take a place of `role` in a shift on `date` (from `preset`), not
     /// counting the shift `shift` itself.
     pub fn shift_fit(&self, person: u32, role: Role, date: &str, preset: Option<u32>, shift: Option<u32>) -> Fit {
@@ -538,8 +578,11 @@ impl Directory {
     /// Fills every empty place of the month's shifts, keeping the people already chosen:
     /// supervisors first, then brothers, sisters and anyone. Only people who fit (privilege, no
     /// absence, available for the preset, no other shift that day, the right gender, a
-    /// supervisor for supervisor places). Among them: the fewest shifts that week, then that
-    /// month, then the longest since or until their nearest other shift, then by name.
+    /// supervisor for supervisor places). Among them: the fewest shifts that week, then (with
+    /// *assign together* on) someone whose partner is already in the shift, then someone who
+    /// would not leave out a partner who could come too, then the fewest that month, then someone
+    /// whose partner could take another place of the shift, then the longest since or until their
+    /// nearest other shift, then by name.
     /// Returns (places filled, places left empty).
     pub fn assign_shifts(&mut self, ym: Ym) -> (usize, usize) {
         let ids: Vec<u32> = self.shifts_in(ym).iter().filter(|s| !s.removed).map(|s| s.id).collect();
@@ -558,6 +601,11 @@ impl Directory {
                 let week = week_of(&shift.date);
                 let today = day_number(&shift.date).unwrap_or(0);
                 let month: Vec<&Shift> = self.shifts_in(ym).into_iter().filter(|x| !x.removed).collect();
+                let together = self.witnessing.together_on;
+                // Another empty place of this shift that `p` could take.
+                let other_place = |p: u32| {
+                    shift.slots.iter().enumerate().any(|(j, x)| j != i && x.person.is_none() && !shift.slots.iter().any(|y| y.person == Some(p)) && self.shift_fit(p, x.role, &shift.date, shift.preset, Some(id)) == Fit::Available)
+                };
                 let best = witnesses
                     .iter()
                     .copied()
@@ -575,7 +623,12 @@ impl Directory {
                             .min()
                             .unwrap_or(i64::MAX / 2);
                         let name = self.person(*c).map(|p| crate::people::fold(&format!("{} {}", p.first_name, p.last_name))).unwrap_or_default();
-                        (same_week, mine.len(), std::cmp::Reverse(gap), name)
+                        let partners = if together { self.partners_of(*c) } else { Vec::new() };
+                        let joins = partners.iter().any(|p| shift.slots.iter().any(|x| x.person == Some(*p)));
+                        let pair = partners.iter().any(|p| other_place(*p));
+                        // Taking the last place would leave out a partner who could come too.
+                        let splits = !joins && !pair && partners.iter().any(|p| !shift.slots.iter().any(|x| x.person == Some(*p)) && shift.slots.iter().any(|x| self.shift_fit(*p, x.role, &shift.date, shift.preset, Some(id)) == Fit::Available));
+                        (same_week, !joins, splits, mine.len(), !pair, std::cmp::Reverse(gap), name)
                     });
                 match best {
                     Some(c) => {
@@ -732,6 +785,34 @@ mod tests {
         // Without supervisors switched on, presets lose their supervisor places.
         d.set_supervisors_on(false);
         assert_eq!(d.shift_presets[0].needs.supervisors, 0);
+    }
+
+    /// 3 and 4 are partners. On Mondays both can come: they are in the same shift (or both
+    /// out). On Tuesdays only 3 can, and 4 is never there.
+    #[test]
+    fn partners_are_assigned_together_when_they_can() {
+        let mut d = setup();
+        d.set_supervisors_on(false);
+        let all: BTreeSet<u32> = [2, 3, 4, 5].into_iter().collect();
+        let monday = d.shift_presets[0].clone();
+        let needs = Needs { anyone: 2, ..Default::default() };
+        d.save_shift_preset(Some(monday.id), 1, "09:00", "11:00", "Market square", needs, all.clone(), true).ok();
+        let without_four: BTreeSet<u32> = [2, 3, 5].into_iter().collect();
+        d.save_shift_preset(None, 2, "09:00", "11:00", "Station", needs, without_four, true).ok();
+        d.set_partners(3, &[4].into_iter().collect());
+        assert_eq!(d.partners_of(4), vec![3]);
+        d.set_together_on(true);
+        d.fill_shift_month((2026, 11), true);
+        let shifts = d.shifts_in((2026, 11));
+        let with = |s: &&Shift, p: u32| s.slots.iter().any(|x| x.person == Some(p));
+        for s in shifts.iter().filter(|s| s.preset == Some(monday.id)) {
+            assert_eq!(with(s, 3), with(s, 4), "3 and 4 apart on {}", s.date);
+        }
+        assert!(shifts.iter().filter(|s| s.preset != Some(monday.id)).all(|s| !with(s, 4)));
+        assert!(shifts.iter().any(|s| with(s, 3) && with(s, 4)), "3 and 4 never together");
+        // Families: the pairs are made once.
+        d.pair_families();
+        assert_eq!(d.pair_families(), 0);
     }
 
     #[test]

@@ -56,6 +56,22 @@ pub fn MyAssignmentsPage() -> Element {
         let time = a.time.as_ref().map(|t| prefs.format_hhmm(t));
         [time, Some(a.detail.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ")
     };
+    // A midweek part: its title and description (the planner's, else the workbook's on this
+    // device), then who it is with.
+    let details = |a: &Assignment| {
+        let mut lines = Vec::new();
+        if let Some((w, p)) = a.part.and_then(|id| dir.midweek_weeks.iter().find(|w| w.id == a.record).and_then(|w| w.part(id).map(|p| (w, p)))) {
+            let (title, description) = super::midweek::part_text(p, super::midweek::content_of(&state, w).as_ref());
+            if title != p.kind.label() {
+                lines.push(title);
+            }
+            if !description.is_empty() {
+                lines.push(description);
+            }
+        }
+        lines.extend(a.extra.iter().cloned());
+        lines
+    };
     let items: Vec<TimelineItem> = list
         .iter()
         .enumerate()
@@ -70,6 +86,7 @@ pub fn MyAssignmentsPage() -> Element {
                 weekday,
                 title: a.kind.label(),
                 subtitle: when(a),
+                details: details(a),
                 icon: a.kind.icon(),
                 accent: Some(a.kind.accent()),
                 tag: notices.iter().find(|n| n.what == a.kind && n.record == a.record && n.kind != NoticeKind::Cancelled).map(|n| notice_tag(n.kind)),

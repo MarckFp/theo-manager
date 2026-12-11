@@ -212,6 +212,25 @@ pub fn role_key(role: MwRole) -> String {
     }
 }
 
+/// The role of a place name made by [`role_key`].
+pub fn role_from_key(key: &str) -> Option<MwRole> {
+    let part = |p: &str| p.parse::<u32>().ok();
+    match key.split_once(':') {
+        None => match key {
+            "chairman" => Some(MwRole::Chairman),
+            "aux-counselor" => Some(MwRole::AuxCounselor),
+            "opening-prayer" => Some(MwRole::OpeningPrayer),
+            "closing-prayer" => Some(MwRole::ClosingPrayer),
+            _ => None,
+        },
+        Some(("main", id)) => part(id).map(MwRole::Main),
+        Some(("assistant", id)) => part(id).map(MwRole::Assistant),
+        Some(("aux", id)) => part(id).map(MwRole::AuxMain),
+        Some(("aux-assistant", id)) => part(id).map(MwRole::AuxAssistant),
+        _ => None,
+    }
+}
+
 /// The plan of one week.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MidweekWeek {

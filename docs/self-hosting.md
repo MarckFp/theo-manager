@@ -52,12 +52,21 @@ curl -sS -X POST "$H/sql" -H 'Accept: application/json' -H "Authorization: Beare
 - Apply the file again after you update Theo Manager. Every statement uses `OVERWRITE`, so it
   upgrades in place, and existing rows get values for new fields. The app refuses a server whose
   schema version it does not know. It still works with version 4, without password links (an
-  administrator's link for a member who forgot their password needs version 5).
+  administrator's link for a member who forgot their password needs version 5) and without the
+  limits and without members adding their own absences (version 6).
 - **Congregations per account.** Each account may create (own) up to 3 congregations; a
   congregation that is deleted or moved to a device frees its place. The limit is the database
   parameter `$max_congregations` at the top of the schema. To change it on your server, apply
   `DEFINE PARAM OVERWRITE $max_congregations VALUE 10;` (applying the schema file again sets it
   back to 3).
+- **Limits (version 6).** So that a small server (for example a free SurrealDB Cloud instance)
+  cannot be filled by mistake or on purpose, the schema limits the accounts on the server
+  (`$max_accounts`, 2000), the members of one congregation (`$max_members`, 500), the size of one
+  encrypted record (`$max_record`, 3 000 000 characters: an announcement's file is one record),
+  the size of one congregation (`$max_congregation_size`, 150 MB) and of the whole server
+  (`$max_server_size`, 900 MB), and the live records of some collections (500 people, 30
+  announcements and 30 files, in `fn::max_records`). Change a parameter the same way as
+  `$max_congregations`; applying the schema file again sets the values back.
 
 ## 3. Let browsers reach it (CORS)
 

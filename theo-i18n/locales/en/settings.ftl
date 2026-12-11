@@ -374,3 +374,7 @@ settings-delete-type-name = Type “{ $congregation }” to confirm
 settings-congregation-deleted = Congregation deleted.
 settings-collection-care-turns = Elderly care turns
 settings-log-reset-link = Password link made for { $name }
+settings-collection-own-absences = Absences people added themselves
+settings-page-announcements = Announcements
+settings-collection-announcements = Announcements
+settings-collection-files = Announcement files

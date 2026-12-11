@@ -29,6 +29,7 @@ pub fn sections() -> Vec<NavEntry> {
             page("outgoing", tr("account-nav-outgoing-talks"), Icon::Outgoing, tr("account-nav-outgoing-talks-desc")),
             page("attendance", tr("account-nav-attendance"), Icon::Chart, tr("account-nav-attendance-desc")),
             page("events", tr("account-nav-events"), Icon::Calendar, tr("account-nav-events-desc")),
+            page("announcements", tr("account-nav-announcements"), Icon::Megaphone, tr("account-nav-announcements-desc")),
         ]),
         NavEntry::new("ministry", tr("account-nav-ministry"), Icon::Ministry).with_description(tr("account-nav-ministry-desc")).with_children(vec![
             page("reports", tr("common-field-service-reports"), Icon::Report, tr("account-nav-reports-desc")),

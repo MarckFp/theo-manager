@@ -1,6 +1,7 @@
 //! Screens. Each one is built from `theo-ui` page templates and components only.
 
 mod absences;
+mod announcements;
 mod app_layout;
 mod attendance;
 mod auth;
@@ -16,6 +17,7 @@ mod landing;
 mod maintenance;
 mod midweek;
 mod ministry;
+mod my_absences;
 mod my_assignments;
 mod permissions;
 mod person_extras;
@@ -35,6 +37,7 @@ mod weekend;
 mod wizard;
 
 pub use absences::AbsencesPage;
+pub use announcements::AnnouncementsPage;
 pub use app_layout::AppLayout;
 pub use attendance::{AttendanceMonth, AttendancePage};
 pub use auth::{Login, Signup};
@@ -54,6 +57,7 @@ pub use departments::{AttendantsPage, AudioVideoPage, MicrophonesPage};
 pub use cleaning::CleaningPage;
 pub use maintenance::MaintenancePage;
 pub use ministry::{MyMinistryPage, MyMinistryTimer, MyMinistryTimerAction, MyMinistryToday};
+pub use my_absences::MyAbsencesPage;
 pub use my_assignments::MyAssignmentsPage;
 pub use permissions::{PermissionsDetail, PermissionsPage};
 pub use privileges::PrivilegesPage;

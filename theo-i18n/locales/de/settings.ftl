@@ -368,3 +368,7 @@ settings-delete-type-name = Gib „{ $congregation }“ zur Bestätigung ein
 settings-congregation-deleted = Versammlung gelöscht.
 settings-collection-care-turns = Einsätze der Seniorenhilfe
 settings-log-reset-link = Passwort-Link für { $name } erstellt
+settings-collection-own-absences = Selbst eingetragene Abwesenheiten
+settings-page-announcements = Bekanntmachungen
+settings-collection-announcements = Bekanntmachungen
+settings-collection-files = Dateien der Bekanntmachungen

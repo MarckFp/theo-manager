@@ -134,7 +134,7 @@ fn pages(pairs: &[(&str, Level)]) -> BTreeMap<String, Level> {
 /// Built-in presets, in the order they are offered.
 pub const PRESETS: [Preset; 7] = [
     Preset { id: "secretary", label: "Secretary", description: "People, families, privileges, all reports and groups.", access: || Access {
-        pages: pages(&[("users/all", Level::Write), ("users/families", Level::Write), ("users/privileges", Level::Write), ("users/moved-away", Level::Write), ("ministry/reports", Level::Write), ("ministry/groups", Level::Write), ("meetings/events", Level::Read), ("settings", Level::Read)]),
+        pages: pages(&[("users/all", Level::Write), ("users/families", Level::Write), ("users/privileges", Level::Write), ("users/moved-away", Level::Write), ("ministry/reports", Level::Write), ("ministry/groups", Level::Write), ("meetings/events", Level::Read), ("meetings/announcements", Level::Write), ("settings", Level::Read)]),
         all_groups_read: true,
         ..Default::default()
     } },
@@ -193,6 +193,7 @@ pub const PAGES: &[&str] = &[
     "meetings/outgoing",
     "meetings/attendance",
     "meetings/events",
+    "meetings/announcements",
     "ministry/reports",
     "ministry/groups",
     "ministry/territories",
@@ -205,6 +206,9 @@ pub const PAGES: &[&str] = &[
     "departments/maintenance",
     "departments/custom-tasks",
 ];
+
+/// Pages everyone sees (the permission only decides who changes them): the notice board.
+pub const EVERYONE_READS: &[&str] = &["meetings/announcements"];
 
 /// The name of a page key ("meetings/midweek" → "Midweek meeting"), in the language in use.
 pub fn page_label(key: &str) -> String {
@@ -222,6 +226,7 @@ pub fn page_label(key: &str) -> String {
         "meetings/outgoing" => tr("settings-page-outgoing-talks"),
         "meetings/attendance" => tr("settings-page-attendance"),
         "meetings/events" => tr("settings-page-events"),
+        "meetings/announcements" => tr("settings-page-announcements"),
         "ministry/reports" => tr("common-field-service-reports"),
         "ministry/groups" => tr("common-field-service-groups"),
         "ministry/territories" => tr("common-territories"),

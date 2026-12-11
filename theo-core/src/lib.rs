@@ -8,6 +8,7 @@
 //! `docs/model/mNN-*.md` description.
 
 pub mod absences;
+pub mod announcements;
 pub mod access;
 pub mod assignments;
 pub mod attendance;
@@ -27,6 +28,7 @@ pub mod privileges;
 pub mod public_witnessing;
 pub mod reminders;
 pub mod reports;
+pub mod retention;
 pub mod scheduling;
 pub mod service_meetings;
 pub mod store;

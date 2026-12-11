@@ -601,3 +601,22 @@ service-maintenance-done-on-help = El día en que se hizo; la próxima fecha cue
 
 service-maintenance-tag-delete-title = ¿Eliminar «{ $name }»?
 service-maintenance-tag-delete-message = Las tareas que la usan conservan sus demás datos.
+service-together-title = Asignar juntos
+service-together-switch = Las parejas se asignan juntas
+service-together-switch-help = Al rellenar un mes, las parejas (por ejemplo un matrimonio) van al mismo turno cuando ambos pueden. Si no comparten ningún turno disponible, se asignan por separado.
+service-together-count = { $count ->
+    [one] 1 pareja
+   *[other] { $count } parejas
+}
+service-together-families = Emparejar familias
+service-together-families-done = { $count ->
+    [one] 1 pareja nueva de las familias.
+   *[other] { $count } parejas nuevas de las familias.
+}
+service-together-nobody = Sin pareja
+service-together-with = Con { $names }
+service-together-dialog-help = Elige a alguien para indicar con quién se le puede asignar.
+service-together-family = Familia
+service-together-partners-of = Parejas de { $name }
+service-together-partners-help = Se asignan juntos cuando ambos pueden. Los familiares aparecen primero.
+service-together-saved = Parejas guardadas.

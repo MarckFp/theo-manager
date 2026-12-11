@@ -21,6 +21,8 @@ pub struct TimelineItem {
     pub title: String,
     /// Second line ("18:30 · Kingdom Hall").
     pub subtitle: String,
+    /// More lines under it, smaller (the part's title, who it is with).
+    pub details: Vec<String>,
     /// Icon in the item.
     pub icon: Icon,
     /// Colour of the kind (icon and title), to tell kinds apart.
@@ -80,6 +82,9 @@ pub fn Timeline(items: Vec<TimelineItem>) -> Element {
                                                     }
                                                 }
                                                 span { class: "truncate text-xs text-base-content/60", "{it.subtitle}" }
+                                                for (n, line) in it.details.iter().enumerate() {
+                                                    span { key: "{n}", class: "line-clamp-3 pt-0.5 text-xs text-base-content/70", "{line}" }
+                                                }
                                             }
                                         }
                                     }

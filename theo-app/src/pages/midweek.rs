@@ -70,13 +70,13 @@ fn mondays_in(ym: Ym, weekday: i64) -> Vec<String> {
 }
 
 /// The workbook content of a week on this device, if any.
-fn content_of(state: &AppState, w: &MidweekWeek) -> Option<WeekContent> {
+pub(super) fn content_of(state: &AppState, w: &MidweekWeek) -> Option<WeekContent> {
     let s = w.source.as_ref()?;
     state.workbook(&s.issue, &s.lang)?.week(&w.monday).cloned()
 }
 
 /// Title and description of a part: the planner's, else the workbook's, else the kind.
-fn part_text(p: &MwPart, content: Option<&WeekContent>) -> (String, String) {
+pub(super) fn part_text(p: &MwPart, content: Option<&WeekContent>) -> (String, String) {
     let c = content.and_then(|c| p.source.and_then(|n| c.parts.iter().find(|x| x.number == n)));
     let title = p.title.clone().or_else(|| c.map(|c| c.title.clone())).unwrap_or_else(|| p.kind.label());
     let description = p.description.clone().or_else(|| c.map(|c| c.description.clone())).unwrap_or_default();

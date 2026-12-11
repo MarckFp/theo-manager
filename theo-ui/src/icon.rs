@@ -131,6 +131,12 @@ pub enum Icon {
     MoveUp,
     MoveDown,
     Song,
+    /// Announcements (the notice board).
+    Megaphone,
+    /// A photo.
+    Image,
+    /// A file attached to something.
+    Paperclip,
 }
 
 /// Icon sizes, in pixels.
@@ -286,6 +292,9 @@ pub fn IconView(
         Icon::MoveUp => rsx! { path { d: "m5 12 7-7 7 7" } path { d: "M12 19V5" } },
         Icon::MoveDown => rsx! { path { d: "M12 5v14" } path { d: "m19 12-7 7-7-7" } },
         Icon::Song => rsx! { path { d: "M9 18V5l12-2v13" } circle { cx: "6", cy: "18", r: "3" } circle { cx: "18", cy: "16", r: "3" } },
+        Icon::Megaphone => rsx! { path { d: "m3 11 18-5v12L3 14v-3z" } path { d: "M11.6 16.8a3 3 0 1 1-5.8-1.6" } },
+        Icon::Image => rsx! { rect { x: "3", y: "3", width: "18", height: "18", rx: "2", ry: "2" } circle { cx: "9", cy: "9", r: "2" } path { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" } },
+        Icon::Paperclip => rsx! { path { d: "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" } },
     };
     let svg = rsx! {
         svg {

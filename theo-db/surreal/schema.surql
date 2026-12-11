@@ -1,4 +1,4 @@
--- Theo Manager: SurrealDB schema, version 5 (SurrealDB 4.x).
+-- Theo Manager: SurrealDB schema, version 6 (SurrealDB 4.x).
 --
 -- ONE database holds every congregation of a server. Congregations are kept apart by the
 -- permissions below: a signed-in account sees and changes only the congregations it is a member
@@ -21,11 +21,43 @@
 
 DEFINE TABLE OVERWRITE meta SCHEMAFULL PERMISSIONS FOR select FULL, FOR create, update, delete NONE;
 DEFINE FIELD OVERWRITE version ON meta TYPE int;
-UPSERT meta:schema SET version = 5;
+UPSERT meta:schema SET version = 6;
 
 -- How many congregations one account may create (own) on this server. A congregation moved to a
 -- device or deleted frees its place. Change the value for your own server.
 DEFINE PARAM OVERWRITE $max_congregations VALUE 3;
+
+-- ----- Limits (version 6) -----
+-- They keep a server (for example a free SurrealDB Cloud instance) from filling up, by mistake or
+-- on purpose. The app knows them too and explains them, but these are the ones that count: anyone
+-- can call the server without the app. Change the values for your own server.
+-- Accounts on the whole server.
+DEFINE PARAM OVERWRITE $max_accounts VALUE 2000;
+-- Accounts (members) of one congregation.
+DEFINE PARAM OVERWRITE $max_members VALUE 500;
+-- Characters of one encrypted record (base64). An announcement's file is one record.
+DEFINE PARAM OVERWRITE $max_record VALUE 3000000;
+-- Characters of all the records of one congregation, and of the whole server.
+DEFINE PARAM OVERWRITE $max_congregation_size VALUE 150000000;
+DEFINE PARAM OVERWRITE $max_server_size VALUE 900000000;
+
+-- How many live records a collection may hold in one congregation (NONE: no own limit). People:
+-- 500 and the record that keeps their order. Announcements: 30, their files and the order.
+DEFINE FUNCTION OVERWRITE fn::max_records($coll: string) {
+    RETURN IF $coll = "people" { 501 } ELSE IF $coll = "announcements" { 31 } ELSE IF $coll = "files" { 30 } ELSE { NONE };
+};
+
+-- May a record of collection $coll be written in congregation $c? Not when the congregation or
+-- the server is full, and a new record ($new) not when its collection is.
+DEFINE FUNCTION OVERWRITE fn::has_room($c: any, $coll: string, $new: bool) {
+    IF ((SELECT VALUE size FROM type::record('usage', record::id($c)))[0] ?? 0) >= $max_congregation_size { RETURN false; };
+    IF ((SELECT VALUE size FROM usage:all)[0] ?? 0) >= $max_server_size { RETURN false; };
+    LET $cap = fn::max_records($coll);
+    IF $new AND $cap != NONE {
+        RETURN count(SELECT VALUE id FROM item WHERE congregation = $c AND collection = $coll AND deleted = false) < $cap;
+    };
+    RETURN true;
+};
 
 -- ----- Roles -----
 -- owner: created the congregation. full: full access (knows the congregation password, manages
@@ -70,7 +102,10 @@ DEFINE FIELD OVERWRITE profile ON account TYPE option<string> PERMISSIONS FOR se
 DEFINE INDEX OVERWRITE account_username ON account FIELDS username UNIQUE;
 
 DEFINE ACCESS OVERWRITE account ON DATABASE TYPE RECORD
-    SIGNUP ( CREATE account SET username = $user, auth_hash = crypto::argon2::generate($pass) )
+    SIGNUP {
+        IF (SELECT count() FROM account GROUP ALL)[0].count >= $max_accounts { THROW "accounts:full"; };
+        RETURN CREATE account SET username = $user, auth_hash = crypto::argon2::generate($pass);
+    }
     SIGNIN ( SELECT * FROM account WHERE username = $user AND crypto::argon2::compare(auth_hash, $pass) )
     DURATION FOR TOKEN 1h, FOR SESSION 12h;
 
@@ -86,6 +121,7 @@ DEFINE ACCESS OVERWRITE join ON DATABASE TYPE RECORD
         LET $inv = (SELECT * FROM type::record('invite', crypto::sha256($proof)))[0];
         IF $inv = NONE OR $inv.used_by != NONE OR $inv.expires < time::now() { THROW "invite:unusable"; };
         IF (SELECT VALUE id FROM membership WHERE account = $acct.id AND congregation = $inv.congregation)[0] != NONE { THROW "invite:member"; };
+        IF count(SELECT VALUE id FROM membership WHERE congregation = $inv.congregation) >= $max_members { THROW "invite:full"; };
         CREATE membership SET account = $acct.id, congregation = $inv.congregation, role = $inv.kind, label = '', writes = $inv.writes ?? [];
         UPDATE $inv.id SET used_by = $acct.id, used_at = time::now();
         RETURN SELECT * FROM account WHERE id = $acct.id;
@@ -248,11 +284,14 @@ DEFINE FIELD OVERWRITE seq ON counter TYPE int ASSERT $value >= ($before ?? 0);
 
 -- The records. `author` and `updated_at` are set by the server, so clients cannot fake them (R-243).
 -- Every member reads every record but decrypts only the domains it holds keys for (R-247); it
--- writes only the collections of its membership (fn::can_write, R-241).
+-- writes only the collections of its membership (fn::can_write, R-241). Version 6: every member
+-- also writes `own_absences` (My absences), but only records nobody else wrote; an update is
+-- checked against the record as it was, so `author` is the one who wrote it (D-96).
 DEFINE TABLE OVERWRITE item SCHEMAFULL
     PERMISSIONS
         FOR select WHERE fn::role(congregation) != NONE,
-        FOR create, update WHERE fn::can_write(congregation, collection),
+        FOR create, update WHERE fn::can_write(congregation, collection)
+            OR (collection = "own_absences" AND fn::role(congregation) != NONE AND (author = NONE OR author = $auth.id)),
         FOR delete WHERE fn::role(congregation) INSIDE ["owner", "full"];
 DEFINE FIELD OVERWRITE congregation ON item TYPE record<congregation> READONLY;
 DEFINE FIELD OVERWRITE collection ON item TYPE string READONLY;
@@ -263,10 +302,39 @@ DEFINE FIELD OVERWRITE version ON item TYPE int;
 -- records changed after the last number they saw).
 DEFINE FIELD OVERWRITE seq ON item TYPE int ASSERT $value > ($before ?? 0);
 DEFINE FIELD OVERWRITE deleted ON item TYPE bool;
-DEFINE FIELD OVERWRITE envelope ON item TYPE string;
+-- Empty for a deleted record (always allowed). Otherwise not too long, and only while there is room
+-- (fn::has_room; new means the record did not exist or was deleted).
+DEFINE FIELD OVERWRITE envelope ON item TYPE string
+    ASSERT $value = "" OR (string::len($value) <= $max_record AND fn::has_room($this.congregation, $this.collection, ($before ?? "") = ""));
 DEFINE FIELD OVERWRITE updated_at ON item TYPE int VALUE math::floor(time::unix(time::now()) / 60) * 60;
 DEFINE FIELD OVERWRITE author ON item TYPE option<record<account>> VALUE $auth.id;
 DEFINE INDEX OVERWRITE item_seq ON item FIELDS congregation, seq;
+DEFINE INDEX OVERWRITE item_collection ON item FIELDS congregation, collection;
+
+-- ----- Space used (version 6) -----
+-- The characters of each congregation's records (`usage:<congregation id>`) and of all of them
+-- (`usage:all`), kept by the event below, which runs without permission checks: no client writes
+-- them. Members read their congregation's; everyone reads the total (one number).
+DEFINE TABLE OVERWRITE usage SCHEMAFULL
+    PERMISSIONS
+        FOR select WHERE id = usage:all OR fn::role(congregation) != NONE,
+        FOR create, update NONE,
+        FOR delete WHERE congregation.owner = $auth.id;
+DEFINE FIELD OVERWRITE congregation ON usage TYPE option<record<congregation>>;
+DEFINE FIELD OVERWRITE size ON usage TYPE int DEFAULT 0;
+DEFINE EVENT OVERWRITE usage_item ON item THEN {
+    LET $delta = string::len($after.envelope ?? "") - string::len($before.envelope ?? "");
+    IF $delta != 0 {
+        UPSERT type::record('usage', record::id($value.congregation)) SET congregation = $value.congregation, size = (size ?? 0) + $delta;
+        UPSERT usage:all SET size = (size ?? 0) + $delta;
+    };
+};
+-- Applying this file counts what is already there (again: it is the same count).
+FOR $c IN (SELECT VALUE id FROM congregation) {
+    UPSERT type::record('usage', record::id($c)) SET congregation = $c,
+        size = math::sum(SELECT VALUE string::len(envelope) FROM item WHERE congregation = $c);
+};
+UPSERT usage:all SET size = math::sum(SELECT VALUE size FROM usage WHERE id != usage:all);
 
 -- ----- Audit log (R-227) -----
 -- Metadata only: who changed what, and when. Written by the events below, which run without

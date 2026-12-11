@@ -80,5 +80,13 @@ pub async fn run(db: &Db) -> Result<(), String> {
     let c = RecordId::random().map_err(err)?;
     db.put(&NewRecord { collection: "bin", record_id: c, scope_id: None, envelope: &bytes }, None).await.map_err(err)?;
     check(db.get("bin", c).await.map_err(err)?.map(|r| r.envelope) == Some(bytes), "all byte values survive")?;
+
+    // On-demand collections (files): read one by one, never with the changes or a list.
+    let f = RecordId::random().map_err(err)?;
+    let before = db.last_seq().await.map_err(err)?;
+    db.put(&NewRecord { collection: crate::ON_DEMAND[0], record_id: f, scope_id: None, envelope: b"big file" }, None).await.map_err(err)?;
+    check(db.get(crate::ON_DEMAND[0], f).await.map_err(err)?.is_some_and(|r| r.envelope == b"big file"), "an on-demand record reads back")?;
+    check(db.changes(before).await.map_err(err)?.is_empty(), "an on-demand record is not a change")?;
+    check(db.list(crate::ON_DEMAND[0], 0).await.map_err(err)?.is_empty(), "an on-demand collection is not listed")?;
     Ok(())
 }

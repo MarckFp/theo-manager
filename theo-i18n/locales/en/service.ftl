@@ -586,3 +586,22 @@ service-maintenance-done-on-help = The day it was done; the next date counts fro
 
 service-maintenance-tag-delete-title = Delete “{ $name }”?
 service-maintenance-tag-delete-message = Tasks that use it keep their other details.
+service-together-title = Assign together
+service-together-switch = Partners are assigned together
+service-together-switch-help = Filling a month puts partners (for example a married couple) in the same shift when both can come. When they share no available shift, they are assigned apart.
+service-together-count = { $count ->
+    [one] 1 pair
+   *[other] { $count } pairs
+}
+service-together-families = Pair families
+service-together-families-done = { $count ->
+    [one] 1 new pair from the families.
+   *[other] { $count } new pairs from the families.
+}
+service-together-nobody = No partner
+service-together-with = With { $names }
+service-together-dialog-help = Choose someone to set who they may be assigned with.
+service-together-family = Family
+service-together-partners-of = Partners of { $name }
+service-together-partners-help = They are assigned together when both can come. Family members are listed first.
+service-together-saved = Partners saved.

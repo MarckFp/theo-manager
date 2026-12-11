@@ -483,6 +483,9 @@ pub struct Relative {
 // Directory: all people data of one congregation
 // ---------------------------------------------------------------------------------------------
 
+/// The most people a congregation keeps, moved away ones too (the server's limit, schema version 6).
+pub const MAX_PEOPLE: usize = 500;
+
 /// `serde(default)`: a backup made before a field existed still restores (the field starts empty).
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -506,6 +509,9 @@ pub struct Directory {
     pub labels: Vec<Label>,
     /// Absences: who is away when (M-01, "Absences").
     pub absences: Vec<crate::absences::Absence>,
+    /// Absences people add for themselves in *My absences* (D-96). Every member may write here,
+    /// and the server lets each change only the ones they wrote.
+    pub own_absences: Vec<crate::absences::Absence>,
     /// Custom tasks of the Departments section.
     pub custom_tasks: Vec<crate::tasks::CustomTask>,
     /// Elderly care: the kinds of help (empty: the built-in ones) and the tasks (M-14,
@@ -564,6 +570,8 @@ pub struct Directory {
     /// Maintenance categories and labels, and what the people report (`maintenance.rs`).
     pub maintenance_settings: crate::maintenance::MaintenanceSettings,
     pub maintenance_reports: Vec<crate::maintenance::MaintenanceReport>,
+    /// The notice board (`announcements.rs`); the files are stored apart (`Store::put_file`).
+    pub announcements: Vec<crate::announcements::Announcement>,
 }
 
 impl Directory {
@@ -773,6 +781,10 @@ impl Directory {
             return Err(errors);
         }
         let d = d.normalized();
+        // The server takes at most this many (schema version 6): say so before saving.
+        if id.is_none_or(|i| self.person(i).is_none()) && self.people.len() >= MAX_PEOPLE {
+            return Err(vec![("first_name", theo_i18n::tr!("people-limit-reached", max = MAX_PEOPLE))]);
+        }
         let n = id.unwrap_or_else(|| self.next_id());
         let ty = PublisherType::parse(&d.publisher_type).unwrap_or_default();
         let existing = self.person(n).cloned();

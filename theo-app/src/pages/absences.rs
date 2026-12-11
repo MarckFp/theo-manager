@@ -59,6 +59,7 @@ pub fn AbsencesPage() -> Element {
     let mut query = use_signal(String::new);
     let mut sel = use_signal(default_filters);
     let mut editing = use_signal(|| None::<Option<u32>>);
+    let mut own_open = use_signal(|| None::<u32>);
     let today = people::today_iso();
 
     let v = |a: &str, b: &str| (a.to_string(), b.to_string());
@@ -92,14 +93,15 @@ pub fn AbsencesPage() -> Element {
                 .map(|(value, label)| FacetOption {
                     value: value.clone(),
                     label: label.clone(),
-                    count: dir.absences.iter().filter(|a| matches(a, Some(id)) && values(&dir, &person_defs, a, &today, id).contains(value)).count(),
+                    count: dir.all_absences().filter(|a| matches(a, Some(id)) && values(&dir, &person_defs, a, &today, id).contains(value)).count(),
                 })
                 .collect(),
         })
         .collect();
-    let mut shown: Vec<&Absence> = dir.absences.iter().filter(|a| matches(a, None)).collect();
-    shown.sort_by(|a, b| a.from.cmp(&b.from));
-    let total = dir.absences.len();
+    // (added by the person themselves, absence)
+    let mut shown: Vec<(bool, &Absence)> = dir.absences.iter().map(|a| (false, a)).chain(dir.own_absences.iter().map(|a| (true, a))).filter(|(_, a)| matches(a, None)).collect();
+    shown.sort_by(|a, b| a.1.from.cmp(&b.1.from));
+    let total = dir.absences.len() + dir.own_absences.len();
     let summary = tr!("people-absences-shown", shown = shown.len(), total = total);
 
     rsx! {
@@ -125,9 +127,9 @@ pub fn AbsencesPage() -> Element {
                 EmptyState { icon: Icon::Absence, title: tr("people-absences-none"), description: tr("people-absences-none-help") }
             } else {
                 Grid { cols: 3, gap: Gap::Sm,
-                    for a in shown.iter() {
+                    for (own, a) in shown.iter() {
                         {
-                            let id = a.id;
+                            let (own, id) = (*own, a.id);
                             let name = match a.person.and_then(|p| dir.person(p)) {
                                 Some(p) => p.display_name(&prefs),
                                 None => everyone(),
@@ -147,20 +149,26 @@ pub fn AbsencesPage() -> Element {
                             if a.event.is_some() {
                                 tags.push(Tag::new(tr("people-absence-event-tag"), Tone::Info).with_icon(Icon::Calendar));
                             }
+                            if own {
+                                tags.push(Tag::new(tr("people-absence-own-tag"), Tone::Info).with_icon(Icon::User));
+                            }
                             rsx! {
                                 RecordCard {
-                                    key: "{id}",
+                                    key: "{own}-{id}",
                                     title: name.clone(),
                                     avatar: name,
                                     subtitle: format!("{} – {}", show(&prefs, &a.from), show(&prefs, &a.to)),
                                     tags,
-                                    onclick: move |_| editing.set(Some(Some(id))),
+                                    onclick: move |_| if own { own_open.set(Some(id)) } else { editing.set(Some(Some(id))) },
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+        if let Some(id) = own_open() {
+            OwnAbsenceInfo { key: "{id}", id, onclose: move |_| own_open.set(None) }
         }
         if let Some(id) = editing() {
             if let Some(event) = id.and_then(|i| dir.absences.iter().find(|a| a.id == i)).and_then(|a| a.event) {
@@ -201,6 +209,46 @@ fn EventAbsenceDialog(event: u32, onclose: EventHandler<()>) -> Element {
                 }
             },
             Alert { tone: Tone::Info, title: tr("people-absence-event-alert"), "{text}" }
+        }
+    }
+}
+
+/// An absence someone added in *My absences*: only they change it. Managers with full access may
+/// delete it (the server lets them; members' apps could not).
+#[component]
+fn OwnAbsenceInfo(id: u32, onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let Some(a) = dir.own_absences.iter().find(|a| a.id == id).cloned() else { return rsx! {} };
+    let name = a.person.and_then(|p| dir.person(p)).map(|p| p.display_name(&prefs)).unwrap_or_default();
+    let can_delete = state.writes_everything();
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title: tr("people-absence"),
+            actions: rsx! {
+                ActionButton { action: Action::Cancel, label: tr("people-close"), onclick: move |_| onclose.call(()) }
+                if can_delete {
+                    ActionButton {
+                        action: Action::Delete,
+                        onclick: move |_| {
+                            state.update_directory(|d| d.own_absences.retain(|x| x.id != id));
+                            toaster.success(tr!("people-absences-deleted", count = 1));
+                            onclose.call(());
+                        },
+                    }
+                }
+            },
+            Stack {
+                Alert { tone: Tone::Info, title: tr!("people-absence-own-title", name = name.clone()), {tr("people-absence-own-help")} }
+                Text { {format!("{} – {}", show(&prefs, &a.from), show(&prefs, &a.to))} }
+                if let Some(n) = a.notes.clone() {
+                    Text { tone: TextTone::Muted, "{n}" }
+                }
+            }
         }
     }
 }

@@ -19,7 +19,7 @@ use crate::{DbError, Header, KeyringEntry, NewRecord, Record, RecordId, Write};
 use theo_i18n::tr;
 
 /// The schema version this app speaks (`meta:schema` on the server).
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 /// The oldest schema this app still works with (version 4 has no password links, D-93).
 pub const MIN_SCHEMA_VERSION: i64 = 4;
 /// The access method of accounts.
@@ -211,6 +211,9 @@ fn access_error(signup: bool, status: u16, text: &str) -> DbError {
     match status {
         429 => DbError::Service(tr("account-too-many-attempts")),
         500.. => DbError::Service(tr!("account-server-problem", status = status.to_string())),
+        // The limits of schema version 6.
+        _ if info.contains("accounts:full") => DbError::Service(tr("account-server-accounts-full")),
+        _ if info.contains("invite:full") => DbError::Service(tr("account-congregation-members-full")),
         _ if info.contains("access method does not exist") || (info.contains("does not exist") && (info.contains("database") || info.contains("namespace"))) => not_set_up(),
         _ if signup && info.contains("signup query failed") => DbError::Auth(tr("account-username-taken-server")),
         // A server that hides the reason (SurrealDB Cloud says only "There was a problem with
@@ -306,6 +309,10 @@ fn parse_rpc(status: u16, text: &str) -> Result<Vec<Value>, DbError> {
     if errors.iter().any(|e| e.contains("notfound")) {
         return Err(DbError::NotFound);
     }
+    // A record refused by the limits of schema version 6 (too long, or no room left).
+    if errors.iter().any(|e| e.contains("`envelope`") || e.contains("has_room")) {
+        return Err(DbError::Service(tr("account-server-full")));
+    }
     if errors.iter().any(|e| e.contains("denied")) {
         return Err(DbError::Denied);
     }
@@ -369,6 +376,16 @@ impl Session {
         self.query(sql, json!({ "c": id.to_hex(), "label": label })).await.map(|_| ())
     }
 
+    /// The space a congregation's records take and the space of the whole server, in characters
+    /// (schema version 6; zeros before).
+    pub async fn usage(&self, congregation: RecordId) -> Result<(u64, u64), DbError> {
+        let sql = "RETURN [(SELECT VALUE size FROM type::record('usage', $c))[0] ?? 0, (SELECT VALUE size FROM usage:all)[0] ?? 0];";
+        let r = self.query(sql, json!({ "c": congregation.to_hex() })).await?;
+        let v = r.first().and_then(Value::as_array).cloned().unwrap_or_default();
+        let at = |i: usize| v.get(i).and_then(Value::as_u64).unwrap_or(0);
+        Ok((at(0), at(1)))
+    }
+
     /// The congregations of this account.
     pub async fn memberships(&self) -> Result<Vec<Membership>, DbError> {
         let sql = "SELECT record::id(congregation) AS c, role, label, writes,
@@ -414,6 +431,8 @@ impl Session {
             DELETE counter WHERE congregation = $cg;
             DELETE grant WHERE congregation = $cg;
             DELETE invite WHERE congregation = $cg;
+            DELETE reset WHERE congregation = $cg;
+            DELETE usage WHERE congregation = $cg;
             DELETE membership WHERE congregation = $cg;
             DELETE audit WHERE congregation = $cg;
             DELETE $cg;
@@ -447,27 +466,27 @@ impl Session {
     /// (`theo_crypto::invite::InviteToken::id`), `kind` `"full"` or `"member"`, `bundle` the
     /// sealed bundle (hex).
     /// `writes`: the collections the new member may write (R-241; ignored for full access).
-    pub async fn create_invite(&self, congregation: RecordId, id: &str, kind: &str, bundle: &str, writes: &[String], days: u32) -> Result<(), DbError> {
+    pub async fn create_invite(&self, congregation: RecordId, id: &str, kind: &str, bundle: &str, writes: &[String], hours: u32) -> Result<(), DbError> {
         let sql = format!(
             "LET $w = (CREATE type::record('invite', $id) SET congregation = type::record('congregation', $c), kind = $kind, bundle = $bundle,
-                writes = $writes, expires = time::now() + type::duration(string::concat(<string> $days, 'd')) RETURN VALUE id);
+                writes = $writes, expires = time::now() + type::duration(string::concat(<string> $hours, 'h')) RETURN VALUE id);
             {WRITTEN}"
         );
-        self.query(&sql, json!({ "c": congregation.to_hex(), "id": id, "kind": kind, "bundle": bundle, "writes": writes, "days": days })).await.map(|_| ())
+        self.query(&sql, json!({ "c": congregation.to_hex(), "id": id, "kind": kind, "bundle": bundle, "writes": writes, "hours": hours })).await.map(|_| ())
     }
 
     /// Makes a password link for the account `username` (D-93): `id` is the token's id. The server
     /// refuses it unless the caller manages the congregation and the account is a "member" whose
     /// only congregation this is.
-    pub async fn create_reset(&self, congregation: RecordId, id: &str, username: &str, days: u32) -> Result<(), DbError> {
+    pub async fn create_reset(&self, congregation: RecordId, id: &str, username: &str, hours: u32) -> Result<(), DbError> {
         let sql = format!(
             "LET $a = (SELECT VALUE id FROM account WHERE username = $u)[0];
             IF $a = NONE {{ THROW 'notfound'; }};
             LET $w = (CREATE type::record('reset', $id) SET congregation = type::record('congregation', $c), account = $a,
-                expires = time::now() + type::duration(string::concat(<string> $days, 'd')) RETURN VALUE id);
+                expires = time::now() + type::duration(string::concat(<string> $hours, 'h')) RETURN VALUE id);
             {WRITTEN}"
         );
-        self.query(&sql, json!({ "c": congregation.to_hex(), "id": id, "u": username, "days": days })).await.map(|_| ())
+        self.query(&sql, json!({ "c": congregation.to_hex(), "id": id, "u": username, "hours": hours })).await.map(|_| ())
     }
 
     /// The password links of a congregation: (id, username, used).
@@ -797,8 +816,9 @@ impl Surreal {
     }
 
     pub(crate) async fn changes(&self, since_seq: u64) -> Result<Vec<Record>, DbError> {
-        let sql = "SELECT * FROM item WHERE congregation = type::record('congregation', $c) AND seq > $since ORDER BY seq;";
-        let r = self.session.query(sql, json!({ "c": self.c, "since": since_seq })).await?;
+        // The on-demand collections (big files) never travel with the changes.
+        let sql = "SELECT * FROM item WHERE congregation = type::record('congregation', $c) AND seq > $since AND collection NOTINSIDE $skip ORDER BY seq;";
+        let r = self.session.query(sql, json!({ "c": self.c, "since": since_seq, "skip": crate::ON_DEMAND })).await?;
         rows(&r, 0).iter().map(record_of).collect()
     }
 

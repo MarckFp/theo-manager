@@ -22,7 +22,7 @@ mod time_zones;
 mod timer;
 mod widgets;
 // The domain lives in theo-core; these keep the `crate::module` paths the screens use.
-pub use theo_core::{absences, access, attendance, elderly, events, midweek, ministry, prefs, privileges, public_witnessing, reports, service_meetings, tasks};
+pub use theo_core::{absences, access, announcements, attendance, elderly, events, midweek, ministry, prefs, privileges, public_witnessing, reports, service_meetings, tasks};
 mod workbook;
 
 use dioxus::prelude::*;
@@ -129,6 +129,9 @@ mod routes {
                 /// Everything assigned to me (from the home widget "My assignments").
                 #[route("/me/assignments")]
                 MyAssignmentsPage {},
+                /// My own absences (from the home page).
+                #[route("/me/absences")]
+                MyAbsencesPage {},
                 /// Users › All users: list, new person, one person (docs/model/m01-people.md).
                 #[route("/users/all")]
                 UserList {},
@@ -155,6 +158,9 @@ mod routes {
                 /// Meetings › Events (docs/model/m12-events.md).
                 #[route("/meetings/events")]
                 EventsPage {},
+                /// Meetings › Announcements, the notice board (D-98).
+                #[route("/meetings/announcements")]
+                AnnouncementsPage {},
                 /// Meetings › Meeting attendance (docs/model/m11-meeting-attendance.md).
                 #[route("/meetings/attendance")]
                 AttendancePage {},
@@ -299,6 +305,7 @@ pub fn route_for(id: &str) -> Route {
         Some(("ministry", "territories")) => Route::TerritoriesPage {},
         Some(("meetings", "attendance")) => Route::AttendancePage {},
         Some(("meetings", "events")) => Route::EventsPage {},
+        Some(("meetings", "announcements")) => Route::AnnouncementsPage {},
         Some(("meetings", "midweek")) => Route::MidweekPage {},
         Some(("meetings", "weekend")) => Route::WeekendPage {},
         Some(("meetings", "talks")) => Route::TalksPage {},

@@ -374,3 +374,7 @@ settings-delete-type-name = Escribe «{ $congregation }» para confirmar
 settings-congregation-deleted = Congregación eliminada.
 settings-collection-care-turns = Turnos de ayuda a mayores
 settings-log-reset-link = Enlace de contraseña creado para { $name }
+settings-collection-own-absences = Ausencias añadidas por cada persona
+settings-page-announcements = Anuncios
+settings-collection-announcements = Anuncios
+settings-collection-files = Archivos de los anuncios

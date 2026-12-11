@@ -123,7 +123,7 @@ mod tests {
     use crate::assignments::AssignmentKind;
 
     fn assignment(date: &str, time: Option<&str>) -> Assignment {
-        Assignment { kind: AssignmentKind::Duty, record: 7, date: date.into(), time: time.map(str::to_string), detail: "Microphones".into() }
+        Assignment { kind: AssignmentKind::Duty, record: 7, date: date.into(), time: time.map(str::to_string), detail: "Microphones".into(), extra: Vec::new(), part: None }
     }
 
     #[test]

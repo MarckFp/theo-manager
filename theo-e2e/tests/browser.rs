@@ -84,6 +84,7 @@ fn every_page_opens_with_its_texts() -> Result<(), String> {
         "/app/me",
         "/app/me/ministry",
         "/app/me/assignments",
+        "/app/me/absences",
         "/app/settings",
         "/app/users/all",
         "/app/users/all/new",
@@ -97,6 +98,7 @@ fn every_page_opens_with_its_texts() -> Result<(), String> {
         "/app/meetings/weekend",
         "/app/meetings/talks",
         "/app/meetings/outgoing",
+        "/app/meetings/announcements",
         "/app/departments/audio-video",
         "/app/departments/attendants",
         "/app/departments/microphones",
@@ -389,6 +391,12 @@ fn a_member_sees_and_changes_only_what_their_permissions_allow() -> Result<(), S
     // Read only: no button to add people.
     let add = "[...document.querySelectorAll('main button')].some(e => e.innerText.trim().startsWith('Add'))";
     b.wait(&format!("!({add})"), 30).map_err(|e| format!("the member is offered to add people: {e}"))?;
+    // Home: of the congregation widgets, only Publishers (he reads All users, nothing else).
+    b.go("/app")?;
+    let congregation = "(() => { const all = ['Publishers', 'Field service reports', 'Territories', 'Away this week', 'Meeting attendance', 'Duties this week']; return [...document.querySelectorAll('[data-placed]')].map(w => w.innerText.split('\\n')[0].trim()).filter(t => all.includes(t)).join('|'); })()";
+    if b.wait(&format!("{congregation} === 'Publishers'"), 30).is_err() {
+        return Err(format!("the member's home shows these congregation widgets: {:?}", b.eval(congregation)?));
+    }
     // Reports are not in his permissions: no page, and no menu entry.
     b.go("/app/ministry/reports")?;
     b.wait("document.querySelector('main').innerText.includes('No access to this page')", 10).map_err(|e| format!("the member opens the reports: {e}"))?;
@@ -564,6 +572,18 @@ fn elderly_care_plans_help_for_a_person() -> Result<(), String> {
     b.click("Fill and assign")?;
     b.wait(&format!("document.querySelector('main').innerText.includes({helper:?})"), 10)
         .map_err(|e| format!("no turns for {helper} helping {name}: {e}"))?;
+    // The turns of the month export, and the statistics list the helper.
+    b.click("Export")?;
+    b.wait("!!document.querySelector('[role=dialog]')", 10)?;
+    let lines = b.eval("(() => { const m = document.querySelector('[role=dialog]').innerText.match(/([0-9]+) lines?/); return m ? Number(m[1]) : 0; })()")?;
+    if lines.as_u64().unwrap_or(0) == 0 {
+        return Err("the turns export is empty".into());
+    }
+    b.click("Cancel")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10)?;
+    b.click("Statistics")?;
+    b.wait(&format!("document.querySelector('main').innerText.includes('Turns per helper') && document.querySelector('main').innerText.includes({helper:?})"), 10)
+        .map_err(|e| format!("the statistics do not list {helper}: {e}"))?;
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));
     }
@@ -1325,3 +1345,64 @@ fn the_weekend_talk_has_a_title_and_the_prayer_is_per_week() -> Result<(), Strin
     Ok(())
 }
 
+
+/// The notice board: the home card shows the announcements (an administrator also the one not
+/// public yet), and a new one with a photo is added on its page; the photo is stored and shown.
+#[test]
+fn an_announcement_with_a_photo_is_posted() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.wait("document.querySelector('main').innerText.includes('Kingdom Hall cleaning day') && document.querySelector('main').innerText.includes('Not public yet')", 15)
+        .map_err(|e| format!("the home page has no announcements: {e}"))?;
+    b.click("See all")?;
+    b.wait("location.pathname.endsWith('/meetings/announcements')", 10)?;
+    b.click("Add announcement")?;
+    b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
+    b.type_into("[role=dialog] input", 0, "Garden party")?;
+    // A small photo, chosen as a user would (the file input's change event).
+    b.eval(
+        r#"(async () => {
+            const c = document.createElement('canvas'); c.width = 40; c.height = 30;
+            const x = c.getContext('2d'); x.fillStyle = '#3a7'; x.fillRect(0, 0, 40, 30);
+            const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+            const dt = new DataTransfer(); dt.items.add(new File([blob], 'garden.png', { type: 'image/png' }));
+            const input = document.querySelector('[role=dialog] input[type=file]');
+            input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        })()"#,
+    )?;
+    b.wait("document.querySelector('[role=dialog]').innerText.includes('garden.png') && !!document.querySelector('[role=dialog] img[src^=\"data:image/png\"]')", 10)
+        .map_err(|e| format!("the chosen photo is not shown: {e}"))?;
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Garden party')", 10)
+        .map_err(|e| format!("the announcement was not saved: {e}"))?;
+    b.wait("!!document.querySelector('main img[src^=\"data:image/png\"]')", 10).map_err(|e| format!("the stored photo is not shown: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// My absences: from the shortcuts on the home page, a person adds an absence of their own.
+#[test]
+fn a_person_adds_their_own_absence() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.click("My absences")?;
+    b.wait("location.pathname.endsWith('/me/absences')", 10)?;
+    b.click("Add absence")?;
+    b.wait("document.querySelectorAll('[role=dialog] input[type=date]').length === 2", 10)?;
+    b.type_into("[role=dialog] input[type=date]", 0, "2030-05-04")?;
+    b.type_into("[role=dialog] input[type=date]", 1, "2030-05-06")?;
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]') && /2030/.test(document.querySelector('main').innerText)", 10)
+        .map_err(|e| format!("the absence was not added: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}

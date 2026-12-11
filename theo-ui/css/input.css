@@ -221,3 +221,10 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* Banners above a page (viewing as someone, the demo, a failed save): a little space under them,
+   and the phone title bar of a detail page, which is pulled up to meet the top bar when it comes
+   first, stays under them instead of sliding over their buttons. Outside the layers, so it wins
+   over the -mt-6 utility. */
+.theo-page > [role="alert"] { margin-bottom: 0.75rem; }
+.theo-page > [role="alert"] ~ * .theo-title-bar { margin-top: 0; }

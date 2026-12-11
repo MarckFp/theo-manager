@@ -42,6 +42,10 @@ use crate::people::Directory;
 const WHOLE: &str = "";
 /// The key of a split collection's order record.
 const ORDER: &str = "#order";
+/// Lists that every member writes, each only their own items (the server checks who wrote a
+/// record): no `#order` record and no record for the empty list, which would belong to whoever
+/// wrote them first. Their items come back ordered by key.
+const OWN_ITEMS: &[&str] = &["own_absences"];
 
 /// The format of the stored data. Raise it in a release that stores something an older release
 /// would lose or misread when it saves (a new field, a new value of an enum): older apps then
@@ -186,6 +190,12 @@ fn split(details: &Value, dir: &Directory) -> Result<Vec<Item>, StoreError> {
     let mut out = vec![(DETAILS.to_string(), WHOLE.to_string(), details.clone())];
     let Value::Object(fields) = serde_json::to_value(dir).map_err(data)? else { return Err(data("the directory is not an object")) };
     for (collection, value) in fields {
+        if OWN_ITEMS.contains(&collection.as_str()) {
+            if let Value::Array(items) = value {
+                out.extend(items.into_iter().filter_map(|v| item_key(&v).map(|k| (collection.clone(), k, v))));
+            }
+            continue;
+        }
         let keys: Option<Vec<String>> = match &value {
             Value::Array(items) if !items.is_empty() => items.iter().map(item_key).collect(),
             _ => None,
@@ -378,6 +388,13 @@ impl Store {
         target.write_header(&header.bytes, None).await?;
         let copy = Store::new(target, &self.congregation_id, Some(RootKey::from_bytes(root.as_ref())?), self.keyring.borrow().clone());
         copy.save(details, dir).await?;
+        // The announcements' files, as they are: the same congregation, record ids and keys.
+        for f in dir.announcements.iter().filter_map(|a| a.file.as_ref()) {
+            let Some(rid) = RecordId::from_hex(&f.id) else { continue };
+            if let Some(r) = self.db.get(FILES, rid).await?.filter(|r| !r.deleted && r.version == 1) {
+                copy.db.put(&NewRecord { collection: FILES, record_id: rid, scope_id: None, envelope: &r.envelope }, None).await?;
+            }
+        }
         copy.seen.set(copy.db.last_seq().await?);
         Ok(copy)
     }
@@ -705,7 +722,48 @@ impl Store {
         }
         Ok(changes.len())
     }
+
+    /// Stores a file (an announcement's attachment): one record of [`FILES`], sealed with the
+    /// schedule domain like the announcements. Returns its id. Files are never part of the
+    /// directory: a load or a pull does not read them (`theo_db::ON_DEMAND`).
+    pub async fn put_file(&self, bytes: &[u8]) -> Result<String, StoreError> {
+        if bytes.len() > MAX_FILE {
+            return Err(data(theo_i18n::tr("meetings-announcement-file-too-big")));
+        }
+        let id = RecordId::random()?;
+        let hex = id.to_hex();
+        let envelope = envelope::seal(&self.keyring.borrow(), domain(FILES)?, &self.ctx(FILES, &hex, 1), bytes)?;
+        self.db.put(&NewRecord { collection: FILES, record_id: id, scope_id: None, envelope: &envelope }, None).await?;
+        Ok(hex)
+    }
+
+    /// A stored file, decrypted (None: gone).
+    pub async fn get_file(&self, id: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        let Some(rid) = RecordId::from_hex(id) else { return Ok(None) };
+        match self.db.get(FILES, rid).await? {
+            Some(r) if !r.deleted => {
+                let plain = envelope::open(&self.keyring.borrow(), &self.ctx(FILES, id, r.version), &r.envelope)?;
+                Ok(Some(plain.to_vec()))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Deletes a stored file (gone already is fine).
+    pub async fn delete_file(&self, id: &str) -> Result<(), StoreError> {
+        let Some(rid) = RecordId::from_hex(id) else { return Ok(()) };
+        if let Some(r) = self.db.get(FILES, rid).await?.filter(|r| !r.deleted) {
+            self.db.delete(FILES, rid, r.version).await?;
+        }
+        Ok(())
+    }
 }
+
+/// The collection of announcement files ([`Store::put_file`]).
+pub const FILES: &str = "files";
+/// The biggest file (bytes): sealed and in base64 it stays under the server's record limit
+/// (`$max_record`, 3 000 000 characters).
+pub const MAX_FILE: usize = 1_500_000;
 
 #[cfg(test)]
 mod tests {
@@ -983,6 +1041,41 @@ mod tests {
             store.save(details(), &dir).await?;
             let (_, _, back) = Store::open(db, CONG, "pw").await?;
             assert_eq!(back.people.iter().map(|p| p.id).collect::<Vec<_>>(), dir.people.iter().map(|p| p.id).collect::<Vec<_>>());
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn files_are_sealed_and_read_only_when_asked() -> Result<(), StoreError> {
+        pollster::block_on(async {
+            let db = Db::open(theo_db::DbConfig::Memory).await?;
+            let dir = crate::demo::demo_directory(5);
+            let store = Store::create(db.clone(), CONG, "pw", FAST, &details(), &dir).await?;
+            let bytes = b"%PDF-1.7 a secret notice".to_vec();
+            let id = store.put_file(&bytes).await?;
+            // Stored sealed, and never part of the changes (so never loaded with the directory).
+            let rid = RecordId::from_hex(&id).ok_or(StoreError::NoCongregation)?;
+            let stored = db.get(FILES, rid).await?.ok_or(StoreError::NoCongregation)?;
+            assert!(!String::from_utf8_lossy(&stored.envelope).contains("secret"));
+            assert!(db.changes(0).await?.iter().all(|r| r.collection != FILES));
+            let (other, _, back) = Store::open(db.clone(), CONG, "pw").await?;
+            assert_eq!(back, dir);
+            assert_eq!(other.get_file(&id).await?, Some(bytes.clone()));
+            // Moving the congregation takes the file along.
+            let mut with_file = back.clone();
+            with_file.announcements.push(crate::announcements::Announcement {
+                id: 1,
+                title: "Notice".into(),
+                description: None,
+                from: "2026-01-01".into(),
+                to: None,
+                file: Some(crate::announcements::FileRef { id: id.clone(), name: "n.pdf".into(), mime: "application/pdf".into(), size: 24 }),
+            });
+            let moved = other.copy_to(Db::open(theo_db::DbConfig::Memory).await?, details(), &with_file).await?;
+            assert_eq!(moved.get_file(&id).await?, Some(bytes));
+            other.delete_file(&id).await?;
+            assert_eq!(store.get_file(&id).await?, None);
+            assert!(store.put_file(&vec![0; MAX_FILE + 1]).await.is_err());
             Ok(())
         })
     }

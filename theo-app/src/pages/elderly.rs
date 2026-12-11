@@ -90,6 +90,7 @@ pub fn ElderlyCarePage() -> Element {
     let mut turn_open = use_signal(|| None::<Option<u32>>);
     let mut confirm_send = use_signal(|| false);
     let mut confirm_clear = use_signal(|| false);
+    let mut exporting = use_signal(|| false);
     if !state.can_read(PAGE) {
         return rsx! {
             Page { title: tr("account-nav-elderly-care"),
@@ -121,6 +122,16 @@ pub fn ElderlyCarePage() -> Element {
     let mut shown: Vec<&crate::elderly::CareTask> = searched.into_iter().filter(|t| chosen_kinds.is_empty() || chosen_kinds.contains(&t.kind.to_string())).collect();
     shown.sort_by_cached_key(|t| (people::fold(&name_of(t.person)), t.kind));
     let total = dir.care_tasks.len();
+    let shown_ids: Vec<u32> = shown.iter().map(|t| t.id).collect();
+    let on_export = move |id: String| {
+        let Some(format) = crate::export::Format::parse(&id) else { return };
+        if shown_ids.is_empty() {
+            toaster.error(tr("users-care-export-empty"));
+            return;
+        }
+        let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
+        super::users::save_export(&help_table(&state, &shown_ids), format, &congregation, "elderly-care", toaster);
+    };
     let t = tab();
     let ym = month();
     let unsent = dir.unsent_care_changes(ym);
@@ -161,8 +172,11 @@ pub fn ElderlyCarePage() -> Element {
         "clear" => confirm_clear.set(true),
         _ => {}
     };
-    let actions = if t == "help" {
+    let actions = if t == "stats" {
+        rsx! {}
+    } else if t == "help" {
         rsx! {
+            super::users::ExportMenu { csv_description: tr("users-care-export-csv"), onselect: on_export }
             if can_write {
                 ActionButton { action: Action::ManageLabels, label: tr("users-care-kinds"), onclick: move |_| kinds_open.set(true) }
                 ActionButton { action: Action::Add, label: tr("users-care-add"), onclick: move |_| editing.set(Some(None)) }
@@ -170,6 +184,7 @@ pub fn ElderlyCarePage() -> Element {
         }
     } else {
         rsx! {
+            ActionButton { action: Action::Export, variant: ButtonVariant::Secondary, onclick: move |_| exporting.set(true) }
             if can_write {
                 MenuButton {
                     label: tr("service-fill-month"),
@@ -201,10 +216,22 @@ pub fn ElderlyCarePage() -> Element {
                 Segment { value: "help".into(), label: tr("users-care-tab-help"), icon: Some(Icon::Family) },
                 Segment { value: "turns".into(), label: tr("users-care-tab-turns"), icon: Some(Icon::Report) },
                 Segment { value: "calendar".into(), label: tr("service-view-calendar"), icon: Some(Icon::Calendar) },
+                Segment { value: "stats".into(), label: tr("service-view-statistics"), icon: Some(Icon::Chart) },
             ],
             onchange: move |v: String| tab.set(v),
         }
     };
+    if t == "stats" {
+        return rsx! {
+            Page {
+                title: tr("account-nav-elderly-care"),
+                subtitle: tr("users-care-subtitle"),
+                actions,
+                StickyBar { {tabs} }
+                StatisticsTab {}
+            }
+        };
+    }
     if t != "help" {
         return rsx! {
             Page {
@@ -232,6 +259,16 @@ pub fn ElderlyCarePage() -> Element {
             }
             if let Some(id) = turn_open() {
                 TurnDialog { key: "{id:?}", id, month: ym, can_write, onclose: move |_| turn_open.set(None) }
+            }
+            if exporting() {
+                super::departments::MonthsExportDialog {
+                    title: tr("users-care-export-title"),
+                    help: tr("users-care-export-turns-help"),
+                    first: ym,
+                    file: "elderly-care-turns".to_string(),
+                    make: Callback::new(move |months: Vec<Ym>| turns_table(&state, &months, can_write)),
+                    onclose: move |_| exporting.set(false),
+                }
             }
             ConfirmDialog {
                 open: confirm_send(),
@@ -336,6 +373,161 @@ pub fn ElderlyCarePage() -> Element {
         }
         if kinds_open() {
             KindsDialog { onclose: move |_| kinds_open.set(false) }
+        }
+    }
+}
+
+/// The help shown on the Help tab, one line per help.
+fn help_table(state: &crate::state::AppState, ids: &[u32]) -> crate::export::Table {
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let name_of = |p: u32| dir.person(p).map(|x| x.display_name(&prefs)).unwrap_or_default();
+    let rows: Vec<Vec<String>> = ids
+        .iter()
+        .filter_map(|id| dir.care_task(*id))
+        .map(|t| {
+            let helpers = if t.helpers.is_empty() { dir.care_eligible(t) } else { t.helpers.clone() };
+            vec![
+                name_of(t.person),
+                dir.care_kind(t.kind).map(|k| k.label()).unwrap_or_default(),
+                days_text(&prefs, &t.days, t.time.as_deref()),
+                helpers.into_iter().map(name_of).collect::<Vec<_>>().join(", "),
+                t.last_visit().map(|v| day_text(&prefs, &v.date)).unwrap_or_default(),
+            ]
+        })
+        .collect();
+    crate::export::Table {
+        title: tr("account-nav-elderly-care"),
+        subtitle: tr!("users-care-tasks-count", count = rows.len()),
+        columns: vec![tr("users-care-person"), tr("users-care-kind"), tr("users-care-days"), tr("users-care-export-helpers"), tr("users-care-export-last")],
+        widths: vec![2.0, 1.4, 1.8, 3.0, 1.3],
+        rows,
+    }
+}
+
+/// The turns of whole months, one line per turn. Planners get their plan; everyone else gets
+/// what was sent.
+fn turns_table(state: &crate::state::AppState, months: &[Ym], planner: bool) -> crate::export::Table {
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let mut turns: Vec<(u32, CareTurnVersion)> = dir
+        .care_turns
+        .iter()
+        .filter(|t| !(planner && t.removed))
+        .filter_map(|t| if planner { Some((t.task, t.current())) } else { t.sent.clone().map(|v| (t.task, v)) })
+        .filter(|(_, v)| people::parse_date(&v.date).is_some_and(|(y, m, _)| months.contains(&(y, m))))
+        .collect();
+    turns.sort_by(|a, b| (&a.1.date, &a.1.time).cmp(&(&b.1.date, &b.1.time)));
+    let rows: Vec<Vec<String>> = turns
+        .iter()
+        .map(|(task, v)| {
+            let t = dir.care_task(*task);
+            let helpers: Vec<String> = v.helpers.iter().filter_map(|p| dir.person(*p)).map(|p| p.display_name(&prefs)).collect();
+            vec![
+                day_text(&prefs, &v.date),
+                v.time.clone().unwrap_or_default(),
+                t.and_then(|t| dir.care_kind(t.kind)).map(|k| k.label()).unwrap_or_default(),
+                t.and_then(|t| dir.person(t.person)).map(|p| p.display_name(&prefs)).unwrap_or_default(),
+                if helpers.is_empty() { tr("users-care-turn-no-helper") } else { helpers.join(", ") },
+            ]
+        })
+        .collect();
+    crate::export::Table {
+        title: format!("{} · {}", tr("account-nav-elderly-care"), super::departments::months_range(months)),
+        subtitle: String::new(),
+        columns: vec![tr("common-date"), tr("common-time"), tr("users-care-kind"), tr("users-care-person"), tr("users-care-export-helpers")],
+        widths: vec![1.8, 0.8, 1.4, 2.0, 3.0],
+        rows,
+    }
+}
+
+/// Figures of the sent turns and the recorded visits over the last months.
+#[component]
+fn StatisticsTab() -> Element {
+    let state = use_app_state();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let mut period = use_signal(|| "6".to_string());
+    let today = people::today_iso();
+    let months: i32 = period().parse().unwrap_or(6);
+    let from = crate::territories::add_months(&today, -months).unwrap_or_else(|| today.clone());
+    let s = dir.care_stats(&from, &today);
+    let name_of = |p: u32| dir.person(p).map(|x| x.display_name(&prefs)).unwrap_or_else(|| tr("common-unknown"));
+    let helped = s.per_helper.iter().filter(|x| x.1 > 0).count();
+    let top = s.per_helper.first().map(|x| x.1).unwrap_or(1).max(1);
+    let top_kind = s.per_kind.first().map(|x| x.1).unwrap_or(1).max(1);
+    let top_helped = s.per_helped.first().map(|x| x.1).unwrap_or(1).max(1);
+    rsx! {
+        Segmented {
+            value: period(),
+            options: vec![
+                Segment { value: "3".into(), label: tr!("meetings-last-months", count = 3), icon: Some(Icon::Calendar) },
+                Segment { value: "6".into(), label: tr!("meetings-last-months", count = 6), icon: Some(Icon::Calendar) },
+                Segment { value: "12".into(), label: tr!("meetings-last-months", count = 12), icon: Some(Icon::History) },
+            ],
+            onchange: move |v: String| period.set(v),
+        }
+        Grid { cols: 4, gap: Gap::Sm, compact: true,
+            Card { StatTile { label: tr("users-care-stat-turns"), value: s.turns.to_string(), icon: Icon::Report, delta: tr("users-care-stat-sent") } }
+            Card { StatTile { label: tr("users-care-stat-short"), value: tr!("common-of-total", shown = s.short, total = s.turns), icon: Icon::Warning, delta: tr("users-care-stat-short-help") } }
+            Card { StatTile { label: tr("users-care-stat-helped"), value: tr!("common-of-total", shown = helped, total = s.per_helper.len()), icon: Icon::Users, delta: tr("service-stat-who-may") } }
+            Card { StatTile { label: tr("users-care-stat-visits"), value: s.visits.to_string(), icon: Icon::Check, delta: tr("users-care-stat-recorded") } }
+        }
+        Grid { cols: 2,
+            Card { title: tr("users-care-stat-per-helper"), icon: Icon::Users,
+                if s.per_helper.is_empty() {
+                    Text { tone: TextTone::Muted, {tr("users-care-stat-nobody")} }
+                } else {
+                    Stack { gap: Gap::Sm,
+                        for (p, n) in s.per_helper.iter().take(30) {
+                            ProgressRow {
+                                key: "{p}",
+                                label: name_of(*p),
+                                detail: tr!("users-care-turns-count", count = *n),
+                                value: *n as f64,
+                                max: top as f64,
+                                tone: if *n == 0 { Tone::Warning } else { Tone::Neutral },
+                            }
+                        }
+                    }
+                }
+            }
+            Stack {
+                Card { title: tr("users-care-stat-per-kind"), icon: Icon::Chart,
+                    if s.per_kind.is_empty() {
+                        Text { tone: TextTone::Muted, {tr("users-care-stat-none")} }
+                    } else {
+                        Stack { gap: Gap::Sm,
+                            for (k, n) in s.per_kind.iter() {
+                                ProgressRow {
+                                    key: "{k}",
+                                    label: dir.care_kind(*k).map(|x| x.label()).unwrap_or_default(),
+                                    detail: tr!("users-care-turns-count", count = *n),
+                                    value: *n as f64,
+                                    max: top_kind as f64,
+                                }
+                            }
+                        }
+                    }
+                }
+                Card { title: tr("users-care-stat-per-person"), icon: Icon::Family,
+                    if s.per_helped.is_empty() {
+                        Text { tone: TextTone::Muted, {tr("users-care-stat-none")} }
+                    } else {
+                        Stack { gap: Gap::Sm,
+                            for (p, n) in s.per_helped.iter().take(15) {
+                                ProgressRow {
+                                    key: "{p}",
+                                    label: name_of(*p),
+                                    detail: tr!("users-care-turns-count", count = *n),
+                                    value: *n as f64,
+                                    max: top_helped as f64,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

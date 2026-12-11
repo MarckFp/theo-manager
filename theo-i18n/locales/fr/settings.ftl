@@ -374,3 +374,7 @@ settings-delete-type-name = Saisissez « { $congregation } » pour confirmer
 settings-congregation-deleted = Assemblée supprimée.
 settings-collection-care-turns = Tours d'aide aux personnes âgées
 settings-log-reset-link = Lien de mot de passe créé pour { $name }
+settings-collection-own-absences = Absences ajoutées par chacun
+settings-page-announcements = Annonces
+settings-collection-announcements = Annonces
+settings-collection-files = Fichiers des annonces

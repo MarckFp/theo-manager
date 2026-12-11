@@ -504,6 +504,8 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
     let first = week_order(&prefs)[0];
     let presets = dir.shift_presets_sorted(first);
     let mut choosing = use_signal(|| false);
+    let mut partners = use_signal(|| false);
+    let toaster = use_toaster();
     let settings = dir.witnessing.clone();
     rsx! {
         Text { tone: TextTone::Muted,
@@ -525,6 +527,31 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
                 Cluster { justify: Justify::Between,
                     Text { tone: TextTone::Small, {tr!("service-supervisors-count", count = settings.supervisors.len(), total = witnesses)} }
                     ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("service-choose-who"), onclick: move |_| choosing.set(true) }
+                }
+            }
+        }
+        Card { title: tr("service-together-title"), icon: Icon::Family,
+            Switch {
+                checked: settings.together_on,
+                label: tr("service-together-switch"),
+                description: tr("service-together-switch-help"),
+                onchange: move |on| state.update_directory(|d| d.set_together_on(on)),
+            }
+            if settings.together_on {
+                Cluster { justify: Justify::Between,
+                    Text { tone: TextTone::Small, {tr!("service-together-count", count = settings.pairs.len())} }
+                    Cluster {
+                        ActionButton {
+                            action: Action::Add,
+                            variant: ButtonVariant::Secondary,
+                            label: tr("service-together-families"),
+                            onclick: move |_| {
+                                let n = state.update_directory(|d| d.pair_families());
+                                toaster.success(tr!("service-together-families-done", count = n));
+                            },
+                        }
+                        ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("service-choose-who"), onclick: move |_| partners.set(true) }
+                    }
                 }
             }
         }
@@ -559,6 +586,99 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
         }
         if choosing() {
             SupervisorsDialog { onclose: move |_| choosing.set(false) }
+        }
+        if partners() {
+            PartnersDialog { onclose: move |_| partners.set(false) }
+        }
+    }
+}
+
+/// Who may be assigned with whom: first a witness, then their partners (family first).
+#[component]
+fn PartnersDialog(onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let prefs = state.preferences();
+    let dir = state.directory();
+    let mut person = use_signal(|| None::<u32>);
+    let mut chosen = use_signal(BTreeSet::<u32>::new);
+    let mut witnesses: Vec<&Person> = dir.witnesses();
+    witnesses.sort_by_cached_key(|p| crate::people::fold(&p.display_name(&prefs)));
+    let name = |id: u32| dir.person(id).map(|p| p.display_name(&prefs)).unwrap_or_default();
+    let Some(me) = person() else {
+        let ids: Vec<u32> = witnesses.iter().map(|p| p.id).collect();
+        let items: Vec<ListEntry> = witnesses
+            .iter()
+            .map(|p| {
+                let with: Vec<String> = dir.partners_of(p.id).into_iter().map(name).collect();
+                ListEntry {
+                    icon: Icon::User,
+                    title: p.display_name(&prefs),
+                    subtitle: if with.is_empty() { tr("service-together-nobody") } else { tr!("service-together-with", names = with.join(", ")) },
+                    meta: String::new(),
+                }
+            })
+            .collect();
+        return rsx! {
+            Dialog {
+                open: true,
+                onclose: move |_| onclose.call(()),
+                title: tr("service-together-title"),
+                description: tr("service-together-dialog-help"),
+                actions: rsx! { ActionButton { action: Action::Cancel, label: tr("people-close"), onclick: move |_| onclose.call(()) } },
+                ItemList {
+                    items,
+                    on_select: move |i: usize| {
+                        if let Some(id) = ids.get(i).copied() {
+                            chosen.set(state.directory().partners_of(id).into_iter().collect());
+                            person.set(Some(id));
+                        }
+                    },
+                }
+            }
+        };
+    };
+    // Their family first (the usual partners), then everyone else.
+    let family = dir.family_others(me);
+    let mut others: Vec<&&Person> = witnesses.iter().filter(|p| p.id != me).collect();
+    others.sort_by_key(|p| !family.contains(&p.id));
+    let rows: Vec<Row> = others
+        .iter()
+        .map(|p| {
+            let row = Row::new(p.id.to_string(), p.display_name(&prefs));
+            if family.contains(&p.id) { row.with_subtitle(tr("service-together-family")) } else { row }
+        })
+        .collect();
+    let selected: BTreeSet<String> = chosen().iter().map(|p| p.to_string()).collect();
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title: tr!("service-together-partners-of", name = name(me)),
+            description: tr("service-together-partners-help"),
+            actions: rsx! {
+                ActionButton { action: Action::Back, onclick: move |_| person.set(None) }
+                ActionButton {
+                    action: Action::Save,
+                    onclick: move |_| {
+                        state.update_directory(|d| d.set_partners(me, &chosen()));
+                        toaster.success(tr("service-together-saved"));
+                        person.set(None);
+                    },
+                }
+            },
+            PickList {
+                rows,
+                selected,
+                on_toggle: move |pid: String| {
+                    if let Ok(p) = pid.parse::<u32>() {
+                        let mut c = chosen.write();
+                        if !c.remove(&p) {
+                            c.insert(p);
+                        }
+                    }
+                },
+            }
         }
     }
 }

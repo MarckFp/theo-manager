@@ -1,0 +1,368 @@
+//! *Meetings › Announcements* (`/app/meetings/announcements`, D-98): the congregation's notice
+//! board. Everyone reads it; the people with write permission add, change and delete
+//! announcements, and see the ones not public yet. A file (a photo or a PDF) is stored encrypted
+//! on its own and read only when it is shown.
+
+use crate::announcements::{size_text, Announcement, AnnouncementDraft, FileRef, MAX_ANNOUNCEMENTS};
+use crate::people;
+use crate::prefs::Preferences;
+use crate::state::use_app_state;
+use dioxus::prelude::*;
+use theo_i18n::tr;
+use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
+use theo_ui::*;
+
+/// The page's permission key.
+pub(crate) const PAGE: &str = "meetings/announcements";
+/// Photos bigger than this are made smaller before they are stored.
+const SHRINK_ABOVE: usize = 700_000;
+/// The longest side of a photo made smaller, in pixels.
+const PHOTO_SIDE: u32 = 1600;
+
+fn show(prefs: &Preferences, iso: &str) -> String {
+    super::my_absences::show(prefs, iso)
+}
+
+/// "From 3 Mar 2026", "3 Mar 2026 – 10 Mar 2026".
+pub(crate) fn period(prefs: &Preferences, a: &Announcement) -> String {
+    match &a.to {
+        Some(to) => format!("{} – {}", show(prefs, &a.from), show(prefs, to)),
+        None => tr!("meetings-announcement-since", date = show(prefs, &a.from)),
+    }
+}
+
+/// The icon of an announcement: its file's kind, else a megaphone.
+pub(crate) fn icon_of(a: &Announcement) -> Icon {
+    match &a.file {
+        Some(f) if f.is_image() => Icon::Image,
+        Some(f) if f.is_pdf() => Icon::FilePdf,
+        _ => Icon::Megaphone,
+    }
+}
+
+/// The kind of a chosen file, from its name (None: not allowed).
+fn mime_of(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "png" => Some("image/png"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        "pdf" => Some("application/pdf"),
+        _ => None,
+    }
+}
+
+/// `/app/meetings/announcements`
+#[component]
+pub fn AnnouncementsPage() -> Element {
+    let state = use_app_state();
+    let prefs = state.preferences();
+    let editor = state.page_writable(PAGE);
+    let mut editing = use_signal(|| None::<Option<u32>>);
+    let dir = state.directory();
+    let today = people::today_iso();
+    let list: Vec<Announcement> = dir.visible_announcements(&today, editor).into_iter().cloned().collect();
+    let congregation = state.active_congregation().map(|c| c.name).unwrap_or_default();
+    let total = dir.announcements.len();
+    rsx! {
+        Page {
+            title: tr("meetings-announcements"),
+            subtitle: tr!("meetings-announcements-subtitle", congregation = congregation),
+            actions: rsx! {
+                if total < MAX_ANNOUNCEMENTS {
+                    ActionButton { action: Action::Add, label: tr("meetings-announcement-add"), onclick: move |_| editing.set(Some(None)) }
+                }
+            },
+            if editor && total > 0 {
+                Text { tone: TextTone::Small, {tr!("meetings-announcements-count", count = total, max = MAX_ANNOUNCEMENTS)} }
+            }
+            if list.is_empty() {
+                EmptyState {
+                    icon: Icon::Megaphone,
+                    title: tr("meetings-announcements-none"),
+                    description: tr("meetings-announcements-none-help"),
+                    action: rsx! { ActionButton { action: Action::Add, label: tr("meetings-announcement-add"), onclick: move |_| editing.set(Some(None)) } },
+                }
+            } else {
+                Grid { cols: 2,
+                    for a in list.iter() {
+                        {
+                            let id = a.id;
+                            let released = a.released(&today);
+                            rsx! {
+                                Card {
+                                    key: "{id}",
+                                    title: a.title.clone(),
+                                    icon: Icon::Megaphone,
+                                    actions: rsx! {
+                                        ActionButton { action: Action::Edit, compact: true, onclick: move |_| editing.set(Some(Some(id))) }
+                                    },
+                                    Stack { gap: Gap::Sm,
+                                        Cluster { gap: Gap::Xs,
+                                            Badge { icon: Icon::Calendar, {period(&prefs, a)} }
+                                            if !released {
+                                                Badge { tone: Tone::Warning, icon: Icon::Hide, {tr("meetings-announcement-not-public")} }
+                                            }
+                                        }
+                                        if let Some(d) = a.description.clone() {
+                                            Text { {d} }
+                                        }
+                                        if let Some(f) = a.file.clone() {
+                                            AnnouncementFile { key: "{f.id}", file: f }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(id) = editing() {
+            AnnouncementDialog { key: "{id:?}", id, onclose: move |_| editing.set(None) }
+        }
+    }
+}
+
+/// An announcement's file: a photo shows; a PDF has a button that saves it.
+#[component]
+fn AnnouncementFile(file: FileRef) -> Element {
+    let state = use_app_state();
+    let toaster = use_toaster();
+    let mut saving = use_signal(|| false);
+    let (id, mime) = (file.id.clone(), file.mime.clone());
+    let image = file.is_image();
+    let photo = use_resource(move || {
+        let (id, mime) = (id.clone(), mime.clone());
+        async move {
+            if !image {
+                return Ok(None);
+            }
+            state.get_file(&id).await.map(|b| b.map(|b| crate::platform::data_url(&mime, &b)))
+        }
+    });
+    let f = file.clone();
+    let save = move |_| {
+        let f = f.clone();
+        saving.set(true);
+        spawn(async move {
+            match state.get_file(&f.id).await {
+                Ok(Some(bytes)) => match crate::platform::save_file(&f.name, &f.mime, &bytes) {
+                    Ok(m) => toaster.success(m),
+                    Err(e) => toaster.error(e),
+                },
+                Ok(None) => toaster.error(tr("meetings-announcement-file-gone")),
+                Err(e) => toaster.error(e),
+            }
+            saving.set(false);
+        });
+    };
+    let label = format!("{} · {}", file.name, size_text(file.size));
+    rsx! {
+        Stack { gap: Gap::Xs,
+            if image {
+                match &*photo.read() {
+                    None => rsx! { Skeleton { lines: 3 } },
+                    Some(Ok(Some(src))) => rsx! { Photo { src: src.clone(), alt: file.name.clone() } },
+                    Some(Ok(None)) => rsx! { Alert { tone: Tone::Warning, {tr("meetings-announcement-file-gone")} } },
+                    Some(Err(e)) => rsx! { Alert { tone: Tone::Error, {e.clone()} } },
+                }
+            }
+            Cluster { gap: Gap::Sm,
+                Button { icon: Icon::Download, size: ButtonSize::Sm, variant: ButtonVariant::Ghost, loading: saving(), onclick: save, {label} }
+            }
+        }
+    }
+}
+
+/// Adds or changes an announcement, with its file.
+#[component]
+fn AnnouncementDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
+    let mut state = use_app_state();
+    let toaster = use_toaster();
+    let dir = state.directory();
+    let existing = id.and_then(|i| dir.announcement(i).cloned());
+    let today = people::today_iso();
+    let start = existing.as_ref().map(AnnouncementDraft::from_announcement).unwrap_or_else(|| AnnouncementDraft::new(&today));
+    let old_file = start.file.clone();
+    let mut title = use_signal(|| start.title.clone());
+    let mut description = use_signal(|| start.description.clone());
+    let mut from = use_signal(|| start.from.clone());
+    let mut to = use_signal(|| start.to.clone());
+    // The stored file kept, or a new one chosen (name, kind, bytes), not stored yet.
+    let mut kept = use_signal(|| start.file.clone());
+    let mut chosen = use_signal(|| None::<(String, String, Vec<u8>)>);
+    let mut file_error = use_signal(|| None::<String>);
+    let mut reading = use_signal(|| false);
+    let mut busy = use_signal(|| false);
+    let mut errors = use_signal(Vec::<(&'static str, String)>::new);
+    let mut confirm = use_signal(|| false);
+    let err = move |f: &str| errors.read().iter().find(|(k, _)| *k == f).map(|(_, m)| m.clone());
+    let on_file = move |(name, bytes): (String, Vec<u8>)| {
+        file_error.set(None);
+        let Some(mime) = mime_of(&name) else {
+            file_error.set(Some(tr("meetings-announcement-file-kind")));
+            return;
+        };
+        reading.set(true);
+        spawn(async move {
+            let picked = if mime.starts_with("image/") && bytes.len() > SHRINK_ABOVE {
+                crate::platform::shrink_photo(&bytes, PHOTO_SIDE).await.map(|small| {
+                    let stem = name.rsplit_once('.').map(|(s, _)| s.to_string()).unwrap_or_else(|| name.clone());
+                    (format!("{stem}.jpg"), "image/jpeg".to_string(), small)
+                })
+            } else {
+                Some((name, mime.to_string(), bytes))
+            };
+            match picked {
+                None => file_error.set(Some(tr("meetings-announcement-file-unreadable"))),
+                Some((_, _, b)) if b.len() > theo_core::store::MAX_FILE => file_error.set(Some(tr("meetings-announcement-file-too-big"))),
+                Some(p) => {
+                    kept.set(None);
+                    chosen.set(Some(p));
+                }
+            }
+            reading.set(false);
+        });
+    };
+    let old = old_file.clone();
+    let save = move |_| {
+        if busy() || reading() {
+            return;
+        }
+        busy.set(true);
+        let old = old.clone();
+        spawn(async move {
+            let mut draft = AnnouncementDraft { title: title(), description: description(), from: from(), to: to(), file: kept() };
+            let mut stored = None;
+            let new_file = chosen.peek().clone();
+            if let Some((name, mime, bytes)) = new_file {
+                let size = bytes.len() as u64;
+                match state.put_file(bytes).await {
+                    Ok(fid) => {
+                        draft.file = Some(FileRef { id: fid.clone(), name, mime, size });
+                        stored = Some(fid);
+                    }
+                    Err(e) => {
+                        file_error.set(Some(e));
+                        busy.set(false);
+                        return;
+                    }
+                }
+            }
+            match state.update_directory(|d| d.save_announcement(id, &draft)) {
+                Ok(_) => {
+                    // The file it had before, replaced or removed.
+                    if let Some(o) = old.filter(|o| draft.file.as_ref().is_none_or(|f| f.id != o.id)) {
+                        state.delete_file(o.id);
+                    }
+                    toaster.success(tr("meetings-announcement-saved"));
+                    onclose.call(());
+                }
+                Err(e) => {
+                    if let Some(fid) = stored {
+                        state.delete_file(fid);
+                    }
+                    errors.set(e);
+                }
+            }
+            busy.set(false);
+        });
+    };
+    let preview = chosen.read().as_ref().map(|(name, mime, bytes)| (name.clone(), mime.starts_with("image/").then(|| crate::platform::data_url(mime, bytes)), bytes.len() as u64));
+    let has_file = kept.read().is_some() || chosen.read().is_some();
+    rsx! {
+        Dialog {
+            open: true,
+            onclose: move |_| onclose.call(()),
+            title: if existing.is_some() { tr("meetings-announcement") } else { tr("meetings-announcement-add") },
+            actions: rsx! {
+                EditActions {
+                    on_save: save,
+                    on_cancel: move |_| onclose.call(()),
+                    on_delete: existing.is_some().then_some(EventHandler::new(move |_| confirm.set(true))),
+                    save_label: busy().then(|| tr("meetings-announcement-saving")),
+                }
+            },
+            Stack {
+                Field { label: tr("meetings-announcement-title"), required: true, error: err("title"),
+                    TextInput { value: title(), oninput: move |v| title.set(v) }
+                }
+                Field { label: tr("meetings-announcement-description"),
+                    TextArea { value: description(), rows: 4, oninput: move |v| description.set(v) }
+                }
+                Grid { cols: 2,
+                    Field { label: tr("meetings-announcement-from"), required: true, help: tr("meetings-announcement-from-help"), error: err("from"),
+                        TextInput { kind: InputKind::Date, value: from(), oninput: move |v| from.set(v) }
+                    }
+                    Field { label: tr("meetings-announcement-to"), help: tr("meetings-announcement-to-help"), error: err("to"),
+                        TextInput { kind: InputKind::Date, value: to(), oninput: move |v| to.set(v) }
+                    }
+                }
+                Stack { gap: Gap::Sm,
+                    Text { tone: TextTone::Strong, {tr("meetings-announcement-file")} }
+                    Text { tone: TextTone::Small, {tr!("meetings-announcement-file-help", size = size_text(theo_core::store::MAX_FILE as u64))} }
+                    if let Some(f) = kept() {
+                        AnnouncementFile { key: "{f.id}", file: f }
+                    }
+                    if let Some((name, src, size)) = preview {
+                        if let Some(src) = src {
+                            Photo { src, alt: name.clone(), compact: true }
+                        }
+                        Text { tone: TextTone::Muted, "{name} · {size_text(size)}" }
+                    }
+                    if reading() {
+                        Spinner { small: true }
+                    }
+                    if let Some(e) = file_error() {
+                        Alert { tone: Tone::Error, {e} }
+                    }
+                    if let Some(e) = err("file") {
+                        Alert { tone: Tone::Error, {e} }
+                    }
+                    Cluster { gap: Gap::Sm,
+                        FileButton {
+                            label: if has_file { tr("meetings-announcement-replace") } else { tr("meetings-announcement-attach") },
+                            icon: Icon::Paperclip,
+                            accept: "image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf",
+                            on_file,
+                        }
+                        if has_file {
+                            Button { icon: Icon::Trash, variant: ButtonVariant::Ghost, onclick: move |_| { kept.set(None); chosen.set(None); }, {tr("meetings-announcement-remove-file")} }
+                        }
+                    }
+                }
+            }
+        }
+        ConfirmDialog {
+            open: confirm(),
+            title: tr("meetings-announcement-delete-title"),
+            message: tr("meetings-announcement-delete-message"),
+            confirm: Action::Delete,
+            oncancel: move |_| confirm.set(false),
+            onconfirm: move |_| {
+                if let Some(i) = id
+                    && let Some(f) = state.update_directory(|d| d.delete_announcement(i))
+                {
+                    state.delete_file(f.id);
+                }
+                toaster.success(tr("meetings-announcement-deleted"));
+                onclose.call(());
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mime_of;
+
+    #[test]
+    fn only_photos_and_pdfs_are_offered() {
+        assert_eq!(mime_of("Map.PDF"), Some("application/pdf"));
+        assert_eq!(mime_of("hall.jpeg"), Some("image/jpeg"));
+        assert_eq!(mime_of("run.exe"), None);
+        assert_eq!(mime_of("noext"), None);
+    }
+}

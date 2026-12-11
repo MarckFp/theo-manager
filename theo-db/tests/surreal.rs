@@ -105,10 +105,10 @@ fn invites_roles_grants_and_the_audit_log() -> Result<(), String> {
         // Eve is no member: she cannot make an invite.
         let t = InviteToken::generate().map_err(|e| e.to_string())?;
         let events = vec!["events".to_string()];
-        if e.create_invite(cong, &t.id(), "member", "bundle", &events, 7).await.is_ok() {
+        if e.create_invite(cong, &t.id(), "member", "bundle", &events, 48).await.is_ok() {
             return Err("a stranger made an invite".into());
         }
-        a.create_invite(cong, &t.id(), "member", "bundle", &events, 7).await.map_err(err)?;
+        a.create_invite(cong, &t.id(), "member", "bundle", &events, 48).await.map_err(err)?;
         if join(&server, &bob, "key-bob", "not-the-proof").await.is_ok() || join(&server, &bob, "wrong-key", &t.proof()).await.is_ok() {
             return Err("an invite was used without its proof or with a wrong password".into());
         }
@@ -370,7 +370,7 @@ fn a_password_link_resets_only_a_plain_member_once() -> Result<(), String> {
             let name = names[who].clone();
             async move {
                 let t = InviteToken::generate().map_err(|e| e.to_string())?;
-                s.create_reset(cong, &t.id(), &name, 3).await.map(|_| t).map_err(err)
+                s.create_reset(cong, &t.id(), &name, 24).await.map(|_| t).map_err(err)
             }
         };
         if link(&eve, 1).await.is_ok() {
@@ -412,6 +412,52 @@ fn a_password_link_resets_only_a_plain_member_once() -> Result<(), String> {
         if !owner.resets(cong).await.map_err(err)?.is_empty() {
             return Err("the link was not deleted".into());
         }
+        Ok(())
+    })
+}
+
+/// Schema version 6: a collection with its own limit takes no more records, a record cannot be
+/// too long, and the space used is counted.
+#[test]
+fn the_server_keeps_its_limits() -> Result<(), String> {
+    let Some(url) = url() else {
+        eprintln!("THEO_SURREAL_URL is not set: skipped");
+        return Ok(());
+    };
+    pollster::block_on(async {
+        let server = Server::new(&url);
+        let tag = RecordId::random().map_err(err)?.to_hex();
+        let a = sign_up(&server, &format!("lim-{}", &tag[..8]), "key-lim").await.map_err(err)?;
+        let cong = RecordId::random().map_err(err)?;
+        a.create_congregation(cong, "label").await.map_err(err)?;
+        let db = Db::open(DbConfig::Surreal { session: a.clone(), congregation: cong.to_hex() }).await.map_err(err)?;
+        let put = |id: RecordId, body: Vec<u8>| {
+            let db = db.clone();
+            async move { db.put(&theo_db::NewRecord { collection: "announcements", record_id: id, scope_id: None, envelope: &body }, None).await }
+        };
+        let mut ids = Vec::new();
+        for _ in 0..31 {
+            let id = RecordId::random().map_err(err)?;
+            put(id, b"sealed".to_vec()).await.map_err(err)?;
+            ids.push(id);
+        }
+        if put(RecordId::random().map_err(err)?, b"sealed".to_vec()).await.is_ok() {
+            return Err("a 32nd announcement record was taken".into());
+        }
+        // One deleted: there is room again.
+        let first = ids.first().copied().ok_or("no record")?;
+        db.delete("announcements", first, 1).await.map_err(err)?;
+        put(RecordId::random().map_err(err)?, b"sealed".to_vec()).await.map_err(|e| format!("no room after a delete: {e}"))?;
+        // Too long (over 3 000 000 base64 characters).
+        let long = vec![7u8; 2_300_000];
+        if db.put(&theo_db::NewRecord { collection: "events", record_id: RecordId::random().map_err(err)?, scope_id: None, envelope: &long }, None).await.is_ok() {
+            return Err("a record over the size limit was taken".into());
+        }
+        let (mine, all) = a.usage(cong).await.map_err(err)?;
+        if mine == 0 || all < mine {
+            return Err(format!("the space used is not counted: {mine} of {all}"));
+        }
+        Db::destroy(DbConfig::Surreal { session: a.clone(), congregation: cong.to_hex() }).await.map_err(err)?;
         Ok(())
     })
 }

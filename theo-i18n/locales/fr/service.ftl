@@ -601,3 +601,22 @@ service-maintenance-done-on-help = Le jour où elle a été faite ; la prochaine
 
 service-maintenance-tag-delete-title = Supprimer « { $name } » ?
 service-maintenance-tag-delete-message = Les tâches qui l’utilisent gardent leurs autres informations.
+service-together-title = Attribuer ensemble
+service-together-switch = Les partenaires sont attribués ensemble
+service-together-switch-help = En remplissant un mois, les partenaires (par exemple un couple) sont mis dans le même créneau quand les deux peuvent venir. S’ils n’ont aucun créneau disponible en commun, ils sont attribués séparément.
+service-together-count = { $count ->
+    [one] 1 paire
+   *[other] { $count } paires
+}
+service-together-families = Associer les familles
+service-together-families-done = { $count ->
+    [one] 1 nouvelle paire depuis les familles.
+   *[other] { $count } nouvelles paires depuis les familles.
+}
+service-together-nobody = Aucun partenaire
+service-together-with = Avec { $names }
+service-together-dialog-help = Choisissez quelqu’un pour indiquer avec qui il peut être attribué.
+service-together-family = Famille
+service-together-partners-of = Partenaires de { $name }
+service-together-partners-help = Ils sont attribués ensemble quand les deux peuvent venir. Les membres de la famille apparaissent en premier.
+service-together-saved = Partenaires enregistrés.

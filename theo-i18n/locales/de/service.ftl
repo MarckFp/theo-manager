@@ -580,3 +580,22 @@ service-maintenance-done-on-help = Der Tag, an dem sie erledigt wurde; das näch
 
 service-maintenance-tag-delete-title = „{ $name }“ löschen?
 service-maintenance-tag-delete-message = Aufgaben, die es verwenden, behalten ihre übrigen Angaben.
+service-together-title = Zusammen einteilen
+service-together-switch = Partner werden zusammen eingeteilt
+service-together-switch-help = Beim Füllen eines Monats kommen Partner (zum Beispiel ein Ehepaar) in dieselbe Schicht, wenn beide können. Haben sie keine gemeinsame verfügbare Schicht, werden sie getrennt eingeteilt.
+service-together-count = { $count ->
+    [one] 1 Paar
+   *[other] { $count } Paare
+}
+service-together-families = Familien verbinden
+service-together-families-done = { $count ->
+    [one] 1 neues Paar aus den Familien.
+   *[other] { $count } neue Paare aus den Familien.
+}
+service-together-nobody = Kein Partner
+service-together-with = Mit { $names }
+service-together-dialog-help = Wähle jemanden, um festzulegen, mit wem er eingeteilt werden kann.
+service-together-family = Familie
+service-together-partners-of = Partner von { $name }
+service-together-partners-help = Sie werden zusammen eingeteilt, wenn beide können. Familienmitglieder stehen oben.
+service-together-saved = Partner gespeichert.

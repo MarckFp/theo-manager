@@ -27,10 +27,10 @@
 //! plain text. Screens talk only to [`AppState`], so this does not change them.
 
 use dioxus::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use theo_core::store::{Store, StoreError};
-use theo_core::invites::{domains_for, writes_for, InviteLink, INVITE_DAYS};
+use theo_core::invites::{domains_for, writes_for, InviteLink, INVITE_HOURS};
 use theo_crypto::invite::{Bundle, InviteToken};
 use theo_crypto::{AccountKeys, DomainId, PersonalKeys};
 use theo_db::surreal::{AuditEntry, InviteState, Server, Session};
@@ -52,6 +52,9 @@ pub static SAVE_ERROR: GlobalSignal<Option<String>> = Signal::global(|| None);
 /// A change this account may not make was undone (members of a Cloud congregation): shown on
 /// every page until the next page change (`AppLayout`).
 pub static DENIED: GlobalSignal<Option<String>> = Signal::global(|| None);
+
+/// The demo's announcement files: in memory only (the demo has no store).
+static DEMO_FILES: GlobalSignal<BTreeMap<String, Vec<u8>>> = Signal::global(BTreeMap::new);
 
 /// The signed-in Cloud account: its server session and its keys (in memory only).
 #[derive(Clone)]
@@ -203,7 +206,7 @@ fn no_cloud() -> String {
 }
 
 /// How long a password link stays usable (D-93).
-const RESET_DAYS: u32 = 3;
+const RESET_HOURS: u32 = 24;
 
 /// What opening a congregation asks for ([`AppState::secret_for`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -720,7 +723,7 @@ impl AppState {
         let secrets = if kind == "member" { store.domain_secrets(&domains_for(&access)) } else { Vec::new() };
         let bundle = token.seal_bundle(&c.id, &Bundle { name: c.name.clone(), secrets }).map_err(|e| e.to_string())?;
         let writes = if kind == "member" { writes_for(&access) } else { Vec::new() };
-        account.session.create_invite(rid, &token.id(), kind, &crate::local::to_hex(&bundle), &writes, INVITE_DAYS).await.map_err(|e| e.to_string())?;
+        account.session.create_invite(rid, &token.id(), kind, &crate::local::to_hex(&bundle), &writes, INVITE_HOURS).await.map_err(|e| e.to_string())?;
         let link = InviteLink::new(&token.to_text()).to_url(&crate::platform::app_address());
         let invite = token.id();
         let name = self.directory().person(person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default();
@@ -763,7 +766,7 @@ impl AppState {
             return Err(tr("account-reset-not-linked"));
         };
         let token = InviteToken::generate().map_err(|e| e.to_string())?;
-        account.session.create_reset(rid, &token.id(), &username, RESET_DAYS).await.map_err(|e| match e {
+        account.session.create_reset(rid, &token.id(), &username, RESET_HOURS).await.map_err(|e| match e {
             theo_db::DbError::Denied => tr("account-reset-not-allowed"),
             e => e.to_string(),
         })?;
@@ -1324,6 +1327,88 @@ impl AppState {
         self.really_admin()
     }
 
+    /// Removes what is older than three years (`theo_core::retention`). Only an app that may
+    /// change everything does it (a Local congregation, the owner or full access), so no member's
+    /// change is refused for it.
+    pub fn apply_retention(&mut self) {
+        self.drop_ended_announcements();
+        if self.in_demo() || self.member_writes().is_some() || !self.really_admin() {
+            return;
+        }
+        let Some(cutoff) = theo_core::retention::cutoff(&crate::people::today_iso()) else { return };
+        if self.with_directory(|d| d.clone().forget_before(&cutoff)) > 0 {
+            let n = self.update_directory(|d| d.forget_before(&cutoff));
+            dioxus::logger::tracing::info!("{n} things older than {cutoff} removed");
+        }
+    }
+
+    /// Deletes the announcements past their last day, with their files (D-98). Done by whoever
+    /// may change the announcements, when the app opens a congregation.
+    fn drop_ended_announcements(&mut self) {
+        let writes = self.member_writes();
+        if writes.as_ref().is_some_and(|w| !w.iter().any(|c| c == "announcements")) {
+            return;
+        }
+        let today = crate::people::today_iso();
+        if !self.with_directory(|d| d.announcements.iter().any(|a| a.ended(&today))) {
+            return;
+        }
+        let files = self.update_directory(|d| d.drop_ended_announcements(&today));
+        for f in files {
+            self.delete_file(f.id);
+        }
+    }
+
+    /// The store of the open congregation (none in the demo).
+    fn open_store(&self) -> Option<Rc<Store>> {
+        let id = self.unlocked.peek().clone()?;
+        self.stores.peek().get(&id).cloned()
+    }
+
+    /// Stores an announcement's file, encrypted (D-98). Returns its id.
+    pub async fn put_file(&self, bytes: Vec<u8>) -> Result<String, String> {
+        if bytes.len() > theo_core::store::MAX_FILE {
+            return Err(tr("meetings-announcement-file-too-big"));
+        }
+        match self.open_store() {
+            Some(store) => store.put_file(&bytes).await.map_err(|e| e.to_string()),
+            None => {
+                let id = format!("demo-{}", DEMO_FILES.peek().len() + 1);
+                DEMO_FILES.write().insert(id.clone(), bytes);
+                Ok(id)
+            }
+        }
+    }
+
+    /// An announcement's file, decrypted (None: gone).
+    pub async fn get_file(&self, id: &str) -> Result<Option<Vec<u8>>, String> {
+        match self.open_store() {
+            Some(store) => store.get_file(id).await.map_err(|e| e.to_string()),
+            None => Ok(DEMO_FILES.peek().get(id).cloned()),
+        }
+    }
+
+    /// Deletes an announcement's file, in the background (a failure leaves only an unread record).
+    pub fn delete_file(&self, id: String) {
+        match self.open_store() {
+            Some(store) => {
+                spawn(async move {
+                    if let Err(e) = store.delete_file(&id).await {
+                        dioxus::logger::tracing::warn!("file not deleted: {e}");
+                    }
+                });
+            }
+            None => {
+                DEMO_FILES.write().remove(&id);
+            }
+        }
+    }
+
+    /// May this app change every collection (a Local congregation, the owner or full access)?
+    pub fn writes_everything(&self) -> bool {
+        self.member_writes().is_none()
+    }
+
     /// Administrator, also while viewing the app as someone else (who may start and stop that).
     pub fn really_admin(&self) -> bool {
         match self.active_congregation().map(|c| c.mode) {
@@ -1344,7 +1429,8 @@ impl AppState {
 
     /// May see `page` (`"section/page"`): administrators, and people with read or write on it.
     pub fn can_read(&self, page: &str) -> bool {
-        self.i_am_admin() || self.my_access().is_some_and(|a| a.level(page) != crate::access::Level::None)
+        theo_core::access::EVERYONE_READS.contains(&page)
+            || self.i_am_admin() || self.my_access().is_some_and(|a| a.level(page) != crate::access::Level::None)
     }
 
     /// May change `page` (`"section/page"`): administrators, and people with write on it.
@@ -1891,7 +1977,8 @@ impl AppState {
         let out = f(self.directories.write().entry(id.clone()).or_default());
         let after = self.directories.peek().get(&id).cloned().unwrap_or_default();
         let changed = changed_collections(&before, &after);
-        let refused: Vec<&String> = changed.iter().filter(|c| !allowed.contains(*c) && c.as_str() != "log").collect();
+        // Everyone writes their own absences (the server checks they are theirs, D-96).
+        let refused: Vec<&String> = changed.iter().filter(|c| !allowed.contains(*c) && !["log", "own_absences"].contains(&c.as_str())).collect();
         if !refused.is_empty() {
             dioxus::logger::tracing::warn!("change refused, no write permission for {refused:?}");
             self.directories.write().insert(id, before);

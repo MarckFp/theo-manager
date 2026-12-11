@@ -225,6 +225,10 @@ enum Engine {
     Surreal(surreal::Surreal),
 }
 
+/// Collections read one record at a time ([`Db::get`]), never by [`Db::changes`] or
+/// [`Db::list`]: big records (announcement files) that only some screens show.
+pub const ON_DEMAND: &[&str] = &["files"];
+
 /// A congregation's database. Cheap to clone (the clones share the connection). Not `Send`:
 /// use it on the thread that opened it.
 #[derive(Clone)]
@@ -348,9 +352,10 @@ impl Db {
     }
 
     /// Every record written after change number `since_seq` (0: all), with tombstones, by change
-    /// number.
+    /// number. Records of the [`ON_DEMAND`] collections are left out: read them with [`Db::get`].
     pub async fn changes(&self, since_seq: u64) -> Result<Vec<Record>, DbError> {
         let mut v = dispatch!(self, e => e.changes(since_seq).await)?;
+        v.retain(|r| !ON_DEMAND.contains(&r.collection.as_str()));
         v.sort_by_key(|r| r.seq);
         Ok(v)
     }

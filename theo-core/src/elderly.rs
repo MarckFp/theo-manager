@@ -204,6 +204,23 @@ fn day_number(iso: &str) -> Option<i64> {
     parse_date(iso).map(crate::prefs::days_from_ymd)
 }
 
+/// The figures of the Statistics tab.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CareStats {
+    /// Sent turns.
+    pub turns: usize,
+    /// Sent turns with fewer helpers than the help asks for.
+    pub short: usize,
+    /// Visits and rides recorded on the help.
+    pub visits: usize,
+    /// Turns per helper, most first; everyone who may help is there, with 0 too.
+    pub per_helper: Vec<(u32, usize)>,
+    /// Turns per kind of help, most first.
+    pub per_kind: Vec<(u32, usize)>,
+    /// Turns per person helped, most first.
+    pub per_helped: Vec<(u32, usize)>,
+}
+
 impl CareTask {
     /// The newest visit or ride.
     pub fn last_visit(&self) -> Option<&CareVisit> {
@@ -572,6 +589,46 @@ impl Directory {
         rows
     }
 
+    /// Everyone who may help: the helpers of every kind and every task, still in the congregation.
+    pub fn care_helper_pool(&self) -> Vec<u32> {
+        let mut all: std::collections::BTreeSet<u32> = self.care_kind_list().into_iter().flat_map(|k| k.helpers).collect();
+        all.extend(self.care_tasks.iter().flat_map(|t| t.helpers.iter().copied()));
+        all.into_iter().filter(|p| self.person(*p).is_some_and(|x| x.moved_away.is_none())).collect()
+    }
+
+    /// The figures of the sent turns and the recorded visits between two dates (both included).
+    pub fn care_stats(&self, from: &str, to: &str) -> CareStats {
+        use std::collections::BTreeMap;
+        let within = |d: &str| d >= from && d <= to;
+        let mut helpers: BTreeMap<u32, usize> = self.care_helper_pool().into_iter().map(|p| (p, 0)).collect();
+        let mut kinds: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut helped: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut stats = CareStats::default();
+        for t in &self.care_turns {
+            let Some(v) = t.sent.as_ref().filter(|v| within(&v.date)) else { continue };
+            let Some(task) = self.care_task(t.task) else { continue };
+            stats.turns += 1;
+            if v.helpers.len() < usize::from(task.per_turn.max(1)) {
+                stats.short += 1;
+            }
+            for p in &v.helpers {
+                *helpers.entry(*p).or_default() += 1;
+            }
+            *kinds.entry(task.kind).or_default() += 1;
+            *helped.entry(task.person).or_default() += 1;
+        }
+        stats.visits = self.care_tasks.iter().flat_map(|t| &t.visits).filter(|v| within(&v.date)).count();
+        let most_first = |m: BTreeMap<u32, usize>| {
+            let mut rows: Vec<(u32, usize)> = m.into_iter().collect();
+            rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+            rows
+        };
+        stats.per_helper = most_first(helpers);
+        stats.per_kind = most_first(kinds);
+        stats.per_helped = most_first(helped);
+        stats
+    }
+
     /// Records a visit or ride that took place (not in the future).
     pub fn record_care_visit(&mut self, task: u32, date: &str, by: Option<u32>, note: &str, today: &str) -> Result<(), String> {
         if parse_date(date).is_none() {
@@ -761,6 +818,32 @@ mod tests {
         let tr = d.care_turn(turn).cloned();
         assert_eq!(tr.as_ref().map(|t| d.care_fit(ids[1], t)), Some(CareFit::NotListed));
         assert_eq!(tr.as_ref().map(|t| d.care_fit(ids[3], t)), Some(CareFit::Available));
+    }
+
+    #[test]
+    fn statistics_count_sent_turns_and_list_every_helper() {
+        let mut d = crate::demo::demo_directory(12);
+        d.absences.clear();
+        d.care_turns.clear();
+        d.care_tasks.clear();
+        let ids: Vec<u32> = d.people.iter().filter(|p| p.moved_away.is_none()).map(|p| p.id).take(4).collect();
+        d.set_care_kind_helpers(1, vec![ids[1], ids[2], ids[3]]);
+        let task = d.save_care_task(None, CareTaskDraft { kind: 1, person: ids[0], days: vec![5], per_turn: 1, ..CareTaskDraft::default() }).unwrap_or(0);
+        // Two sent turns in January (one with a helper, one without), one not sent.
+        let a = d.save_care_turn(None, task, "2027-01-01", "", vec![ids[1]]).unwrap_or(0);
+        let b = d.save_care_turn(None, task, "2027-01-08", "", Vec::new()).unwrap_or(0);
+        d.send_care_month((2027, 1));
+        assert!(d.care_turn(a).is_some() && d.care_turn(b).is_some());
+        assert!(d.save_care_turn(None, task, "2027-01-15", "", vec![ids[2]]).is_ok());
+        assert!(d.record_care_visit(task, "2027-01-02", Some(ids[1]), "", "2027-02-01").is_ok());
+
+        let s = d.care_stats("2027-01-01", "2027-01-31");
+        assert_eq!((s.turns, s.short, s.visits), (2, 1, 1));
+        assert_eq!(s.per_helper.first(), Some(&(ids[1], 1)));
+        assert_eq!(s.per_helper.len(), 3, "helpers without a turn are listed too");
+        assert_eq!(s.per_kind, vec![(1, 2)]);
+        assert_eq!(s.per_helped, vec![(ids[0], 2)]);
+        assert_eq!(d.care_stats("2027-02-01", "2027-02-28").turns, 0);
     }
 
     fn empty_task() -> CareTask {

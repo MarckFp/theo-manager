@@ -15,6 +15,7 @@ fn active_of(route: &Route) -> (String, Option<String>) {
         Route::TerritoriesPage {} | Route::TerritoryNew {} | Route::TerritorySettingsPage {} | Route::TerritoryDetail { .. } | Route::TerritoryEdit { .. } => ("ministry".into(), Some("territories".into())),
         Route::AttendancePage {} | Route::AttendanceMonth { .. } => ("meetings".into(), Some("attendance".into())),
         Route::EventsPage {} => ("meetings".into(), Some("events".into())),
+        Route::AnnouncementsPage {} => ("meetings".into(), Some("announcements".into())),
         Route::MidweekPage {} => ("meetings".into(), Some("midweek".into())),
         Route::PermissionsPage {} | Route::PermissionsDetail { .. } => ("users".into(), Some("permissions".into())),
         Route::PrivilegesPage {} => ("users".into(), Some("privileges".into())),
@@ -76,6 +77,10 @@ pub fn AppLayout() -> Element {
         loop {
             theo_ui::sleep(std::time::Duration::from_secs(crate::state::LIVE_UPDATE_SECONDS)).await;
             round = round.wrapping_add(1);
+            // Plans and reports older than three years go, once per opening.
+            if round == 1 {
+                state.apply_retention();
+            }
             // Permissions changed after joining: the new keys, read every third round.
             if round.is_multiple_of(3) && state.refresh_member_keys().await {
                 continue;

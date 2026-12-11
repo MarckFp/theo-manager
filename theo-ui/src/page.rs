@@ -32,7 +32,7 @@ pub fn Page(
     rsx! {
         div { class: "flex flex-col gap-6",
             if let Some((label, onclick)) = back.clone() {
-                div { class: "sticky z-20 -mx-4 -mt-6 flex h-14 items-center gap-2 border-b border-base-300 bg-base-100/90 px-2 backdrop-blur sm:-mx-6 sm:px-4 md:hidden",
+                div { class: "theo-title-bar sticky z-20 -mx-4 -mt-6 flex h-14 items-center gap-2 border-b border-base-300 bg-base-100/90 px-2 backdrop-blur sm:-mx-6 sm:px-4 md:hidden",
                     // Just under the phone top bar: 61 px + its top padding (which grows with the notch).
                     style: "top: calc(3.8125rem + max(0.625rem, env(safe-area-inset-top)));",
                     button {

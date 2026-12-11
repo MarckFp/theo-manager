@@ -15,7 +15,7 @@ use theo_crypto::DomainId;
 use crate::access::Access;
 
 /// How long an invite works (R-253).
-pub const INVITE_DAYS: u32 = 7;
+pub const INVITE_HOURS: u32 = 48;
 
 /// What an invite link holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,10 +141,11 @@ pub fn domains_for(access: &Access) -> Vec<DomainId> {
 }
 
 /// What every member writes, whatever their permissions (when they hold the domain's key): their
-/// own absences, ministry log, goals and field service reports. ⚠️ The server checks collections, not owners: a member could
+/// own ministry log, goals and field service reports. ⚠️ The server checks collections, not owners: a member could
 /// change another person's record in these collections, until records carry their owner (R-242
-/// `scope_id`, with sealed submissions, R-327).
-pub const OWN_DATA: &[&str] = &["absences", "ministry_log", "ministry_carried", "personal_goals", "reports", "maintenance_reports"];
+/// `scope_id`, with sealed submissions, R-327). Their own absences are in `own_absences`, which
+/// the server lets everyone write, each only their own records (schema version 6, D-96).
+pub const OWN_DATA: &[&str] = &["ministry_log", "ministry_carried", "personal_goals", "reports", "maintenance_reports"];
 
 /// The collections each page's **write** permission covers (M-02 pages, `access::PAGES`).
 pub const PAGE_WRITES: &[(&str, &[&str])] = &[
@@ -159,6 +160,7 @@ pub const PAGE_WRITES: &[(&str, &[&str])] = &[
     ("meetings/outgoing", &["outgoing_talks", "other_congregations", "visiting_speakers", "notices"]),
     ("meetings/attendance", &["attendance"]),
     ("meetings/events", &["events"]),
+    ("meetings/announcements", &["announcements", "files"]),
     ("ministry/reports", &["reports", "aux_short_months", "aux_plans"]),
     ("ministry/groups", &["groups"]),
     ("ministry/territories", &["territories", "territory_assignments", "territory_settings", "territory_categories", "territory_labels", "assignment_labels"]),
@@ -234,10 +236,14 @@ mod tests {
     fn writes_follow_the_permissions_and_need_their_keys() {
         let preset = |id: &str| crate::access::preset(id).map(|p| (p.access)()).unwrap_or_default();
         let publisher = writes_for(&preset("publisher"));
-        assert!(publisher.contains(&"absences".to_string()) && !publisher.contains(&"people".to_string()));
+        assert!(!publisher.contains(&"absences".to_string()) && !publisher.contains(&"people".to_string()));
         let lmm = writes_for(&preset("lmm-overseer"));
         assert!(lmm.contains(&"midweek_weeks".to_string()) && !lmm.contains(&"weekend_weeks".to_string()));
         assert!(!lmm.iter().any(|c| c == "access" || c == "log" || c == "owner"));
+        // The notice board: the announcements and their files.
+        let secretary = writes_for(&preset("secretary"));
+        assert!(secretary.contains(&"announcements".to_string()) && secretary.contains(&"files".to_string()));
+        assert!(!lmm.contains(&"files".to_string()));
         // Every page and collection named here exists, and a member holds the key of what they write.
         for (page, collections) in PAGE_WRITES {
             assert!(*page == "settings" || crate::access::PAGES.contains(page), "{page}");

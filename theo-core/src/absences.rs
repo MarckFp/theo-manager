@@ -102,7 +102,53 @@ impl Directory {
 
     /// Is the person away on that day (their own absence or one of the whole congregation)?
     pub fn is_away(&self, person: u32, day: &str) -> bool {
-        self.absences.iter().any(|a| a.covers(person) && a.from.as_str() <= day && day <= a.to.as_str())
+        self.all_absences().any(|a| a.covers(person) && a.from.as_str() <= day && day <= a.to.as_str())
+    }
+
+    /// Every absence: the congregation's and the ones people added themselves.
+    pub fn all_absences(&self) -> impl Iterator<Item = &Absence> {
+        self.absences.iter().chain(self.own_absences.iter())
+    }
+
+    /// The absences of one person, with whether they added it themselves (they may change and
+    /// delete those), by first day.
+    pub fn my_absences(&self, person: u32) -> Vec<(bool, &Absence)> {
+        let mut v: Vec<(bool, &Absence)> = self
+            .absences
+            .iter()
+            .filter(|a| a.person == Some(person))
+            .map(|a| (false, a))
+            .chain(self.own_absences.iter().filter(|a| a.person == Some(person)).map(|a| (true, a)))
+            .collect();
+        v.sort_by(|a, b| a.1.from.cmp(&b.1.from));
+        v
+    }
+
+    /// Adds (`id` None) or changes an absence a person adds for themselves. Its id is unique
+    /// without reading the others' (person × 100 000 + their own count), so two people adding one
+    /// at the same time never clash.
+    pub fn save_own_absence(&mut self, person: u32, id: Option<u32>, from: &str, to: &str, notes: &str) -> Result<u32, Vec<(&'static str, String)>> {
+        let e = self.absence_errors(Some(person), from, to);
+        if !e.is_empty() {
+            return Err(e);
+        }
+        if id.is_some_and(|i| !self.own_absences.iter().any(|a| a.id == i && a.person == Some(person))) {
+            return Err(vec![("from", tr("people-error-absence-not-yours"))]);
+        }
+        let base = person.saturating_mul(100_000);
+        let new_id = id.unwrap_or_else(|| self.own_absences.iter().filter(|a| a.person == Some(person)).map(|a| a.id).max().unwrap_or(base) + 1);
+        let notes = Some(notes.trim().to_string()).filter(|n| !n.is_empty());
+        let a = Absence { id: new_id, person: Some(person), from: from.into(), to: to.into(), notes, event: None };
+        match self.own_absences.iter_mut().find(|x| x.id == new_id) {
+            Some(slot) => *slot = a,
+            None => self.own_absences.push(a),
+        }
+        Ok(new_id)
+    }
+
+    /// Deletes an absence the person added themselves (nothing if it is not theirs).
+    pub fn delete_own_absence(&mut self, person: u32, id: u32) {
+        self.own_absences.retain(|a| !(a.id == id && a.person == Some(person)));
     }
 
     /// The other current members of the person's family.
@@ -131,6 +177,22 @@ impl Directory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn people_add_and_delete_their_own_absences() {
+        let mut d = crate::demo::demo_directory(14);
+        d.absences.clear();
+        let a = d.save_own_absence(3, None, "2027-02-01", "2027-02-03", "").unwrap_or(0);
+        let b = d.save_own_absence(5, None, "2027-02-01", "2027-02-01", "").unwrap_or(0);
+        assert_ne!(a, b);
+        assert!(d.is_away(3, "2027-02-02") && !d.is_away(3, "2027-02-04"));
+        // Not someone else's.
+        assert!(d.save_own_absence(5, Some(a), "2027-02-01", "2027-02-05", "").is_err());
+        d.delete_own_absence(5, a);
+        assert_eq!(d.my_absences(3).len(), 1);
+        d.delete_own_absence(3, a);
+        assert!(d.my_absences(3).is_empty() && d.my_absences(5).len() == 1);
+    }
 
     #[test]
     fn absences_are_checked_and_found() {
