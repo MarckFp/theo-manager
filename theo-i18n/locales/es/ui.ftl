@@ -170,3 +170,7 @@ ui-landing-privacy = Cifrado de extremo a extremo · Sin rastreadores
 # Temas
 ui-theme-theo = Theo (predeterminado)
 ui-theme-preview = Colores de { $theme }
+ui-viewer-zoom-in = Ver a tamaño completo
+ui-viewer-zoom-out = Ajustar a la pantalla
+ui-viewer-page-of = { $name }, página { $page } de { $total }
+ui-viewer-drawing = Preparando las páginas… { $done } de { $total }

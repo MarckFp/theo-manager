@@ -564,9 +564,13 @@ meetings-announcement-deleted = Anuncio borrado
 meetings-announcement-delete-title = ¿Borrar este anuncio?
 meetings-announcement-delete-message = Se borra para todos, junto con su archivo.
 meetings-announcement-download = Descargar
-meetings-announcement-no-pdf-viewer = Este navegador no puede mostrar archivos PDF aquí. Descarga el archivo para abrirlo.
+meetings-announcement-no-pdf-viewer = Este PDF no se puede mostrar aquí (puede estar dañado o protegido con contraseña). Descárgalo para abrirlo.
 meetings-congregations-search = Buscar por nombre, número, coordinador o dirección
 meetings-congregations-none-found = Ninguna congregación coincide con la búsqueda.
 meetings-weekend-hospitality-setting = Hospitalidad para los oradores visitantes
 meetings-weekend-hospitality-setting-help = Elige quién acoge a cada orador visitante. Desactivado: no se pide a nadie y el programa no muestra anfitrión.
 meetings-weekend-talk-all-help = Se muestran todos los discursos si no se ha elegido orador o si el orador no tiene una lista de discursos (Discursos públicos › Oradores).
+meetings-announcement-pages = { $count ->
+    [one] 1 página
+   *[other] { $count } páginas
+}

@@ -8,6 +8,12 @@ use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 fn active_of(route: &Route) -> (String, Option<String>) {
     match route {
         Route::Me {} => ("me".into(), None),
+        // In the dock of members who see only their own pages (nav::main_entries); others are
+        // on Home.
+        Route::MyMinistryPage {} | Route::MyMinistryToday {} | Route::MyMinistryTimer {} | Route::MyMinistryTimerAction { .. } => ("my-ministry".into(), None),
+        Route::MyAssignmentsPage {} => ("my-assignments".into(), None),
+        Route::MyAbsencesPage {} => ("my-absences".into(), None),
+        Route::MyTerritoriesPage {} => ("my-territories".into(), None),
         Route::UserList {} | Route::UserNew {} | Route::UserDetail { .. } => ("users".into(), Some("all".into())),
         Route::ReportsPage {} => ("ministry".into(), Some("reports".into())),
         Route::ServiceMeetingsPage {} | Route::ServicePresetsPage {} => ("ministry".into(), Some("service-meetings".into())),
@@ -59,7 +65,12 @@ pub fn AppLayout() -> Element {
     // change data are left out (theo_ui::ReadOnly), and changes are refused per collection anyway.
     let (section_now, page_now) = active_of(&route);
     let key = crate::nav::permission_key(&section_now, page_now.as_deref());
-    let readable = key.as_deref().is_none_or(|k| state.can_read(k));
+    // A territory the member has now opens with *My territories* alone (D-102).
+    let my_territory = match &route {
+        Route::TerritoryDetail { id } => state.sees_own_territories() && state.me().is_some_and(|me| state.directory().has_territory(me, *id)),
+        _ => false,
+    };
+    let readable = my_territory || key.as_deref().is_none_or(|k| state.can_read(k));
     let writable = key.as_deref().is_none_or(|k| state.page_writable(k));
     let read_only = use_context_provider(|| ReadOnly(Signal::new(false)));
     let mut read_only_flag = read_only.0;
@@ -122,7 +133,15 @@ pub fn AppLayout() -> Element {
 
     let display = state.account().map(|a| a.display_name).unwrap_or_default();
     let congregation = state.active_congregation();
-    let (active, active_page) = active_of(&route);
+    let main_entries = nav::main_entries(&state);
+    let (mut active, active_page) = active_of(&route);
+    // A page of its own that is not in this member's dock belongs to Home; a territory of
+    // their own to *My territories* when that is in the dock.
+    if my_territory && main_entries.iter().any(|n| n.id == "my-territories") {
+        active = "my-territories".into();
+    } else if active.starts_with("my-") && !main_entries.iter().any(|n| n.id == active) {
+        active = "home".into();
+    }
     let workspaces: Vec<SwitcherItem> = state
         .my_congregations()
         .into_iter()
@@ -132,7 +151,7 @@ pub fn AppLayout() -> Element {
     rsx! {
         AppShell {
             brand: theo_i18n::tr("common-app-name"),
-            nav: nav::visible_sections(&state),
+            nav: main_entries,
             account: NavEntry::new("me", display, Icon::User),
             account_detail: congregation.as_ref().map(|c| c.mode.label()).unwrap_or_default(),
             active,

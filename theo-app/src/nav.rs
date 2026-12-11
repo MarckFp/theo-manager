@@ -75,6 +75,31 @@ pub fn visible_sections(state: &crate::state::AppState) -> Vec<NavEntry> {
         .collect()
 }
 
+/// Sees nothing but their own pages and the pages everyone sees (a publisher, D-103): no
+/// congregation section is worth a place in the dock, so their own pages take it.
+pub fn only_own_pages(state: &crate::state::AppState) -> bool {
+    use theo_core::access::{EVERYONE_READS, PAGES};
+    !state.i_am_admin() && !PAGES.iter().any(|k| !EVERYONE_READS.contains(k) && state.can_read(k))
+}
+
+/// The sidebar and the dock: [`visible_sections`], or Home and the member's own pages when
+/// [`only_own_pages`] (the home page then leaves out its buttons to them).
+pub fn main_entries(state: &crate::state::AppState) -> Vec<NavEntry> {
+    if !only_own_pages(state) {
+        return visible_sections(state);
+    }
+    let mut entries = vec![
+        NavEntry::new("home", tr("common-home"), Icon::Home),
+        NavEntry::new("my-ministry", tr("account-nav-ministry"), Icon::Footprints),
+        NavEntry::new("my-assignments", tr("common-assignments"), Icon::Assignment),
+        NavEntry::new("my-absences", tr("account-nav-absences"), Icon::Absence),
+    ];
+    if state.sees_own_territories() {
+        entries.push(NavEntry::new("my-territories", tr("common-territories"), Icon::Map));
+    }
+    entries
+}
+
 /// [`section`], with only the pages this account may see.
 pub fn visible_section(state: &crate::state::AppState, id: &str) -> Option<NavEntry> {
     visible_sections(state).into_iter().find(|s| s.id == id)

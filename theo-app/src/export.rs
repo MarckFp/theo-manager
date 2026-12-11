@@ -452,6 +452,11 @@ mod tests {
         assert!(s.trim_end().ends_with("%%EOF"));
         // "í" is written as its Windows-1252 byte.
         assert!(p.contains(&0xED));
+        // The announcement viewer draws it (D-101): three pages, the first with ink on it.
+        let Some(doc) = crate::pdf::open(p) else { panic!("the viewer cannot read an export") };
+        assert_eq!(crate::pdf::pages_to_draw(&doc), 3);
+        let Some(png) = crate::pdf::draw_page(&doc, 0, 600.0) else { panic!("page 1 was not drawn") };
+        assert!(png.len() > 2_000, "page 1 looks empty ({} bytes)", png.len());
     }
 
     /// Writes sample files to `target/export-samples/` to open them by hand:

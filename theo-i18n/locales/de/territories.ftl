@@ -402,3 +402,6 @@ territories-has-count = { $count ->
 territories-group-without = Ohne Gebiet
 territories-group-with = Haben schon Gebiete
 territories-no-publisher-match = Niemand passt zur Suche oder zu den Filtern.
+territories-widget-no-permission = Bitte einen Administrator um die Berechtigung „Eigene Gebiete sehen“ (Berechtigungen).
+territories-my-subtitle = Die Gebiete, die du gerade hast. Öffne eines, um die Karte und die Adressen zu sehen, die nicht besucht werden sollen.
+territories-my-none-help = Wenn dir der Gebietsdiener ein Gebiet gibt, erscheint es hier.

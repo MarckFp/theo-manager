@@ -565,9 +565,13 @@ meetings-announcement-deleted = Announcement deleted
 meetings-announcement-delete-title = Delete this announcement?
 meetings-announcement-delete-message = It is deleted for everyone, with its file.
 meetings-announcement-download = Download
-meetings-announcement-no-pdf-viewer = This browser cannot show PDF files here. Download the file to open it.
+meetings-announcement-no-pdf-viewer = This PDF cannot be shown here (it may be damaged or locked with a password). Download it to open it.
 meetings-congregations-search = Search by name, number, coordinator or address
 meetings-congregations-none-found = No congregation matches the search.
 meetings-weekend-hospitality-setting = Hospitality for visiting speakers
 meetings-weekend-hospitality-setting-help = Choose who hosts each visiting speaker. Off: nobody is asked to host, and the schedule has no host.
 meetings-weekend-talk-all-help = All talks are shown when no speaker is chosen or the speaker has no list of talks (Public talks › Speakers).
+meetings-announcement-pages = { $count ->
+    [one] 1 page
+   *[other] { $count } pages
+}

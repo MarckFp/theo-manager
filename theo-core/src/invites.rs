@@ -134,7 +134,7 @@ pub fn domains_for(access: &Access) -> Vec<DomainId> {
     if reads("ministry/reports") || reads("meetings/attendance") || access.own_group_reports || access.own_group_read || access.all_groups_read {
         out.push(DomainId::REPORTS);
     }
-    if reads("ministry/territories") {
+    if reads("ministry/territories") || access.own_territories {
         out.push(DomainId::TERRITORIES);
     }
     out
@@ -264,7 +264,10 @@ mod tests {
     fn domains_follow_the_permissions() {
         let preset = |id: &str| crate::access::preset(id).map(|p| (p.access)()).unwrap_or_default();
         assert_eq!(domains_for(&Access::administrator()).len(), 4);
-        assert_eq!(domains_for(&preset("publisher")), vec![DomainId::SCHEDULE, DomainId::PEOPLE]);
+        // Publishers see their own territories (D-102): the territories key, and no writes there.
+        assert_eq!(domains_for(&preset("publisher")), vec![DomainId::SCHEDULE, DomainId::PEOPLE, DomainId::TERRITORIES]);
+        assert_eq!(domains_for(&Access::default()), vec![DomainId::SCHEDULE, DomainId::PEOPLE]);
+        assert!(!writes_for(&preset("publisher")).iter().any(|c| c.starts_with("territor")));
         assert!(domains_for(&preset("secretary")).contains(&DomainId::REPORTS));
         assert!(domains_for(&preset("service-overseer")).contains(&DomainId::TERRITORIES));
         assert!(!domains_for(&preset("lmm-overseer")).contains(&DomainId::TERRITORIES));

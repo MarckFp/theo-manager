@@ -125,33 +125,65 @@ pub fn AnnouncementsPage() -> Element {
     }
 }
 
-/// An announcement's file: a photo shows in the card; the file's name opens it bigger (a PDF in
-/// the page's viewer), with a button to download it.
+/// Pictures of files already made (a photo, or a PDF's first page), by file id: a card shown
+/// again does not read and draw its file again.
+static PREVIEWS: GlobalSignal<std::collections::BTreeMap<String, String>> = Signal::global(std::collections::BTreeMap::new);
+
+/// What a card shows of its file.
+#[derive(Clone, PartialEq)]
+enum Preview {
+    /// The photo, or the PDF's first page (a picture URL).
+    Picture(String),
+    /// A PDF that cannot be drawn: only its name.
+    NoPicture,
+    /// The file is no longer stored.
+    Gone,
+}
+
+/// A preview picture of `bytes` (a `data:` URL): the photo itself, or a PDF's first page.
+fn preview_of(mime: &str, bytes: Vec<u8>) -> Option<String> {
+    if mime.starts_with("image/") {
+        Some(crate::platform::data_url(mime, &bytes))
+    } else {
+        crate::pdf::preview(bytes).map(|png| crate::platform::data_url("image/png", &png))
+    }
+}
+
+/// An announcement's file: the photo, or the first page of a PDF, with the file's name below.
+/// Either opens the viewer, with a button to download it.
 #[component]
 fn AnnouncementFile(file: FileRef) -> Element {
     let state = use_app_state();
     let mut viewing = use_signal(|| false);
     let (id, mime) = (file.id.clone(), file.mime.clone());
     let image = file.is_image();
-    let photo = use_resource(move || {
+    let preview = use_resource(move || {
         let (id, mime) = (id.clone(), mime.clone());
         async move {
-            if !image {
-                return Ok(None);
+            if let Some(p) = PREVIEWS.peek().get(&id) {
+                return Ok(Preview::Picture(p.clone()));
             }
-            state.get_file(&id).await.map(|b| b.map(|b| crate::platform::data_url(&mime, &b)))
+            let Some(bytes) = state.get_file(&id).await? else { return Ok(Preview::Gone) };
+            // Let the page show the placeholder before drawing a PDF.
+            theo_ui::sleep(std::time::Duration::from_millis(16)).await;
+            Ok::<_, String>(match preview_of(&mime, bytes) {
+                Some(p) => {
+                    PREVIEWS.write().insert(id, p.clone());
+                    Preview::Picture(p)
+                }
+                None => Preview::NoPicture,
+            })
         }
     });
     let icon = if image { Icon::Image } else { Icon::FilePdf };
     rsx! {
         Stack { gap: Gap::Xs,
-            if image {
-                match &*photo.read() {
-                    None => rsx! { Skeleton { lines: 3 } },
-                    Some(Ok(Some(src))) => rsx! { Photo { src: src.clone(), alt: file.name.clone(), onclick: move |_| viewing.set(true) } },
-                    Some(Ok(None)) => rsx! { Alert { tone: Tone::Warning, {tr("meetings-announcement-file-gone")} } },
-                    Some(Err(e)) => rsx! { Alert { tone: Tone::Error, {e.clone()} } },
-                }
+            match &*preview.read() {
+                None => rsx! { Skeleton { lines: 3 } },
+                Some(Ok(Preview::Picture(src))) => rsx! { Photo { src: src.clone(), alt: file.name.clone(), compact: !image, page: !image, onclick: move |_| viewing.set(true) } },
+                Some(Ok(Preview::NoPicture)) => rsx! {},
+                Some(Ok(Preview::Gone)) => rsx! { Alert { tone: Tone::Warning, {tr("meetings-announcement-file-gone")} } },
+                Some(Err(e)) => rsx! { Alert { tone: Tone::Error, {e.clone()} } },
             }
             FileLink { name: file.name.clone(), detail: size_text(file.size), icon, onclick: move |_| viewing.set(true) }
         }
@@ -161,66 +193,92 @@ fn AnnouncementFile(file: FileRef) -> Element {
     }
 }
 
-/// A file shown in the app: a photo, or a PDF in the page's viewer (where the device has one);
-/// Download saves it.
+/// How far the viewer is.
+#[derive(Clone, PartialEq)]
+enum Viewing {
+    Reading,
+    /// Shown (a PDF may still be drawing its pages).
+    Shown,
+    /// A PDF that cannot be drawn (damaged, or locked with a password): Download still works.
+    Unreadable,
+    Gone,
+    Failed(String),
+}
+
+/// A file over the whole screen: a photo (a tap zooms it), or a PDF's pages drawn one by one
+/// (the same on every device, D-101). Download saves the file.
 #[component]
 fn FileViewer(file: FileRef, onclose: EventHandler<()>) -> Element {
     let state = use_app_state();
     let toaster = use_toaster();
-    let id = file.id.clone();
-    let mime = file.mime.clone();
+    let mut status = use_signal(|| Viewing::Reading);
+    let mut bytes = use_signal(|| None::<Vec<u8>>);
+    let mut pages = use_signal(Vec::<String>::new);
+    let mut total = use_signal(|| 0usize);
+    let (id, mime) = (file.id.clone(), file.mime.clone());
     let pdf = file.is_pdf();
-    // (bytes, what to show: a data: URL for a photo, a blob: URL for a PDF, None when this device
-    // cannot show a PDF).
-    let shown = use_resource(move || {
+    // Ends with the viewer: closing it stops drawing.
+    use_future(move || {
         let (id, mime) = (id.clone(), mime.clone());
         async move {
-            let Some(bytes) = state.get_file(&id).await? else { return Ok(None) };
-            let url = if !pdf {
-                Some(crate::platform::data_url(&mime, &bytes))
-            } else if crate::platform::shows_pdf().await {
-                crate::platform::blob_url(&mime, &bytes).await
-            } else {
-                None
+            let b = match state.get_file(&id).await {
+                Ok(Some(b)) => b,
+                Ok(None) => return status.set(Viewing::Gone),
+                Err(e) => return status.set(Viewing::Failed(e)),
             };
-            Ok::<_, String>(Some((bytes, url)))
-        }
-    });
-    // The blob: URL is freed when the viewer closes.
-    use_drop(move || {
-        if pdf
-            && let Some(Ok(Some((_, Some(url))))) = &*shown.peek()
-        {
-            crate::platform::revoke_url(url);
+            bytes.set(Some(b.clone()));
+            if !pdf {
+                pages.set(vec![crate::platform::data_url(&mime, &b)]);
+                total.set(1);
+                return status.set(Viewing::Shown);
+            }
+            let Some(doc) = crate::pdf::open(b) else { return status.set(Viewing::Unreadable) };
+            let n = crate::pdf::pages_to_draw(&doc);
+            total.set(n);
+            status.set(Viewing::Shown);
+            for i in 0..n {
+                // Let the page show what is drawn so far.
+                theo_ui::sleep(std::time::Duration::from_millis(16)).await;
+                match crate::pdf::draw_page(&doc, i, crate::pdf::PAGE_WIDTH) {
+                    Some(png) => pages.write().push(crate::platform::data_url("image/png", &png)),
+                    None => total.set(total().saturating_sub(1)),
+                }
+            }
+            if pages.peek().is_empty() {
+                status.set(Viewing::Unreadable);
+            }
         }
     });
     let f = file.clone();
     let download = move |_| {
-        if let Some(Ok(Some((bytes, _)))) = &*shown.peek() {
-            match crate::platform::save_file(&f.name, &f.mime, bytes) {
+        if let Some(b) = &*bytes.peek() {
+            match crate::platform::save_file(&f.name, &f.mime, b) {
                 Ok(m) => toaster.success(m),
                 Err(e) => toaster.error(e),
             }
         }
     };
-    let ready = matches!(&*shown.read(), Some(Ok(Some(_))));
+    let ready = bytes.read().is_some();
+    let detail = if pdf && total() > 0 { format!("{} · {}", size_text(file.size), tr!("meetings-announcement-pages", count = total())) } else { size_text(file.size) };
     rsx! {
-        Dialog {
-            open: true,
-            wide: true,
-            onclose: move |_| onclose.call(()),
+        Viewer {
             title: file.name.clone(),
-            description: size_text(file.size),
+            detail,
+            onclose: move |_| onclose.call(()),
             actions: rsx! {
-                Button { icon: Icon::Download, variant: ButtonVariant::Primary, disabled: !ready, onclick: download, {tr("meetings-announcement-download")} }
+                Button { icon: Icon::Download, variant: ButtonVariant::Primary, size: ButtonSize::Sm, compact: true, disabled: !ready, onclick: download, {tr("meetings-announcement-download")} }
             },
-            match &*shown.read() {
-                None => rsx! { Skeleton { lines: 6 } },
-                Some(Ok(Some((_, Some(url))))) if pdf => rsx! { PdfView { src: url.clone(), title: file.name.clone() } },
-                Some(Ok(Some((_, Some(url))))) => rsx! { Photo { src: url.clone(), alt: file.name.clone() } },
-                Some(Ok(Some((_, None)))) => rsx! { Alert { tone: Tone::Info, {tr("meetings-announcement-no-pdf-viewer")} } },
-                Some(Ok(None)) => rsx! { Alert { tone: Tone::Warning, {tr("meetings-announcement-file-gone")} } },
-                Some(Err(e)) => rsx! { Alert { tone: Tone::Error, {e.clone()} } },
+            match status() {
+                Viewing::Reading => rsx! { ViewerMessage { Spinner {} } },
+                Viewing::Shown if pdf => rsx! { PageStack { pages: pages(), total: total(), alt: file.name.clone() } },
+                Viewing::Shown => rsx! {
+                    if let Some(src) = pages().first() {
+                        ZoomImage { src: src.clone(), alt: file.name.clone() }
+                    }
+                },
+                Viewing::Unreadable => rsx! { ViewerMessage { Alert { tone: Tone::Info, {tr("meetings-announcement-no-pdf-viewer")} } } },
+                Viewing::Gone => rsx! { ViewerMessage { Alert { tone: Tone::Warning, {tr("meetings-announcement-file-gone")} } } },
+                Viewing::Failed(e) => rsx! { ViewerMessage { Alert { tone: Tone::Error, {e} } } },
             }
         }
     }
@@ -243,6 +301,8 @@ fn AnnouncementDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     // The stored file kept, or a new one chosen (name, kind, bytes), not stored yet.
     let mut kept = use_signal(|| start.file.clone());
     let mut chosen = use_signal(|| None::<(String, String, Vec<u8>)>);
+    // The chosen file's preview picture (a photo, or a PDF's first page), made once.
+    let mut chosen_preview = use_signal(|| None::<String>);
     let mut file_error = use_signal(|| None::<String>);
     let mut reading = use_signal(|| false);
     let mut busy = use_signal(|| false);
@@ -270,6 +330,8 @@ fn AnnouncementDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                 Some((_, _, b)) if b.len() > theo_core::store::MAX_FILE => file_error.set(Some(tr("meetings-announcement-file-too-big"))),
                 Some(p) => {
                     kept.set(None);
+                    theo_ui::sleep(std::time::Duration::from_millis(16)).await;
+                    chosen_preview.set(preview_of(&p.1, p.2.clone()));
                     chosen.set(Some(p));
                 }
             }
@@ -291,6 +353,9 @@ fn AnnouncementDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                 let size = bytes.len() as u64;
                 match state.put_file(bytes).await {
                     Ok(fid) => {
+                        if let Some(p) = chosen_preview.peek().clone() {
+                            PREVIEWS.write().insert(fid.clone(), p);
+                        }
                         draft.file = Some(FileRef { id: fid.clone(), name, mime, size });
                         stored = Some(fid);
                     }
@@ -320,7 +385,7 @@ fn AnnouncementDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             busy.set(false);
         });
     };
-    let preview = chosen.read().as_ref().map(|(name, mime, bytes)| (name.clone(), mime.starts_with("image/").then(|| crate::platform::data_url(mime, bytes)), bytes.len() as u64));
+    let preview = chosen.read().as_ref().map(|(name, mime, bytes)| (name.clone(), mime.starts_with("image/"), bytes.len() as u64));
     let has_file = kept.read().is_some() || chosen.read().is_some();
     rsx! {
         Dialog {
@@ -356,11 +421,11 @@ fn AnnouncementDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                     if let Some(f) = kept() {
                         AnnouncementFile { key: "{f.id}", file: f }
                     }
-                    if let Some((name, src, size)) = preview {
-                        if let Some(src) = src.clone() {
-                            Photo { src, alt: name.clone(), compact: true }
+                    if let Some((name, image, size)) = preview {
+                        if let Some(src) = chosen_preview() {
+                            Photo { src, alt: name.clone(), compact: true, page: !image }
                         }
-                        FileLink { name: name.clone(), detail: size_text(size), icon: if src.is_some() { Icon::Image } else { Icon::FilePdf } }
+                        FileLink { name: name.clone(), detail: size_text(size), icon: if image { Icon::Image } else { Icon::FilePdf } }
                     }
                     if reading() {
                         Spinner { small: true }

@@ -417,18 +417,6 @@ pub async fn shrink_photo(bytes: &[u8], max_side: u32) -> Option<Vec<u8>> {
     crate::territory_card::base64_decode(value.as_str()?)
 }
 
-/// A `blob:` URL of a file, made by the page (the same on every platform), to show a PDF in the
-/// page's viewer. Free it with [`revoke_url`].
-pub async fn blob_url(mime: &str, bytes: &[u8]) -> Option<String> {
-    let Ok(quoted) = serde_json::to_string(mime) else { return None };
-    let script = format!(
-        "const b64 = await dioxus.recv(); const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); return URL.createObjectURL(new Blob([bin], {{ type: {quoted} }}));"
-    );
-    let page = document::eval(&script);
-    page.send(crate::territory_card::base64_encode(bytes)).ok()?;
-    page.await.ok()?.as_str().map(str::to_string)
-}
-
 /// Asks before the page is closed or reloaded while changes are not saved yet (the browser's own
 /// "Leave site?" question). Does nothing new when it is already so.
 pub fn warn_before_leaving(on: bool) {
@@ -438,18 +426,6 @@ pub fn warn_before_leaving(on: bool) {
     }
     let js = if on { "window.onbeforeunload = (e) => { e.preventDefault(); e.returnValue = ''; return ''; };" } else { "window.onbeforeunload = null;" };
     let _ = document::eval(js);
-}
-
-/// Frees a URL made by [`blob_url`].
-pub fn revoke_url(url: &str) {
-    if let Ok(quoted) = serde_json::to_string(url) {
-        let _ = document::eval(&format!("URL.revokeObjectURL({quoted});"));
-    }
-}
-
-/// Can the page show a PDF itself? (Phones' browsers and the Android app usually cannot.)
-pub async fn shows_pdf() -> bool {
-    document::eval("return navigator.pdfViewerEnabled === true;").await.ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Copies text to the clipboard (the webview's clipboard API, the same on every platform).

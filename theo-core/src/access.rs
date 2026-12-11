@@ -50,6 +50,11 @@ pub struct Access {
     pub own_group_read: bool,
     /// Read the members of every field service group (the same information).
     pub all_groups_read: bool,
+    /// See the territories they have now (*My territories*, D-102), without access to
+    /// *Territories*. ⚠️ It gives the territories key: the app shows only theirs, but their device
+    /// could decrypt every territory, as with the people domain.
+    #[serde(default)]
+    pub own_territories: bool,
 }
 
 impl Access {
@@ -74,6 +79,7 @@ impl Access {
             + usize::from(self.own_group_reports)
             + usize::from(self.own_group_read)
             + usize::from(self.all_groups_read)
+            + usize::from(self.own_territories)
     }
 
     /// "Administrator", "No permissions" or "5 permissions", in the language in use.
@@ -147,6 +153,7 @@ pub const PRESETS: [Preset; 7] = [
         pages: pages(&[("ministry/service-meetings", Level::Read), ("meetings/midweek", Level::Read), ("meetings/weekend", Level::Read)]),
         own_group_read: true,
         own_group_reports: true,
+        own_territories: true,
         ..Default::default()
     } },
     Preset { id: "lmm-overseer", label: "Life and Ministry overseer", description: "The midweek meeting schedule.", access: || Access {
@@ -161,7 +168,7 @@ pub const PRESETS: [Preset; 7] = [
         pages: pages(&[("departments/audio-video", Level::Write), ("departments/attendants", Level::Write), ("departments/microphones", Level::Write), ("departments/cleaning", Level::Write), ("departments/maintenance", Level::Write), ("meetings/events", Level::Read), ("users/privileges", Level::Read)]),
         ..Default::default()
     } },
-    Preset { id: "publisher", label: "Publisher", description: "No extra permissions: their own assignments, reports and group names.", access: Access::default },
+    Preset { id: "publisher", label: "Publisher", description: "Their own assignments, reports, group names and territories.", access: || Access { own_territories: true, ..Default::default() } },
 ];
 
 pub fn preset(id: &str) -> Option<&'static Preset> {
@@ -262,6 +269,7 @@ pub fn describe_changes(old: &Access, new: &Access) -> Vec<String> {
         ("settings-change-own-group-read-on", "settings-change-own-group-read-off", old.own_group_read, new.own_group_read),
         ("settings-change-all-groups-read-on", "settings-change-all-groups-read-off", old.all_groups_read, new.all_groups_read),
         ("settings-change-own-group-reports-on", "settings-change-own-group-reports-off", old.own_group_reports, new.own_group_reports),
+        ("settings-change-own-territories-on", "settings-change-own-territories-off", old.own_territories, new.own_territories),
     ] {
         if a != b {
             out.push(tr(if b { on } else { off }));

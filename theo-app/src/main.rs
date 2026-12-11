@@ -12,6 +12,7 @@ mod mock;
 mod nav;
 mod pages;
 mod password;
+mod pdf;
 mod people;
 mod platform;
 mod state;
@@ -132,6 +133,9 @@ mod routes {
                 /// My own absences (from the home page).
                 #[route("/me/absences")]
                 MyAbsencesPage {},
+                /// The territories I have now, to read (home button or dock, D-103).
+                #[route("/me/territories")]
+                MyTerritoriesPage {},
                 /// Users › All users: list, new person, one person (docs/model/m01-people.md).
                 #[route("/users/all")]
                 UserList {},
@@ -318,6 +322,10 @@ pub fn route_for(id: &str) -> Route {
         Some((section, page)) => Route::SectionPage { section: section.into(), page: page.into() },
         None => match id {
             "home" => Route::Dashboard {},
+            "my-ministry" => Route::MyMinistryPage {},
+            "my-assignments" => Route::MyAssignmentsPage {},
+            "my-absences" => Route::MyAbsencesPage {},
+            "my-territories" => Route::MyTerritoriesPage {},
             "me" => Route::Me {},
             "settings" => Route::SettingsPage {},
             section => Route::SectionHub { section: section.into() },

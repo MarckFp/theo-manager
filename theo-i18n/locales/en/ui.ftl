@@ -176,3 +176,7 @@ ui-landing-privacy = End-to-end encrypted · No trackers
 # Themes
 ui-theme-theo = Theo (default)
 ui-theme-preview = Colours of { $theme }
+ui-viewer-zoom-in = Show at full size
+ui-viewer-zoom-out = Fit to the screen
+ui-viewer-page-of = { $name }, page { $page } of { $total }
+ui-viewer-drawing = Drawing the pages… { $done } of { $total }

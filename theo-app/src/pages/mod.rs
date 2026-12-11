@@ -61,7 +61,7 @@ pub use my_absences::MyAbsencesPage;
 pub use my_assignments::MyAssignmentsPage;
 pub use permissions::{PermissionsDetail, PermissionsPage};
 pub use privileges::PrivilegesPage;
-pub use territories::{TerritoriesPage, TerritoryDetail, TerritoryEdit, TerritoryNew, TerritorySettingsPage};
+pub use territories::{MyTerritoriesPage, TerritoriesPage, TerritoryDetail, TerritoryEdit, TerritoryNew, TerritorySettingsPage};
 pub use witnessing::{WitnessingPage, WitnessingPresetsPage};
 pub use reports::ReportsPage;
 pub use reset::ResetPassword;

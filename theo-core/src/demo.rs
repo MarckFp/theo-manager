@@ -746,8 +746,8 @@ fn demo_attendance(size: usize) -> Vec<crate::attendance::MonthAttendance> {
     out
 }
 
-/// Permissions of the demo accounts: a secretary, a group overseer, an audio coordinator, and
-/// two publishers (one with nothing).
+/// Permissions of the demo accounts: a secretary, a group overseer, an audio coordinator, a
+/// reader of the meeting schedules and a publisher (only their own pages, in the dock).
 fn demo_access(count: u32) -> std::collections::BTreeMap<u32, Access> {
     let page = |pairs: &[(&str, Level)]| pairs.iter().map(|(p, l)| (p.to_string(), *l)).collect();
     let mut out = std::collections::BTreeMap::new();
@@ -765,7 +765,9 @@ fn demo_access(count: u32) -> std::collections::BTreeMap<u32, Access> {
     // Paul (12): overseer of East.
     add(12, Access { own_group_reports: true, own_group_read: true, pages: page(&[("meetings/midweek", Level::Read), ("meetings/weekend", Level::Read)]), ..Default::default() });
     // Michael (5): audio and video.
-    add(5, Access { pages: page(&[("departments/audio-video", Level::Write), ("departments/microphones", Level::Write), ("departments/attendants", Level::Read)]), ..Default::default() });
+    add(5, Access { pages: page(&[("departments/audio-video", Level::Write), ("departments/microphones", Level::Write), ("departments/attendants", Level::Read)]), own_territories: true, ..Default::default() });
+    // Andrew (13): a publisher (the preset): his own pages and territories only.
+    add(13, crate::access::preset("publisher").map(|p| (p.access)()).unwrap_or_default());
     // David (10): reads the meeting schedules.
     add(10, Access { pages: page(&[("meetings/midweek", Level::Read), ("meetings/weekend", Level::Read), ("meetings/events", Level::Read)]), ..Default::default() });
     out

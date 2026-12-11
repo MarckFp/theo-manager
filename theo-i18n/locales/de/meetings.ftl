@@ -564,9 +564,13 @@ meetings-announcement-deleted = Bekanntmachung gelöscht
 meetings-announcement-delete-title = Diese Bekanntmachung löschen?
 meetings-announcement-delete-message = Sie wird für alle gelöscht, mit ihrer Datei.
 meetings-announcement-download = Herunterladen
-meetings-announcement-no-pdf-viewer = Dieser Browser kann PDF-Dateien hier nicht anzeigen. Lade die Datei herunter, um sie zu öffnen.
+meetings-announcement-no-pdf-viewer = Dieses PDF kann hier nicht angezeigt werden (es ist vielleicht beschädigt oder mit einem Passwort geschützt). Lade es herunter, um es zu öffnen.
 meetings-congregations-search = Nach Name, Nummer, Koordinator oder Adresse suchen
 meetings-congregations-none-found = Keine Versammlung passt zur Suche.
 meetings-weekend-hospitality-setting = Gastfreundschaft für Gastredner
 meetings-weekend-hospitality-setting-help = Wähle aus, wer jeden Gastredner aufnimmt. Aus: Niemand wird gefragt, und im Programm steht kein Gastgeber.
 meetings-weekend-talk-all-help = Alle Vorträge werden angezeigt, wenn kein Redner gewählt ist oder der Redner keine Vortragsliste hat (Öffentliche Vorträge › Redner).
+meetings-announcement-pages = { $count ->
+    [one] 1 Seite
+   *[other] { $count } Seiten
+}

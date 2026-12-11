@@ -97,11 +97,13 @@ pub fn Dashboard() -> Element {
         })
         .collect();
     let n_steps = steps.len();
+    let own_in_dock = crate::nav::only_own_pages(&state);
+    let own_territories = state.sees_own_territories();
 
     rsx! {
         Page {
             title: tr!("reports-welcome", name = first.clone()),
-            subtitle: tr!("reports-home-subtitle", congregation = congregation.clone()),
+            subtitle: congregation.clone(),
             actions: rsx! {
                 if editing() && !hidden.is_empty() {
                     MenuButton {
@@ -128,14 +130,18 @@ pub fn Dashboard() -> Element {
                     onclick: move |_| editing.set(!editing()),
                 }
             },
-            // Shortcuts to the user's own pages, pinned above the widgets.
-            if !editing() {
+            // Shortcuts to the user's own pages, pinned above the widgets; in the dock instead
+            // for members who see only their own pages (D-103).
+            if !editing() && !own_in_dock {
                 Card {
                     // Two by two, also on phones.
                     Grid { cols: 2, compact: true, gap: Gap::Sm,
                         Button { icon: Icon::Footprints, full_width: true, onclick: move |_| { navigator.push(crate::Route::MyMinistryPage {}); }, {tr("common-my-ministry")} }
                         Button { icon: Icon::Assignment, full_width: true, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, {tr("common-my-assignments")} }
                         Button { icon: Icon::Absence, full_width: true, onclick: move |_| { navigator.push(crate::Route::MyAbsencesPage {}); }, {tr("people-my-absences")} }
+                        if own_territories {
+                            Button { icon: Icon::Map, full_width: true, onclick: move |_| { navigator.push(crate::Route::MyTerritoriesPage {}); }, {tr("reports-widget-my-territories")} }
+                        }
                     }
                 }
             }

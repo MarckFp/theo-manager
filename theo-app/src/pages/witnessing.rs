@@ -16,6 +16,17 @@ use theo_ui::*;
 use theo_ui::Action; // explicit: dioxus::prelude also exports an `Action`
 
 const PAGE: &str = "ministry/witnessing";
+/// The people filters of the witness lists (supervisors, assign together, do not assign together).
+const PICK_FACETS: [&str; 5] = [people::FACET_TYPE, people::FACET_APPOINTMENT, people::FACET_GROUP, people::FACET_GENDER, people::FACET_LABELS];
+const F_LINKED: &str = "linked";
+
+/// A yes/no filter of the witness lists: `label`, with `yes` and `no` as its values.
+fn yes_no_facet<'a>(label: String, icon: Icon, yes: String, no: String, has: impl Fn(&Person) -> bool + 'a) -> people::ExtraFacet<'a> {
+    people::ExtraFacet {
+        def: (F_LINKED, label, icon, vec![("yes".into(), yes), ("no".into(), no)]),
+        values: Box::new(move |p: &Person| vec![if has(p) { "yes" } else { "no" }.to_string()]),
+    }
+}
 
 fn this_month() -> Ym {
     let (y, m, _) = crate::prefs::today();
@@ -174,10 +185,10 @@ pub fn WitnessingPage() -> Element {
     let actions: Element = if !planner {
         export
     } else if view == "statistics" {
-        rsx! { ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-presets"), onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } } }
+        rsx! { ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-shifts-schedules"), onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } } }
     } else {
         rsx! {
-            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-presets"), onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } }
+            ActionButton { action: Action::Settings, variant: ButtonVariant::Secondary, label: tr("service-shifts-schedules"), onclick: move |_| { navigator.push(crate::Route::WitnessingPresetsPage {}); } }
             {export}
             MenuButton {
                 label: tr("service-fill-month"),
@@ -476,17 +487,17 @@ pub fn WitnessingPresetsPage() -> Element {
     let back = (tr("common-public-witnessing"), EventHandler::new(move |_| { navigator.push(crate::Route::WitnessingPage {}); }));
     if !state.can_write(PAGE) {
         return rsx! {
-            Page { title: tr("service-presets"), back,
-                EmptyState { icon: Icon::Lock, title: tr("service-presets-locked"), description: tr("service-shifts-presets-locked-help") }
+            Page { title: tr("service-shifts-schedules"), back,
+                EmptyState { icon: Icon::Lock, title: tr("service-shifts-schedules-locked"), description: tr("service-shifts-presets-locked-help") }
             }
         };
     }
     rsx! {
         Page {
-            title: tr("service-presets"),
+            title: tr("service-shifts-schedules"),
             subtitle: tr!("service-shifts-presets-subtitle", congregation = congregation.as_str()),
             back,
-            actions: rsx! { ActionButton { action: Action::Add, label: tr("service-add-preset"), onclick: move |_| editing.set(Some(None)) } },
+            actions: rsx! { ActionButton { action: Action::Add, label: tr("service-shifts-add-schedule"), onclick: move |_| editing.set(Some(None)) } },
             PresetsTab { on_open: move |id| editing.set(Some(Some(id))) }
         }
         if let Some(id) = editing() {
@@ -564,7 +575,7 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
             }
         }
         if presets.is_empty() {
-            EmptyState { icon: Icon::Settings, title: tr("service-no-presets-title"), description: tr("service-shifts-presets-example") }
+            EmptyState { icon: Icon::Settings, title: tr("service-shifts-no-schedules-title"), description: tr("service-shifts-presets-example") }
         } else {
             Grid { cols: 3, gap: Gap::Sm,
                 for p in presets {
@@ -615,13 +626,23 @@ fn PartnersDialog(#[props(default)] apart: bool, onclose: EventHandler<()>) -> E
     let mut person = use_signal(|| None::<u32>);
     let mut chosen = use_signal(BTreeSet::<u32>::new);
     let mut always = use_signal(BTreeSet::<u32>::new);
+    // Search and filters, of the witnesses and then of the people chosen for one of them.
+    let mut query = use_signal(String::new);
+    let mut sel = use_signal(FilterSelection::new);
     let linked = move |d: &crate::people::Directory, id: u32| if apart { d.apart_from(id) } else { d.partners_of(id) };
-    let mut witnesses: Vec<&Person> = dir.witnesses();
-    witnesses.sort_by_cached_key(|p| crate::people::fold(&p.display_name(&prefs)));
+    let witnesses: Vec<&Person> = dir.witnesses();
     let name = |id: u32| dir.person(id).map(|p| p.display_name(&prefs)).unwrap_or_default();
     let Some(me) = person() else {
-        let ids: Vec<u32> = witnesses.iter().map(|p| p.id).collect();
-        let items: Vec<ListEntry> = witnesses
+        let extra = [if apart {
+            yes_no_facet(tr("service-apart-title"), Icon::UserMinus, tr("service-filter-kept-apart"), tr("service-filter-not-kept-apart"), |p| !dir.apart_from(p.id).is_empty())
+        } else {
+            yes_no_facet(tr("service-together-title"), Icon::Family, tr("service-filter-has-partners"), tr("service-filter-no-partner"), |p| !dir.partners_of(p.id).is_empty())
+        }];
+        let facets = people::facets_for(&dir, &witnesses, &query(), &sel(), people::standard_facets(&dir, &PICK_FACETS), &extra);
+        let shown = people::filter_pool(&dir, &witnesses, &query(), &sel(), &extra, &prefs);
+        let summary = tr!("common-of-total", shown = shown.len(), total = witnesses.len());
+        let ids: Vec<u32> = shown.iter().map(|p| p.id).collect();
+        let items: Vec<ListEntry> = shown
             .iter()
             .map(|p| {
                 let with: Vec<String> = linked(&dir, p.id).into_iter().map(name).collect();
@@ -646,23 +667,45 @@ fn PartnersDialog(#[props(default)] apart: bool, onclose: EventHandler<()>) -> E
                 title: if apart { tr("service-apart-title") } else { tr("service-together-title") },
                 description: if apart { tr("service-apart-dialog-help") } else { tr("service-together-dialog-help") },
                 actions: rsx! { ActionButton { action: Action::Cancel, label: tr("people-close"), onclick: move |_| onclose.call(()) } },
-                ItemList {
-                    items,
-                    on_select: move |i: usize| {
-                        if let Some(id) = ids.get(i).copied() {
-                            let d = state.directory();
-                            chosen.set(linked(&d, id).into_iter().collect());
-                            always.set(d.always_with(id).into_iter().collect());
-                            person.set(Some(id));
-                        }
-                    },
+                Stack {
+                    FilterBar {
+                        query: query(),
+                        on_query: move |q| query.set(q),
+                        search_placeholder: tr("common-search-by-name"),
+                        facets,
+                        selected: sel(),
+                        on_select: move |v| sel.set(v),
+                        summary,
+                    }
+                    if items.is_empty() {
+                        Text { tone: TextTone::Muted, {tr("service-filter-nobody")} }
+                    }
+                    ItemList {
+                        items,
+                        on_select: move |i: usize| {
+                            if let Some(id) = ids.get(i).copied() {
+                                let d = state.directory();
+                                chosen.set(linked(&d, id).into_iter().collect());
+                                always.set(d.always_with(id).into_iter().collect());
+                                query.set(String::new());
+                                sel.set(FilterSelection::new());
+                                person.set(Some(id));
+                            }
+                        },
+                    }
                 }
             }
         };
     };
-    // Their family first (the usual partners), then everyone else.
+    // Their family first (the usual partners), then everyone else; the chosen ones stay findable
+    // with the filter "Chosen".
     let family = dir.family_others(me);
-    let mut others: Vec<&&Person> = witnesses.iter().filter(|p| p.id != me).collect();
+    let pool: Vec<&Person> = witnesses.iter().copied().filter(|p| p.id != me).collect();
+    let picked = chosen();
+    let extra = [yes_no_facet(tr("service-filter-chosen"), Icon::Check, tr("service-filter-chosen-yes"), tr("service-filter-chosen-no"), move |p| picked.contains(&p.id))];
+    let facets = people::facets_for(&dir, &pool, &query(), &sel(), people::standard_facets(&dir, &PICK_FACETS), &extra);
+    let mut others = people::filter_pool(&dir, &pool, &query(), &sel(), &extra, &prefs);
+    let summary = tr!("common-of-total", shown = others.len(), total = pool.len());
     if !apart {
         others.sort_by_key(|p| !family.contains(&p.id));
     }
@@ -684,7 +727,14 @@ fn PartnersDialog(#[props(default)] apart: bool, onclose: EventHandler<()>) -> E
             title: if apart { tr!("service-apart-of", name = name(me)) } else { tr!("service-together-partners-of", name = name(me)) },
             description: if apart { tr("service-apart-people-help") } else { tr("service-together-partners-help") },
             actions: rsx! {
-                ActionButton { action: Action::Back, onclick: move |_| person.set(None) }
+                ActionButton {
+                    action: Action::Back,
+                    onclick: move |_| {
+                        query.set(String::new());
+                        sel.set(FilterSelection::new());
+                        person.set(None);
+                    },
+                }
                 ActionButton {
                     action: Action::Save,
                     onclick: move |_| {
@@ -694,11 +744,25 @@ fn PartnersDialog(#[props(default)] apart: bool, onclose: EventHandler<()>) -> E
                             state.update_directory(|d| d.set_partners(me, &chosen(), &always()));
                         }
                         toaster.success(tr("service-together-saved"));
+                        query.set(String::new());
+                        sel.set(FilterSelection::new());
                         person.set(None);
                     },
                 }
             },
             Stack {
+                FilterBar {
+                    query: query(),
+                    on_query: move |q| query.set(q),
+                    search_placeholder: tr("common-search-by-name"),
+                    facets,
+                    selected: sel(),
+                    on_select: move |v| sel.set(v),
+                    summary,
+                }
+                if rows.is_empty() {
+                    Text { tone: TextTone::Muted, {tr("service-filter-nobody")} }
+                }
                 PickList {
                     rows,
                     selected,
@@ -743,8 +807,15 @@ fn SupervisorsDialog(onclose: EventHandler<()>) -> Element {
     let prefs = state.preferences();
     let dir = state.directory();
     let mut chosen = use_signal(|| dir.witnessing.supervisors.clone());
+    let mut query = use_signal(String::new);
+    let mut sel = use_signal(FilterSelection::new);
     let witnesses: Vec<&Person> = dir.witnesses();
-    let rows: Vec<Row> = witnesses
+    let picked = chosen();
+    let extra = [yes_no_facet(tr("service-filter-supervisor"), Icon::Shield, tr("service-filter-supervisor-yes"), tr("service-filter-supervisor-no"), move |p| picked.contains(&p.id))];
+    let facets = people::facets_for(&dir, &witnesses, &query(), &sel(), people::standard_facets(&dir, &PICK_FACETS), &extra);
+    let shown = people::filter_pool(&dir, &witnesses, &query(), &sel(), &extra, &prefs);
+    let summary = tr!("common-of-total", shown = shown.len(), total = witnesses.len());
+    let rows: Vec<Row> = shown
         .iter()
         .map(|p| {
             let what = p.appointment.map(|a| a.label().to_string()).unwrap_or_else(|| p.publisher_type.label().to_string());
@@ -769,18 +840,32 @@ fn SupervisorsDialog(onclose: EventHandler<()>) -> Element {
                     },
                 }
             },
-            Text { tone: TextTone::Small, {tr!("service-chosen-count", count = chosen().len())} }
-            PickList {
-                rows,
-                selected,
-                on_toggle: move |pid: String| {
-                    if let Ok(p) = pid.parse::<u32>() {
-                        let mut c = chosen.write();
-                        if !c.remove(&p) {
-                            c.insert(p);
+            Stack {
+                Text { tone: TextTone::Small, {tr!("service-chosen-count", count = chosen().len())} }
+                FilterBar {
+                    query: query(),
+                    on_query: move |q| query.set(q),
+                    search_placeholder: tr("common-search-by-name"),
+                    facets,
+                    selected: sel(),
+                    on_select: move |v| sel.set(v),
+                    summary,
+                }
+                if rows.is_empty() {
+                    Text { tone: TextTone::Muted, {tr("service-filter-nobody")} }
+                }
+                PickList {
+                    rows,
+                    selected,
+                    on_toggle: move |pid: String| {
+                        if let Ok(p) = pid.parse::<u32>() {
+                            let mut c = chosen.write();
+                            if !c.remove(&p) {
+                                c.insert(p);
+                            }
                         }
-                    }
-                },
+                    },
+                }
             }
         }
     }
@@ -822,7 +907,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let save = move |_| {
         match state.update_directory(|d| d.save_shift_preset(id, weekday(), &start(), &end(), &place(), needs(), available(), enabled())) {
             Ok(_) => {
-                toaster.success(tr("service-preset-saved"));
+                toaster.success(tr("service-shifts-schedule-saved"));
                 onclose.call(());
             }
             Err(e) => errors.set(e),
@@ -832,7 +917,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: if existing.is_some() { tr("service-shifts-preset-title") } else { tr("service-add-preset") },
+            title: if existing.is_some() { tr("service-shifts-preset-title") } else { tr("service-shifts-add-schedule") },
             description: tr("service-shifts-preset-description"),
             actions: rsx! {
                 EditActions {
@@ -859,7 +944,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                 NeedsEditor { needs: needs(), supervisors_on, error: err("needs"), onchange: move |n| needs.set(n) }
                 Switch {
                     checked: enabled(),
-                    label: tr("service-preset-on"),
+                    label: tr("service-shifts-schedule-on"),
                     description: tr("service-shifts-preset-off-help"),
                     onchange: move |v| enabled.set(v),
                 }
@@ -885,7 +970,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
         }
         ConfirmDialog {
             open: confirm(),
-            title: tr("service-delete-preset-title"),
+            title: tr("service-shifts-delete-schedule-title"),
             message: tr("service-shifts-delete-preset-message"),
             confirm: Action::Delete,
             oncancel: move |_| confirm.set(false),
@@ -893,7 +978,7 @@ fn PresetDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                 if let Some(i) = id {
                     state.update_directory(|d| d.delete_shift_preset(i));
                 }
-                toaster.success(tr("service-preset-deleted"));
+                toaster.success(tr("service-shifts-schedule-deleted"));
                 onclose.call(());
             },
         }
@@ -1015,7 +1100,7 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                     Some(SendStatus::NotSent) => rsx! { Text { tone: TextTone::Small, {tr("service-not-sent-help")} } },
                     _ => rsx! {},
                 }
-                Field { label: tr("service-preset"),
+                Field { label: tr("service-shifts-schedule"),
                     Select {
                         value: d.preset.map(|p| p.to_string()).unwrap_or_default(),
                         options: preset_options,
@@ -1310,9 +1395,9 @@ fn StatisticsTab() -> Element {
                 }
             }
             Stack {
-                Card { title: tr("service-availability-per-preset"), icon: Icon::Settings,
+                Card { title: tr("service-shifts-availability-per-schedule"), icon: Icon::Settings,
                     if presets.is_empty() {
-                        Text { tone: TextTone::Muted, {tr("service-no-presets-yet")} }
+                        Text { tone: TextTone::Muted, {tr("service-shifts-no-schedules-yet")} }
                     } else {
                         Stack { gap: Gap::Sm,
                             Text { tone: TextTone::Small, {tr("service-fewest-first")} }

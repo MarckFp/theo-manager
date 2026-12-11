@@ -1154,13 +1154,13 @@ pub fn TerritoryDetail(id: u32) -> Element {
     let dir = state.directory();
     let reader = state.can_read(PAGE);
     let writer = state.can_write(PAGE);
-    let mine = state.me().is_some_and(|me| dir.has_territory(me, id));
+    let mine = state.sees_own_territories() && state.me().is_some_and(|me| dir.has_territory(me, id));
     let mut assigning = use_signal(|| false);
     let mut returning = use_signal(|| None::<u32>);
     let back = if reader {
         (tr("common-territories"), EventHandler::new(move |_| { navigator.push(Route::TerritoriesPage {}); }))
     } else {
-        (tr("common-home"), EventHandler::new(move |_| { navigator.push(Route::Dashboard {}); }))
+        (tr("reports-widget-my-territories"), EventHandler::new(move |_| { navigator.push(Route::MyTerritoriesPage {}); }))
     };
     let Some(t) = dir.territory(id).cloned().filter(|_| reader || mine) else {
         return rsx! {
@@ -1842,6 +1842,69 @@ pub fn TerritorySettingsPage() -> Element {
 // Home widgets
 // ---------------------------------------------------------------------------------------------
 
+/// The territories `me` has now, as list rows (id, row): the widget and *My territories*.
+fn my_rows(dir: &Directory, prefs: &Preferences, me: u32) -> Vec<(u32, ListEntry)> {
+    let today = today_iso();
+    dir.my_territories(me)
+        .into_iter()
+        .map(|(a, t)| {
+            let late = dir.is_late(a, &today);
+            let mut sub = tr!("territories-since", date = date(prefs, &a.assigned));
+            if !t.do_not_calls.is_empty() {
+                sub.push_str(" · ");
+                sub.push_str(&tr!("territories-dnc-count", count = t.do_not_calls.len()));
+            }
+            (t.id, ListEntry { icon: if late { Icon::Warning } else { Icon::Map }, title: tr!("territories-territory-title", title = t.title.as_str()), subtitle: sub, meta: if late { tr("territories-status-late") } else { String::new() } })
+        })
+        .collect()
+}
+
+/// *My territories* (`/app/me/territories`, D-103): the territories I have now, to read; one
+/// opens its page. Needs *See their own territories* or access to *Territories*.
+#[component]
+pub fn MyTerritoriesPage() -> Element {
+    let state = use_app_state();
+    let navigator = navigator();
+    let prefs = state.preferences();
+    let back = (tr("common-home"), EventHandler::new(move |_| { navigator.push(Route::Dashboard {}); }));
+    let title = tr("reports-widget-my-territories");
+    let Some(me) = state.me() else {
+        return rsx! {
+            Page { title, back,
+                EmptyState { icon: Icon::Map, title: tr("reports-not-linked-title"), description: tr("territories-widget-not-linked") }
+            }
+        };
+    };
+    if !state.sees_own_territories() {
+        return rsx! {
+            Page { title, back,
+                EmptyState { icon: Icon::Lock, title: tr("account-no-access-title"), description: tr("territories-widget-no-permission") }
+            }
+        };
+    }
+    let dir = state.directory();
+    let mine = my_rows(&dir, &prefs, me);
+    let ids: Vec<u32> = mine.iter().map(|m| m.0).collect();
+    rsx! {
+        Page { title, subtitle: tr("territories-my-subtitle"), back,
+            if mine.is_empty() {
+                EmptyState { icon: Icon::Map, title: tr("territories-widget-none"), description: tr("territories-my-none-help") }
+            } else {
+                Card {
+                    ItemList {
+                        items: mine.into_iter().map(|m| m.1).collect::<Vec<_>>(),
+                        on_select: move |i: usize| {
+                            if let Some(id) = ids.get(i) {
+                                navigator.push(Route::TerritoryDetail { id: *id });
+                            }
+                        },
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// "My territories": the territories I have now. Tapping one opens its page.
 #[component]
 pub fn MyTerritoriesWidget(
@@ -1854,21 +1917,11 @@ pub fn MyTerritoriesWidget(
     let Some(me) = state.me() else {
         return rsx! { Text { tone: TextTone::Muted, {tr("territories-widget-not-linked")} } };
     };
+    if !state.sees_own_territories() {
+        return rsx! { Text { tone: TextTone::Muted, {tr("territories-widget-no-permission")} } };
+    }
     let dir = state.directory();
-    let today = today_iso();
-    let mine: Vec<(u32, ListEntry)> = dir
-        .my_territories(me)
-        .into_iter()
-        .map(|(a, t)| {
-            let late = dir.is_late(a, &today);
-            let mut sub = tr!("territories-since", date = date(&prefs, &a.assigned));
-            if !t.do_not_calls.is_empty() {
-                sub.push_str(" · ");
-                sub.push_str(&tr!("territories-dnc-count", count = t.do_not_calls.len()));
-            }
-            (t.id, ListEntry { icon: if late { Icon::Warning } else { Icon::Map }, title: tr!("territories-territory-title", title = t.title.as_str()), subtitle: sub, meta: if late { tr("territories-status-late") } else { String::new() } })
-        })
-        .collect();
+    let mine = my_rows(&dir, &prefs, me);
     if mine.is_empty() {
         return rsx! { Text { tone: TextTone::Muted, {tr("territories-widget-none")} } };
     }

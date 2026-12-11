@@ -213,6 +213,14 @@ fn PermissionsEditor(id: u32) -> Element {
                             onchange: move |v| draft.write().own_group_reports = v,
                         }
                     }
+                    Card { title: tr("common-territories"), icon: Icon::Map,
+                        Switch {
+                            checked: d.own_territories,
+                            label: tr("settings-own-territories"),
+                            description: tr("settings-own-territories-help"),
+                            onchange: move |v| draft.write().own_territories = v,
+                        }
+                    }
                     for s in sections {
                         Card { key: "{s.id}", title: "{s.label}", icon: s.icon,
                             Grid { cols: 2, gap: Gap::Md,

@@ -14,11 +14,15 @@ pub fn Photo(
     /// Smaller: in a card or a list.
     #[props(default)]
     compact: bool,
+    /// A document's first page (its preview): on white, cut at the bottom.
+    #[props(default)]
+    page: bool,
     #[props(default)] onclick: Option<EventHandler<()>>,
 ) -> Element {
     let height = if compact { "max-h-48" } else { "max-h-[70vh]" };
+    let fit = if page { "bg-white object-cover object-top" } else { "bg-base-200 object-contain" };
     let img = rsx! {
-        img { class: "w-full {height} rounded-box border border-base-300 bg-base-200 object-contain", src, alt: "{alt}", loading: "lazy" }
+        img { class: "w-full {height} rounded-box border border-base-300 {fit}", src, alt: "{alt}", loading: "lazy" }
     };
     match onclick {
         Some(h) => rsx! {
@@ -65,10 +69,113 @@ pub fn FileLink(
     }
 }
 
-/// A PDF shown in the page by the browser's own viewer. `src` is a `blob:` URL.
+/// A photo or a document over the whole screen: a bar with Close, the title, a detail (the size)
+/// and `actions` (Download), and the content below, which scrolls (and pans when zoomed). The
+/// same on phones, tablets and computers; Escape closes it.
 #[component]
-pub fn PdfView(src: String, title: String) -> Element {
+pub fn Viewer(
+    title: String,
+    #[props(default)] detail: Option<String>,
+    onclose: EventHandler<()>,
+    #[props(default)] actions: Option<Element>,
+    children: Element,
+) -> Element {
     rsx! {
-        iframe { class: "h-[70dvh] w-full rounded-box border border-base-300 bg-base-200", src, title: "{title}" }
+        div {
+            class: "fixed inset-0 z-[60] flex flex-col bg-neutral text-neutral-content animate-fade-in",
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-label": "{title}",
+            "data-scroll-lock": "true",
+            tabindex: "-1",
+            onmounted: move |e| async move {
+                let _ = e.set_focus(true).await;
+            },
+            onkeydown: move |e| {
+                if e.key().to_string() == "Escape" {
+                    onclose.call(())
+                }
+            },
+            div { class: "flex shrink-0 items-center gap-2 border-b border-white/10 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]",
+                button {
+                    r#type: "button",
+                    class: "btn btn-ghost btn-sm btn-square text-neutral-content",
+                    "aria-label": theo_i18n::tr("ui-close"),
+                    onclick: move |_| onclose.call(()),
+                    IconView { icon: Icon::Close, size: IconSize::Sm }
+                }
+                div { class: "flex min-w-0 flex-1 flex-col",
+                    span { class: "truncate text-sm font-semibold", title: "{title}", "{title}" }
+                    if let Some(d) = detail {
+                        span { class: "truncate text-xs opacity-70", "{d}" }
+                    }
+                }
+                if let Some(a) = actions {
+                    div { class: "flex shrink-0 items-center gap-2", {a} }
+                }
+            }
+            div { class: "min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)]", {children} }
+        }
+    }
+}
+
+/// A photo in a [`Viewer`]: it fits the screen; a tap shows it at full size (move around by
+/// scrolling), another tap fits it again.
+#[component]
+pub fn ZoomImage(src: String, alt: String) -> Element {
+    let mut zoomed = use_signal(|| false);
+    let (box_class, img_class) = if zoomed() {
+        ("min-h-full min-w-full w-max p-2", "max-w-none cursor-zoom-out")
+    } else {
+        ("flex h-full w-full items-center justify-center p-2", "max-h-full max-w-full object-contain cursor-zoom-in")
+    };
+    rsx! {
+        div { class: "{box_class}",
+            img {
+                class: "{img_class}",
+                src,
+                alt: "{alt}",
+                "aria-label": if zoomed() { theo_i18n::tr("ui-viewer-zoom-out") } else { theo_i18n::tr("ui-viewer-zoom-in") },
+                onclick: move |_| zoomed.toggle(),
+            }
+        }
+    }
+}
+
+/// A document's pages in a [`Viewer`], one under the other (`pages`: picture URLs, drawn so far).
+/// `total` pages in all: the ones still being drawn show a placeholder with their number. A tap
+/// on a page makes them twice as wide (move around by scrolling), another tap fits them again.
+#[component]
+pub fn PageStack(pages: Vec<String>, total: usize, alt: String) -> Element {
+    let mut zoomed = use_signal(|| false);
+    // Zoomed pages start at the left edge: centred, their left part could not be scrolled to.
+    let (align, width) = if zoomed() { ("items-start", "w-[200%] max-w-none cursor-zoom-out") } else { ("items-center", "w-full max-w-3xl cursor-zoom-in") };
+    let waiting = total.saturating_sub(pages.len());
+    rsx! {
+        div { class: "flex flex-col {align} gap-3 p-3",
+            for (i, src) in pages.into_iter().enumerate() {
+                img {
+                    key: "{i}",
+                    class: "{width} rounded-sm bg-white shadow-lg",
+                    src,
+                    alt: theo_i18n::tr!("ui-viewer-page-of", name = alt.clone(), page = i + 1, total = total),
+                    onclick: move |_| zoomed.toggle(),
+                }
+            }
+            if waiting > 0 {
+                div { class: "flex aspect-[3/4] w-full max-w-3xl flex-col items-center justify-center gap-2 rounded-sm bg-white/10",
+                    span { class: "loading loading-spinner loading-md" }
+                    span { class: "text-xs opacity-70", {theo_i18n::tr!("ui-viewer-drawing", done = total - waiting, total = total)} }
+                }
+            }
+        }
+    }
+}
+
+/// Something said in the middle of a [`Viewer`] (loading, or why there is nothing to show).
+#[component]
+pub fn ViewerMessage(children: Element) -> Element {
+    rsx! {
+        div { class: "flex h-full w-full items-center justify-center p-6 text-base-content", {children} }
     }
 }

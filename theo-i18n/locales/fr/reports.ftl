@@ -250,7 +250,6 @@ reports-assignments-appear = Les attributions apparaissent ici quand elles vous 
 
 ## Home page
 reports-welcome = Bon retour, { $name }
-reports-home-subtitle = { $congregation } · Certains widgets affichent encore des données d’exemple
 reports-add-widget = Ajouter un widget
 reports-for-you = Pour vous
 reports-customize-help = Faites glisser un widget par sa poignée pour le déplacer, faites glisser ses bords ou son coin pour changer sa taille (plus grand, il en montre plus) et retirez-le avec ×. Ajouter un widget le fait revenir.

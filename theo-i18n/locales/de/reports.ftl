@@ -250,7 +250,6 @@ reports-assignments-appear = Aufgaben erscheinen hier, sobald sie dir gesendet w
 
 ## Home page
 reports-welcome = Willkommen zurück, { $name }
-reports-home-subtitle = { $congregation } · Einige Widgets zeigen noch Beispieldaten
 reports-add-widget = Widget hinzufügen
 reports-for-you = Für dich
 reports-customize-help = Ziehe ein Widget an seinem Griff, um es zu verschieben, ziehe seine Ränder oder die Ecke, um seine Größe zu ändern (größer zeigt mehr), und entferne es mit ×. Mit Widget hinzufügen holst du es zurück.

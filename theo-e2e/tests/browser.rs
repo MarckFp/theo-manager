@@ -659,6 +659,61 @@ fn an_administrator_views_the_app_as_someone_else() -> Result<(), String> {
     Ok(())
 }
 
+/// *See their own territories* (D-102): viewed as Michael (that permission, no access to
+/// Territories), *My territories* on the home page opens his territory; the Territories page
+/// stays closed.
+#[test]
+fn a_publisher_sees_only_their_own_territories() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.go("/app/users/all/5")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'View as this person')", 10)?;
+    b.click("View as this person")?;
+    b.wait("['/app', '/app/'].includes(location.pathname) && document.body.innerText.includes('Viewing as')", 10)?;
+    // The first territory in the widget My territories.
+    let widget = "[...document.querySelectorAll('[data-placed]')].find(w => w.innerText.startsWith('My territories'))";
+    b.wait(&format!("!!{widget} && !!{widget}.querySelector('button')"), 10).map_err(|e| format!("My territories lists nothing: {e}"))?;
+    b.eval(&format!("{widget}.querySelector('button').click(); true"))?;
+    b.wait("/\\/ministry\\/territories\\/\\d+$/.test(location.pathname) && !document.body.innerText.includes('No access') && !document.body.innerText.includes('not available')", 10)
+        .map_err(|e| format!("his territory does not open: {e}"))?;
+    b.go("/app/ministry/territories")?;
+    b.wait("document.body.innerText.includes('Viewing as') && document.body.innerText.includes('No access to this page')", 10)
+        .map_err(|e| format!("the Territories page is open to him: {e}"))?;
+    // He has pages of his own (audio and video): the buttons to his own pages stay on Home.
+    b.go("/app")?;
+    b.wait("[...document.querySelectorAll('main button')].some(x => x.innerText.trim() === 'My territories')", 10)
+        .map_err(|e| format!("Home has no My territories button for him: {e}"))?;
+    b.click("Back to my view")?;
+    b.wait("location.pathname === '/app/users/all'", 10)?;
+    // Andrew (13) sees only his own pages (the Publisher preset): they are in the dock (D-103),
+    // not as buttons on Home.
+    b.go("/app/users/all/13")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'View as this person')", 10)?;
+    b.click("View as this person")?;
+    b.wait("['/app', '/app/'].includes(location.pathname) && document.body.innerText.includes('Viewing as')", 10)?;
+    b.size_phone(390, 844)?;
+    let dock = "[...document.querySelectorAll('nav')].find(n => n.className.includes('bottom-3'))";
+    let labels = format!("[...{dock}.querySelectorAll('button')].map(x => x.innerText.trim()).join('|')");
+    b.wait(&format!("!!{dock} && {labels} === 'Home|Ministry|Assignments|Absences|Territories'"), 10)
+        .map_err(|e| format!("the dock is {:?}: {e}", b.eval(&labels)))?;
+    if b.eval("[...document.querySelectorAll('main button')].some(x => x.innerText.trim() === 'My absences')")? == serde_json::json!(true) {
+        return Err("the buttons to his own pages are still on Home".into());
+    }
+    b.eval(&format!("[...{dock}.querySelectorAll('button')].find(x => x.innerText.trim() === 'Territories').click(); true"))?;
+    b.wait("location.pathname === '/app/me/territories' && document.body.innerText.includes('The territories you have now')", 10)?;
+    b.eval("document.querySelector('main ul li button').click(); true")?;
+    b.wait("/\\/ministry\\/territories\\/\\d+$/.test(location.pathname) && !document.body.innerText.includes('not available')", 10)
+        .map_err(|e| format!("a territory of My territories does not open: {e}"))?;
+    b.wait(&format!("{dock}.querySelector('[aria-current=page]')?.innerText.trim() === 'Territories'"), 10)
+        .map_err(|e| format!("Territories is not the active dock item on his territory: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
 /// Tablet width (icon rail): hovering a section shows its pages; clicking it opens its page.
 #[test]
 fn the_tablet_rail_opens_sections_on_click_and_pages_on_hover() -> Result<(), String> {
@@ -921,7 +976,10 @@ fn a_widget_resizes_from_its_edges() -> Result<(), String> {
     // A one-column, one-row widget with free room on its right is not needed: neighbours move down.
     let found = b.eval("(() => { const w = [...document.querySelectorAll('[data-placed]:not(.theo-dash-ghost)')].find(w => w.dataset.span === '1' && w.dataset.rows === '1' && +getComputedStyle(w).getPropertyValue('--x') < 4); if (!w) return null; w.setAttribute('data-e2e', '1'); return w.innerText.split(String.fromCharCode(10))[0]; })()")?;
     let Some(title) = found.as_str().map(str::to_string) else { return Err("no 1x1 widget".into()) };
-    let col = b.eval("(document.querySelector('.theo-dash').getBoundingClientRect().width + 16) / 4")?.as_f64().unwrap_or(300.0);
+    // One column as the page draws it (4 columns on a wide grid, 2 below 1000 px): the widget's
+    // own width and the gap.
+    let col = b.eval("document.querySelector('[data-e2e]').getBoundingClientRect().width + 16")?.as_f64().unwrap_or(300.0);
+    let grid = b.eval("document.querySelector('.theo-dash').getBoundingClientRect().width")?.as_f64().unwrap_or(0.0);
     let size = |b: &mut Browser| -> Result<String, String> {
         let js = format!("(() => {{ const w = [...document.querySelectorAll('[data-placed]:not(.theo-dash-ghost)')].find(w => w.innerText.startsWith({title:?})); w.setAttribute('data-e2e', '1'); return w.dataset.span + 'x' + w.dataset.rows; }})()");
         Ok(b.eval(&js)?.as_str().unwrap_or_default().to_string())
@@ -929,7 +987,7 @@ fn a_widget_resizes_from_its_edges() -> Result<(), String> {
     b.drag("[data-e2e] div.cursor-ew-resize", col, 0.0)?;
     let after_width = size(&mut b)?;
     if after_width != "2x1" {
-        return Err(format!("{title}: after dragging the right edge it is {after_width}, expected 2x1"));
+        return Err(format!("{title}: after dragging the right edge by {col:.0} px (grid {grid:.0} px) it is {after_width}, expected 2x1"));
     }
     b.drag("[data-e2e] button.cursor-ns-resize", 0.0, 176.0)?;
     let after_height = size(&mut b)?;
@@ -1385,6 +1443,53 @@ fn an_announcement_with_a_photo_is_posted() -> Result<(), String> {
     b.wait("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Garden party')", 10)
         .map_err(|e| format!("the announcement was not saved: {e}"))?;
     b.wait("!!document.querySelector('main img[src^=\"data:image/png\"]')", 10).map_err(|e| format!("the stored photo is not shown: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// An announcement with a PDF: its first page is the preview in the form and on the card, and
+/// the file opens over the whole screen with its pages drawn by the app (D-101), also where the
+/// browser has no PDF viewer.
+#[test]
+fn an_announcement_pdf_shows_its_pages() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.go("/app/meetings/announcements")?;
+    b.click("Add announcement")?;
+    b.wait("!!document.querySelector('[role=dialog] input')", 10)?;
+    b.type_into("[role=dialog] input", 0, "Cleaning rota")?;
+    // A one-page PDF with a square, built here with its cross-reference table.
+    b.eval(
+        r#"(() => {
+            const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+                '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>'];
+            const stream = '0 0 0 rg 10 10 50 50 re f';
+            let out = '%PDF-1.4\n'; const offs = [];
+            objs.forEach((o, i) => { offs.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+            offs.push(out.length); out += '4 0 obj\n<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream\nendobj\n';
+            const xref = out.length; out += 'xref\n0 5\n0000000000 65535 f \n';
+            offs.forEach(o => { out += String(o).padStart(10, '0') + ' 00000 n \n'; });
+            out += 'trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+            const dt = new DataTransfer(); dt.items.add(new File([out], 'rota.pdf', { type: 'application/pdf' }));
+            const input = document.querySelector('[role=dialog] input[type=file]');
+            input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        })()"#,
+    )?;
+    b.wait("document.querySelector('[role=dialog]').innerText.includes('rota.pdf') && !!document.querySelector('[role=dialog] img[src^=\"data:image/png\"]')", 15)
+        .map_err(|e| format!("the PDF has no preview in the form: {e}"))?;
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Save').click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]') && document.querySelector('main').innerText.includes('Cleaning rota') && !!document.querySelector('main img[alt=\"rota.pdf\"]')", 15)
+        .map_err(|e| format!("the card has no preview: {e}"))?;
+    b.eval("document.querySelector('main button[title=\"rota.pdf\"]').click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog][aria-label=\"rota.pdf\"] img[src^=\"data:image/png\"]') && document.querySelector('[role=dialog]').innerText.includes('1 page')", 15)
+        .map_err(|e| format!("the viewer does not show the page: {e}"))?;
+    b.eval("document.querySelector('[role=dialog] button[aria-label=\"Close\"]').click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("the viewer does not close: {e}"))?;
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));
     }

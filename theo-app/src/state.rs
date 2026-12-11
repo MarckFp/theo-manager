@@ -1462,6 +1462,12 @@ impl AppState {
             || self.i_am_admin() || self.my_access().is_some_and(|a| a.level(page) != crate::access::Level::None)
     }
 
+    /// May see the territories they have now (*My territories*, D-102): with *See their own
+    /// territories*, or any access to *Territories*.
+    pub fn sees_own_territories(&self) -> bool {
+        self.can_read("ministry/territories") || self.my_access().is_some_and(|a| a.own_territories)
+    }
+
     /// May change `page` (`"section/page"`): administrators, and people with write on it.
     pub fn can_write(&self, page: &str) -> bool {
         self.i_am_admin() || self.my_access().is_some_and(|a| a.level(page) == crate::access::Level::Write)

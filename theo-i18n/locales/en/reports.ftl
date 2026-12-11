@@ -250,7 +250,6 @@ reports-assignments-appear = Assignments appear here when they are sent to you.
 
 ## Home page
 reports-welcome = Welcome back, { $name }
-reports-home-subtitle = { $congregation } · Some widgets still show sample data
 reports-add-widget = Add widget
 reports-for-you = For you
 reports-customize-help = Drag a widget by its handle to move it, drag its edges or corner to change its size (bigger shows more), and remove it with ×. Add widget brings it back.

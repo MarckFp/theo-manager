@@ -403,3 +403,6 @@ territories-has-count = { $count ->
 territories-group-without = Sin territorio
 territories-group-with = Ya tienen territorios
 territories-no-publisher-match = Nadie coincide con la búsqueda o los filtros.
+territories-widget-no-permission = Pide a un administrador el permiso Ver sus propios territorios (Permisos).
+territories-my-subtitle = Los territorios que tienes ahora. Abre uno para ver su mapa y las direcciones que no se deben visitar.
+territories-my-none-help = Cuando el siervo de territorios te asigne un territorio, aparecerá aquí.
