@@ -443,3 +443,5 @@ users-care-turns-count = { $count ->
     [one] 1 turno
    *[other] { $count } turnos
 }
+users-alias = Alias
+users-alias-help = Se muestra en la aplicación en lugar del nombre, por ejemplo «Mike Brown». Los informes también lo usan salvo que la congregación lo desactive (Formato predeterminado).

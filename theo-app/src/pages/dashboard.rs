@@ -131,10 +131,11 @@ pub fn Dashboard() -> Element {
             // Shortcuts to the user's own pages, pinned above the widgets.
             if !editing() {
                 Card {
-                    Cluster {
-                        Button { icon: Icon::Footprints, onclick: move |_| { navigator.push(crate::Route::MyMinistryPage {}); }, {tr("common-my-ministry")} }
-                        Button { icon: Icon::Assignment, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, {tr("common-my-assignments")} }
-                        Button { icon: Icon::Absence, onclick: move |_| { navigator.push(crate::Route::MyAbsencesPage {}); }, {tr("people-my-absences")} }
+                    // Two by two, also on phones.
+                    Grid { cols: 2, compact: true, gap: Gap::Sm,
+                        Button { icon: Icon::Footprints, full_width: true, onclick: move |_| { navigator.push(crate::Route::MyMinistryPage {}); }, {tr("common-my-ministry")} }
+                        Button { icon: Icon::Assignment, full_width: true, onclick: move |_| { navigator.push(crate::Route::MyAssignmentsPage {}); }, {tr("common-my-assignments")} }
+                        Button { icon: Icon::Absence, full_width: true, onclick: move |_| { navigator.push(crate::Route::MyAbsencesPage {}); }, {tr("people-my-absences")} }
                     }
                 }
             }

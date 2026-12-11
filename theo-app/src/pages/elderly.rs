@@ -379,7 +379,7 @@ pub fn ElderlyCarePage() -> Element {
 
 /// The help shown on the Help tab, one line per help.
 fn help_table(state: &crate::state::AppState, ids: &[u32]) -> crate::export::Table {
-    let prefs = state.preferences();
+    let prefs = state.report_preferences();
     let dir = state.directory();
     let name_of = |p: u32| dir.person(p).map(|x| x.display_name(&prefs)).unwrap_or_default();
     let rows: Vec<Vec<String>> = ids
@@ -408,7 +408,7 @@ fn help_table(state: &crate::state::AppState, ids: &[u32]) -> crate::export::Tab
 /// The turns of whole months, one line per turn. Planners get their plan; everyone else gets
 /// what was sent.
 fn turns_table(state: &crate::state::AppState, months: &[Ym], planner: bool) -> crate::export::Table {
-    let prefs = state.preferences();
+    let prefs = state.report_preferences();
     let dir = state.directory();
     let mut turns: Vec<(u32, CareTurnVersion)> = dir
         .care_turns

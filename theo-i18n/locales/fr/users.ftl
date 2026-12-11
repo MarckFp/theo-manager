@@ -443,3 +443,5 @@ users-care-turns-count = { $count ->
     [one] 1 tour
    *[other] { $count } tours
 }
+users-alias = Alias
+users-alias-help = Affiché dans l'application à la place du nom, par exemple « Mike Brown ». Les rapports l'utilisent aussi sauf si l'assemblée le désactive (Affichage par défaut).

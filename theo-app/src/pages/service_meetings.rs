@@ -127,7 +127,7 @@ pub fn ServiceMeetingsPage() -> Element {
 
     let on_export = {
         let dir = dir.clone();
-        let prefs = state.preferences();
+        let prefs = state.report_preferences();
         let congregation = congregation.clone();
         move |id: String| {
             let Some(format) = crate::export::Format::parse(&id) else { return };
@@ -781,7 +781,7 @@ fn MeetingDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Eleme
             rows: others
                 .iter()
                 .map(|p| {
-                    let a = if dir.is_away(p.id, &d.date) { Availability::Away } else { Availability::NoPrivilege };
+                    let a = if dir.is_away_from_witnessing(p.id, &d.date) { Availability::Away } else { Availability::NoPrivilege };
                     row(p, a).with_subtitle(p.publisher_type.label())
                 })
                 .collect(),

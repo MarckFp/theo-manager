@@ -605,3 +605,21 @@ service-together-family = Family
 service-together-partners-of = Partners of { $name }
 service-together-partners-help = They are assigned together when both can come. Family members are listed first.
 service-together-saved = Partners saved.
+service-apart-title = Do not assign together
+service-apart-help = Filling a month never puts these people in the same shift. Choosing them by hand shows a warning.
+service-apart-count = { $count ->
+    [one] 1 pair
+   *[other] { $count } pairs
+}
+service-apart-dialog-help = Choose someone to set who they are never assigned with.
+service-apart-from = Not with { $names }
+service-apart-of = Keep { $name } apart
+service-apart-people-help = They are never put in the same shift. Someone chosen here stops being a partner.
+service-apart-tag = Not together
+service-apart-warning = People who should not be together
+service-apart-warning-help = These people are not assigned together: { $names }.
+service-together-always-title = Always together
+service-together-always-help = On: when both can come, filling a month puts both in the shift or neither. Off: together when possible.
+service-together-always-with = Always with { $name }
+service-together-suggested = Partners of someone in this shift
+service-together-with-always = With { $names } · { $count } always

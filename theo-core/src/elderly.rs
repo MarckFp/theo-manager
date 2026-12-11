@@ -530,7 +530,7 @@ impl Directory {
     pub fn care_turn_detail(&self, task: u32) -> String {
         let Some(t) = self.care_task(task) else { return String::new() };
         let kind = self.care_kind(t.kind).map(|k| k.label()).unwrap_or_default();
-        let helped = self.person(t.person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default();
+        let helped = self.person(t.person).map(crate::people::Person::known_name).unwrap_or_default();
         format!("{kind} · {helped}")
     }
 
@@ -767,8 +767,8 @@ mod tests {
         assert!(d.save_care_task(Some(task), CareTaskDraft { kind: 1, person: e, time: "9h".into(), ..CareTaskDraft::default() }).is_err());
 
         // B is away the first Friday of January 2027 (the 1st); E is away on Sunday the 10th.
-        d.absences.push(crate::absences::Absence { id: 1, person: Some(helpers[1]), from: "2027-01-01".into(), to: "2027-01-01".into(), notes: None, event: None });
-        d.absences.push(crate::absences::Absence { id: 2, person: Some(e), from: "2027-01-10".into(), to: "2027-01-10".into(), notes: None, event: None });
+        d.absences.push(crate::absences::Absence { id: 1, person: Some(helpers[1]), from: "2027-01-01".into(), to: "2027-01-01".into(), notes: None, event: None, witnessing_only: false });
+        d.absences.push(crate::absences::Absence { id: 2, person: Some(e), from: "2027-01-10".into(), to: "2027-01-10".into(), notes: None, event: None, witnessing_only: false });
         let report = d.fill_care_month((2027, 1), true);
         // Fridays 1, 8, 15, 22, 29 and Sundays 3, 17, 24, 31 (not the 10th).
         assert_eq!(report.added, 9);

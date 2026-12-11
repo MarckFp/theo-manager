@@ -162,6 +162,17 @@ pub struct Preferences {
     pub week_start: WeekStart,
     pub language: String,
     pub name_order: NameOrder,
+    /// Exports (PDF, Word, CSV) show people's aliases; off: their first and last names. The app
+    /// itself always shows aliases. A congregation setting.
+    #[serde(default = "yes")]
+    pub report_alias: bool,
+    /// These preferences are for an export ([`Preferences::for_report`]); never stored.
+    #[serde(skip)]
+    pub reporting: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Default for Preferences {
@@ -172,6 +183,8 @@ impl Default for Preferences {
             week_start: WeekStart::Monday,
             language: detected_language(),
             name_order: NameOrder::FirstLast,
+            report_alias: true,
+            reporting: false,
         }
     }
 }
@@ -196,7 +209,19 @@ impl Preferences {
             week_start: o.week_start.unwrap_or(self.week_start),
             language: o.language.clone().unwrap_or_else(|| self.language.clone()),
             name_order: o.name_order.unwrap_or(self.name_order),
+            report_alias: self.report_alias,
+            reporting: self.reporting,
         }
+    }
+
+    /// The same preferences for an export: names follow [`Preferences::report_alias`].
+    pub fn for_report(&self) -> Preferences {
+        Preferences { reporting: true, ..self.clone() }
+    }
+
+    /// Does a person's alias replace their name here?
+    pub fn shows_alias(&self) -> bool {
+        !self.reporting || self.report_alias
     }
 
     pub fn format_date(&self, (y, m, d): (i32, u32, u32)) -> String {
@@ -316,6 +341,8 @@ mod tests {
             week_start: WeekStart::Monday,
             language: "en".into(),
             name_order: NameOrder::FirstLast,
+            report_alias: true,
+            reporting: false,
         }
     }
 

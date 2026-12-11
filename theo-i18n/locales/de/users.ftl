@@ -443,3 +443,5 @@ users-care-turns-count = { $count ->
     [one] 1 Einsatz
    *[other] { $count } Einsätze
 }
+users-alias = Aliasname
+users-alias-help = Wird in der App statt des Namens gezeigt, zum Beispiel „Mike Brown“. Berichte verwenden ihn auch, außer die Versammlung schaltet das aus (Standardanzeige).

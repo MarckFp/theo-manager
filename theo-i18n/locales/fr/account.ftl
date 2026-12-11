@@ -394,7 +394,7 @@ account-congregation-ready-imported = { $count ->
 
 # A save failed: shown on every page until a save works again.
 account-save-failed-title = Vos dernières modifications ne sont pas enregistrées
-account-save-failed = { $error } Elles restent à l’écran. Vérifiez la connexion et faites une modification pour réessayer ; si cela continue, exportez une sauvegarde.
+account-save-failed = { $error } Elles restent à l’écran et l’application réessaie d’elle-même. Ne fermez pas et ne rechargez pas la page avant que ce message disparaisse ; si cela continue, exportez une sauvegarde.
 
 # Sign-in and unlock: what to do without the password.
 account-forgot-password = Mot de passe oublié ?

@@ -314,6 +314,8 @@ def add_csp(public: Path) -> None:
             "img-src 'self' data: blob: https:",
             "font-src 'self' data:",
             "connect-src 'self' blob: data: https: wss:" + plain_http_cloud(),
+            # Announcement PDFs are shown by the browser's viewer from a blob: URL.
+            "frame-src 'self' blob:",
             "worker-src 'self'",
             "manifest-src 'self'",
             "object-src 'none'",

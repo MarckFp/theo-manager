@@ -125,12 +125,12 @@ pub fn AnnouncementsPage() -> Element {
     }
 }
 
-/// An announcement's file: a photo shows; a PDF has a button that saves it.
+/// An announcement's file: a photo shows in the card; the file's name opens it bigger (a PDF in
+/// the page's viewer), with a button to download it.
 #[component]
 fn AnnouncementFile(file: FileRef) -> Element {
     let state = use_app_state();
-    let toaster = use_toaster();
-    let mut saving = use_signal(|| false);
+    let mut viewing = use_signal(|| false);
     let (id, mime) = (file.id.clone(), file.mime.clone());
     let image = file.is_image();
     let photo = use_resource(move || {
@@ -142,35 +142,85 @@ fn AnnouncementFile(file: FileRef) -> Element {
             state.get_file(&id).await.map(|b| b.map(|b| crate::platform::data_url(&mime, &b)))
         }
     });
-    let f = file.clone();
-    let save = move |_| {
-        let f = f.clone();
-        saving.set(true);
-        spawn(async move {
-            match state.get_file(&f.id).await {
-                Ok(Some(bytes)) => match crate::platform::save_file(&f.name, &f.mime, &bytes) {
-                    Ok(m) => toaster.success(m),
-                    Err(e) => toaster.error(e),
-                },
-                Ok(None) => toaster.error(tr("meetings-announcement-file-gone")),
-                Err(e) => toaster.error(e),
-            }
-            saving.set(false);
-        });
-    };
-    let label = format!("{} · {}", file.name, size_text(file.size));
+    let icon = if image { Icon::Image } else { Icon::FilePdf };
     rsx! {
         Stack { gap: Gap::Xs,
             if image {
                 match &*photo.read() {
                     None => rsx! { Skeleton { lines: 3 } },
-                    Some(Ok(Some(src))) => rsx! { Photo { src: src.clone(), alt: file.name.clone() } },
+                    Some(Ok(Some(src))) => rsx! { Photo { src: src.clone(), alt: file.name.clone(), onclick: move |_| viewing.set(true) } },
                     Some(Ok(None)) => rsx! { Alert { tone: Tone::Warning, {tr("meetings-announcement-file-gone")} } },
                     Some(Err(e)) => rsx! { Alert { tone: Tone::Error, {e.clone()} } },
                 }
             }
-            Cluster { gap: Gap::Sm,
-                Button { icon: Icon::Download, size: ButtonSize::Sm, variant: ButtonVariant::Ghost, loading: saving(), onclick: save, {label} }
+            FileLink { name: file.name.clone(), detail: size_text(file.size), icon, onclick: move |_| viewing.set(true) }
+        }
+        if viewing() {
+            FileViewer { file: file.clone(), onclose: move |_| viewing.set(false) }
+        }
+    }
+}
+
+/// A file shown in the app: a photo, or a PDF in the page's viewer (where the device has one);
+/// Download saves it.
+#[component]
+fn FileViewer(file: FileRef, onclose: EventHandler<()>) -> Element {
+    let state = use_app_state();
+    let toaster = use_toaster();
+    let id = file.id.clone();
+    let mime = file.mime.clone();
+    let pdf = file.is_pdf();
+    // (bytes, what to show: a data: URL for a photo, a blob: URL for a PDF, None when this device
+    // cannot show a PDF).
+    let shown = use_resource(move || {
+        let (id, mime) = (id.clone(), mime.clone());
+        async move {
+            let Some(bytes) = state.get_file(&id).await? else { return Ok(None) };
+            let url = if !pdf {
+                Some(crate::platform::data_url(&mime, &bytes))
+            } else if crate::platform::shows_pdf().await {
+                crate::platform::blob_url(&mime, &bytes).await
+            } else {
+                None
+            };
+            Ok::<_, String>(Some((bytes, url)))
+        }
+    });
+    // The blob: URL is freed when the viewer closes.
+    use_drop(move || {
+        if pdf
+            && let Some(Ok(Some((_, Some(url))))) = &*shown.peek()
+        {
+            crate::platform::revoke_url(url);
+        }
+    });
+    let f = file.clone();
+    let download = move |_| {
+        if let Some(Ok(Some((bytes, _)))) = &*shown.peek() {
+            match crate::platform::save_file(&f.name, &f.mime, bytes) {
+                Ok(m) => toaster.success(m),
+                Err(e) => toaster.error(e),
+            }
+        }
+    };
+    let ready = matches!(&*shown.read(), Some(Ok(Some(_))));
+    rsx! {
+        Dialog {
+            open: true,
+            wide: true,
+            onclose: move |_| onclose.call(()),
+            title: file.name.clone(),
+            description: size_text(file.size),
+            actions: rsx! {
+                Button { icon: Icon::Download, variant: ButtonVariant::Primary, disabled: !ready, onclick: download, {tr("meetings-announcement-download")} }
+            },
+            match &*shown.read() {
+                None => rsx! { Skeleton { lines: 6 } },
+                Some(Ok(Some((_, Some(url))))) if pdf => rsx! { PdfView { src: url.clone(), title: file.name.clone() } },
+                Some(Ok(Some((_, Some(url))))) => rsx! { Photo { src: url.clone(), alt: file.name.clone() } },
+                Some(Ok(Some((_, None)))) => rsx! { Alert { tone: Tone::Info, {tr("meetings-announcement-no-pdf-viewer")} } },
+                Some(Ok(None)) => rsx! { Alert { tone: Tone::Warning, {tr("meetings-announcement-file-gone")} } },
+                Some(Err(e)) => rsx! { Alert { tone: Tone::Error, {e.clone()} } },
             }
         }
     }
@@ -307,10 +357,10 @@ fn AnnouncementDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                         AnnouncementFile { key: "{f.id}", file: f }
                     }
                     if let Some((name, src, size)) = preview {
-                        if let Some(src) = src {
+                        if let Some(src) = src.clone() {
                             Photo { src, alt: name.clone(), compact: true }
                         }
-                        Text { tone: TextTone::Muted, "{name} · {size_text(size)}" }
+                        FileLink { name: name.clone(), detail: size_text(size), icon: if src.is_some() { Icon::Image } else { Icon::FilePdf } }
                     }
                     if reading() {
                         Spinner { small: true }

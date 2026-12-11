@@ -864,7 +864,7 @@ pub(super) fn months_range(months: &[Ym]) -> String {
 /// A department's duties of whole months: one line per meeting, a column per duty type.
 /// Readers get what was sent.
 pub(super) fn duties_table(state: &AppState, department: Department, months: &[Ym], planner: bool) -> crate::export::Table {
-    let prefs = state.preferences();
+    let prefs = state.report_preferences();
     let dir = state.directory();
     let types: Vec<DutyType> = dir.duty_types_of(department).into_iter().cloned().collect();
     let mut rows: Vec<Vec<String>> = Vec::new();

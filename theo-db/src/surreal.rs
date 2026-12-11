@@ -16,6 +16,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use serde_json::{json, Value};
 
 use crate::{DbError, Header, KeyringEntry, NewRecord, Record, RecordId, Write};
+use std::sync::{Arc, Mutex};
 use theo_i18n::tr;
 
 /// The schema version this app speaks (`meta:schema` on the server).
@@ -52,12 +53,32 @@ impl Server {
 }
 
 /// A signed-in account on a server. The token lives in memory only: it is never stored.
-#[derive(Clone, PartialEq, Eq)]
+///
+/// The server's tokens last an hour (schema: `DURATION FOR TOKEN 1h`). A session from
+/// [`sign_in`] or [`sign_up`] keeps the account's username and auth key in memory and signs in
+/// again when the server says the token ran out, then repeats the request: an app left open
+/// keeps working (D-100). Clones share the token, so one renewal serves them all.
+#[derive(Clone)]
 pub struct Session {
     /// The server it is signed in to.
     pub server: Server,
-    token: String,
+    token: Arc<Mutex<String>>,
+    renewal: Option<Arc<Renewal>>,
 }
+
+/// What signs a session in again: the username and the auth key (never the password).
+struct Renewal {
+    username: String,
+    auth_key_hex: String,
+}
+
+impl PartialEq for Session {
+    fn eq(&self, other: &Self) -> bool {
+        self.server == other.server && self.token() == other.token()
+    }
+}
+
+impl Eq for Session {}
 
 impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -180,7 +201,9 @@ fn token_of(body: &str) -> Option<String> {
 
 async fn access(server: &Server, method: &str, username: &str, auth_key_hex: &str) -> Result<Session, DbError> {
     let params = json!({ "NS": server.namespace, "DB": server.database, "AC": ACCESS, "user": username, "pass": auth_key_hex });
-    post_access(server, method, params).await
+    let mut session = post_access(server, method, params).await?;
+    session.renewal = Some(Arc::new(Renewal { username: username.to_string(), auth_key_hex: auth_key_hex.to_string() }));
+    Ok(session)
 }
 
 /// Signs up or in through `/rpc` (methods `signup` and `signin`), not the `/signup` and `/signin`
@@ -191,7 +214,7 @@ async fn post_access(server: &Server, method: &str, params: Value) -> Result<Ses
     let body = json!({ "id": 1, "method": method, "params": [params] }).to_string();
     let (status, text) = crate::http::post(&format!("{}/rpc", server.url), &headers, body).await?;
     match token_of(&text) {
-        Some(token) if status < 300 => Ok(Session { server: server.clone(), token }),
+        Some(token) if status < 300 => Ok(Session { server: server.clone(), token: Arc::new(Mutex::new(token)), renewal: None }),
         _ => Err(access_error(method == "signup", status, &text)),
     }
 }
@@ -323,18 +346,55 @@ fn parse_rpc(status: u16, text: &str) -> Result<Vec<Value>, DbError> {
 }
 
 impl Session {
-    /// Runs SurrealQL with bound variables; returns each statement's result.
+    fn token(&self) -> String {
+        self.token.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    /// Runs SurrealQL with bound variables; returns each statement's result. When the token ran
+    /// out (401 or 403: the request did nothing), signs in again and runs it once more.
     pub(crate) async fn query(&self, sql: &str, vars: Value) -> Result<Vec<Value>, DbError> {
         let body = json!({ "id": 1, "method": "query", "params": [sql, vars] }).to_string();
+        let (status, text) = self.post_query(body.clone()).await?;
+        if matches!(status, 401 | 403) && self.renew().await? {
+            let (status, text) = self.post_query(body).await?;
+            return parse_rpc(status, &text);
+        }
+        parse_rpc(status, &text)
+    }
+
+    async fn post_query(&self, body: String) -> Result<(u16, String), DbError> {
         let headers = [
             ("Accept", "application/json".to_string()),
             ("Content-Type", "application/json".to_string()),
-            ("Authorization", format!("Bearer {}", self.token)),
+            ("Authorization", format!("Bearer {}", self.token())),
             ("Surreal-NS", self.server.namespace.clone()),
             ("Surreal-DB", self.server.database.clone()),
         ];
-        let (status, text) = crate::http::post(&format!("{}/rpc", self.server.url), &headers, body).await?;
-        parse_rpc(status, &text)
+        crate::http::post(&format!("{}/rpc", self.server.url), &headers, body).await
+    }
+
+    /// Signs in again with the kept username and auth key and shares the new token with every
+    /// clone. `false`: this session cannot renew itself. A refused sign-in (the password was
+    /// changed on another device) is "signed out of the server".
+    async fn renew(&self) -> Result<bool, DbError> {
+        let Some(r) = &self.renewal else { return Ok(false) };
+        let fresh = access(&self.server, "signin", &r.username, &r.auth_key_hex).await.map_err(|e| match e {
+            DbError::Auth(_) => DbError::Auth(tr("account-signed-out-of-server")),
+            e => e,
+        })?;
+        let token = fresh.token();
+        if let Ok(mut t) = self.token.lock() {
+            *t = token;
+        }
+        Ok(true)
+    }
+
+    /// Replaces the token with one the server refuses, as if it had run out (tests).
+    #[doc(hidden)]
+    pub fn spoil_token(&self) {
+        if let Ok(mut t) = self.token.lock() {
+            *t = "expired".to_string();
+        }
     }
 
     /// Runs SurrealQL as this account (tests: to try what a client could send by hand).
@@ -774,15 +834,18 @@ impl Surreal {
             versions.push(expected + 1);
             sql.push_str(&format!(
                 "LET $id{i} = type::record('item', [$c, $coll{i}, $rid{i}]);
-                LET $cur{i} = (SELECT VALUE version FROM $id{i})[0] ?? 0;\n"
+                LET $row{i} = (SELECT version, seq FROM $id{i})[0];
+                LET $cur{i} = $row{i}.version ?? 0;\n"
             ));
             if matches!(w, Write::Delete { .. }) {
                 sql.push_str(&format!("IF $cur{i} = 0 {{ THROW 'notfound'; }};\n"));
             }
             let next = i + 1;
+            // Never below the record's own last number (some servers lose an update of the
+            // counter when two writes run at the same time; the counter is raised below).
             sql.push_str(&format!(
                 "IF $cur{i} != $expected{i} {{ THROW string::concat('conflict:', <string> $cur{i}); }};
-                LET $seq{i} = $seq0 + {next};\n"
+                LET $seq{i} = math::max([$seq0 + {next}, ($row{i}.seq ?? 0) + 1]);\n"
             ));
             match w {
                 Write::Put(rec, _) => {
@@ -805,9 +868,33 @@ impl Surreal {
             }
             sql.push_str(&format!("IF array::len($w{i}) = 0 {{ THROW 'denied'; }};\n"));
         }
+        let used: Vec<String> = (0..writes.len()).map(|i| format!("$seq{i}")).collect();
+        sql.push_str(&format!("UPDATE ONLY type::record('counter', $c) SET seq = math::max([seq, {}]);\n", used.join(", ")));
         sql.push_str("COMMIT TRANSACTION;");
-        self.session.query(&sql, Value::Object(vars)).await?;
-        Ok(versions)
+        let vars = Value::Object(vars);
+        let mut tries = 0;
+        loop {
+            match self.session.query(&sql, vars.clone()).await {
+                Ok(_) => return Ok(versions),
+                // Another write (another device, or this one) ran at the same time: the server
+                // undid this transaction and says it can run again.
+                Err(DbError::Storage(m)) if tries < 4 && m.contains("can be retried") => tries += 1,
+                // The change number is behind a record's (a server that lost an update of the
+                // counter when two writes ran at the same time): bring it up, then write again.
+                Err(DbError::Storage(m)) if tries < 4 && m.contains("for field `seq`") => {
+                    self.repair_counter().await?;
+                    tries += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Sets the congregation's change number to at least the highest one of its records.
+    async fn repair_counter(&self) -> Result<(), DbError> {
+        let sql = "LET $top = math::max(SELECT VALUE seq FROM item WHERE congregation = type::record('congregation', $c)) ?? 0;
+            UPDATE type::record('counter', $c) SET seq = math::max([seq, $top]);";
+        self.session.query(sql, json!({ "c": self.c })).await.map(|_| ())
     }
 
     pub(crate) async fn get(&self, collection: &str, id: RecordId) -> Result<Option<Record>, DbError> {

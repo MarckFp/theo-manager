@@ -104,6 +104,8 @@ jobs:
           THEO_E2E_CHROME: ${{ steps.chrome.outputs.chrome-path }}
           THEO_E2E_CLOUD: "1"
           THEO_SURREAL_URL: http://127.0.0.1:8000
+          # The throwaway server above (not a real one): lets a test set its change number back.
+          THEO_SURREAL_ROOT: root:root
         run: |
           cargo test -p theo-e2e -- --test-threads=1
           # The server tests too, now that a server runs.

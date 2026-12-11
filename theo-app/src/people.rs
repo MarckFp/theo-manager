@@ -121,7 +121,7 @@ fn values(dir: &Directory, p: &Person, facet: &str) -> Vec<String> {
 }
 
 fn matches_query(p: &Person, tokens: &[String]) -> bool {
-    let hay = fold(&format!("{} {}", p.first_name, p.last_name));
+    let hay = fold(&format!("{} {} {}", p.first_name, p.last_name, p.alias.clone().unwrap_or_default()));
     tokens.iter().all(|t| hay.contains(t.as_str()))
 }
 

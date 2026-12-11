@@ -129,6 +129,24 @@ pub struct WitnessingSettings {
     /// partners (a family of three).
     #[serde(default)]
     pub pairs: BTreeSet<(u32, u32)>,
+    /// The pairs of `pairs` that always go together (D-99): when both can take part in a shift,
+    /// filling a month puts both in it or neither.
+    #[serde(default)]
+    pub always: BTreeSet<(u32, u32)>,
+    /// People never put in the same shift (D-99), whether assigning together is on or not.
+    /// Choosing them by hand shows a warning.
+    #[serde(default)]
+    pub apart: BTreeSet<(u32, u32)>,
+}
+
+/// A pair with the smaller id first.
+fn pair(a: u32, b: u32) -> (u32, u32) {
+    (a.min(b), a.max(b))
+}
+
+/// The other people of `person`'s pairs in `pairs`.
+fn others_in(pairs: &BTreeSet<(u32, u32)>, person: u32) -> Vec<u32> {
+    pairs.iter().filter_map(|(a, b)| if *a == person { Some(*b) } else if *b == person { Some(*a) } else { None }).collect()
 }
 
 /// A weekly shift.
@@ -403,15 +421,48 @@ impl Directory {
 
     /// The people `person` may be assigned with.
     pub fn partners_of(&self, person: u32) -> Vec<u32> {
-        self.witnessing.pairs.iter().filter_map(|(a, b)| if *a == person { Some(*b) } else if *b == person { Some(*a) } else { None }).collect()
+        others_in(&self.witnessing.pairs, person)
     }
 
-    /// Sets the partners of `person` (they become each other's partners).
-    pub fn set_partners(&mut self, person: u32, partners: &BTreeSet<u32>) {
-        self.witnessing.pairs.retain(|(a, b)| *a != person && *b != person);
+    /// The partners `person` always goes with when both can (a part of [`Self::partners_of`]).
+    pub fn always_with(&self, person: u32) -> Vec<u32> {
+        others_in(&self.witnessing.always, person)
+    }
+
+    /// The people `person` is never put in a shift with.
+    pub fn apart_from(&self, person: u32) -> Vec<u32> {
+        others_in(&self.witnessing.apart, person)
+    }
+
+    /// Sets the partners of `person` (they become each other's partners), and which of them
+    /// always go with `person` (the others: when possible). A partner is no longer kept apart.
+    pub fn set_partners(&mut self, person: u32, partners: &BTreeSet<u32>, always: &BTreeSet<u32>) {
+        let w = &mut self.witnessing;
+        w.pairs.retain(|(a, b)| *a != person && *b != person);
+        w.always.retain(|(a, b)| *a != person && *b != person);
         for p in partners.iter().filter(|p| **p != person) {
-            self.witnessing.pairs.insert((person.min(*p), person.max(*p)));
+            w.pairs.insert(pair(person, *p));
+            w.apart.remove(&pair(person, *p));
+            if always.contains(p) {
+                w.always.insert(pair(person, *p));
+            }
         }
+    }
+
+    /// Sets who `person` is never put in a shift with. They stop being partners.
+    pub fn set_apart(&mut self, person: u32, apart: &BTreeSet<u32>) {
+        let w = &mut self.witnessing;
+        w.apart.retain(|(a, b)| *a != person && *b != person);
+        for p in apart.iter().filter(|p| **p != person) {
+            w.apart.insert(pair(person, *p));
+            w.pairs.remove(&pair(person, *p));
+            w.always.remove(&pair(person, *p));
+        }
+    }
+
+    /// The pairs of `people` that should not be in the same shift.
+    pub fn apart_in(&self, people: &[u32]) -> Vec<(u32, u32)> {
+        self.witnessing.apart.iter().copied().filter(|(a, b)| people.contains(a) && people.contains(b)).collect()
     }
 
     /// Makes partners of the witnesses of each family. Returns how many pairs are new.
@@ -422,7 +473,10 @@ impl Directory {
             let members: Vec<u32> = f.members.iter().copied().filter(|m| witnesses.contains(m)).collect();
             for (i, a) in members.iter().enumerate() {
                 for b in members.iter().skip(i + 1) {
-                    new += usize::from(self.witnessing.pairs.insert(((*a).min(*b), (*a).max(*b))));
+                    if self.witnessing.apart.contains(&pair(*a, *b)) {
+                        continue;
+                    }
+                    new += usize::from(self.witnessing.pairs.insert(pair(*a, *b)));
                 }
             }
         }
@@ -437,7 +491,7 @@ impl Directory {
     /// counting the shift `shift` itself.
     pub fn shift_fit(&self, person: u32, role: Role, date: &str, preset: Option<u32>, shift: Option<u32>) -> Fit {
         let Some(p) = self.person(person) else { return Fit::NoPrivilege };
-        if self.is_away(person, date) {
+        if self.is_away_from_witnessing(person, date) {
             return Fit::Away;
         }
         match role {
@@ -606,10 +660,18 @@ impl Directory {
                 let other_place = |p: u32| {
                     shift.slots.iter().enumerate().any(|(j, x)| j != i && x.person.is_none() && !shift.slots.iter().any(|y| y.person == Some(p)) && self.shift_fit(p, x.role, &shift.date, shift.preset, Some(id)) == Fit::Available)
                 };
+                let inside = |p: u32| shift.slots.iter().any(|x| x.person == Some(p));
+                // Whether `p` could come to this shift (a place of their kind, nobody kept apart).
+                let could_come = |p: u32| {
+                    !inside(p) && !self.apart_from(p).into_iter().any(inside) && shift.slots.iter().any(|x| self.shift_fit(p, x.role, &shift.date, shift.preset, Some(id)) == Fit::Available)
+                };
                 let best = witnesses
                     .iter()
                     .copied()
-                    .filter(|c| !shift.slots.iter().any(|x| x.person == Some(*c)))
+                    .filter(|c| !inside(*c))
+                    .filter(|c| !self.apart_from(*c).into_iter().any(inside))
+                    // Someone who always goes with a partner that could come too needs a place left for them.
+                    .filter(|c| !together || self.always_with(*c).into_iter().all(|p| inside(p) || !could_come(p) || other_place(p)))
                     .filter(|c| self.shift_fit(*c, slot.role, &shift.date, shift.preset, Some(id)) == Fit::Available)
                     .min_by_key(|c| {
                         let mine: Vec<&&Shift> = month.iter().filter(|x| x.slots.iter().any(|y| y.person == Some(*c))).collect();
@@ -636,12 +698,40 @@ impl Directory {
                             x.slots[i].person = Some(c);
                         }
                         filled += 1;
+                        if together {
+                            filled += self.place_always_with(id, c);
+                        }
                     }
                     None => left += 1,
                 }
             }
         }
         (filled, left)
+    }
+
+    /// Puts in shift `id` the partners who always go with `person` (and theirs), each in the first
+    /// empty place they can take. Returns how many were placed.
+    fn place_always_with(&mut self, id: u32, person: u32) -> usize {
+        let mut placed = 0;
+        let mut queue = vec![person];
+        while let Some(c) = queue.pop() {
+            for p in self.always_with(c) {
+                let Some(shift) = self.shift(id).cloned() else { return placed };
+                let inside = |q: u32| shift.slots.iter().any(|x| x.person == Some(q));
+                if inside(p) || self.apart_from(p).into_iter().any(inside) {
+                    continue;
+                }
+                let mut order: Vec<usize> = (0..shift.slots.len()).collect();
+                order.sort_by_key(|j| shift.slots[*j].role);
+                let place = order.into_iter().find(|j| shift.slots[*j].person.is_none() && self.shift_fit(p, shift.slots[*j].role, &shift.date, shift.preset, Some(id)) == Fit::Available);
+                if let (Some(j), Some(x)) = (place, self.shifts.iter_mut().find(|x| x.id == id)) {
+                    x.slots[j].person = Some(p);
+                    placed += 1;
+                    queue.push(p);
+                }
+            }
+        }
+        placed
     }
 
     pub fn clear_shift_month(&mut self, ym: Ym) {
@@ -799,7 +889,7 @@ mod tests {
         d.save_shift_preset(Some(monday.id), 1, "09:00", "11:00", "Market square", needs, all.clone(), true).ok();
         let without_four: BTreeSet<u32> = [2, 3, 5].into_iter().collect();
         d.save_shift_preset(None, 2, "09:00", "11:00", "Station", needs, without_four, true).ok();
-        d.set_partners(3, &[4].into_iter().collect());
+        d.set_partners(3, &[4].into_iter().collect(), &BTreeSet::new());
         assert_eq!(d.partners_of(4), vec![3]);
         d.set_together_on(true);
         d.fill_shift_month((2026, 11), true);
@@ -813,6 +903,60 @@ mod tests {
         // Families: the pairs are made once.
         d.pair_families();
         assert_eq!(d.pair_families(), 0);
+    }
+
+    /// 2 and 3 are kept apart: never in the same shift, even when they are the only ones who can
+    /// come. Making them partners undoes it.
+    #[test]
+    fn people_kept_apart_are_never_together() {
+        let mut d = setup();
+        d.set_supervisors_on(false);
+        let monday = d.shift_presets[0].clone();
+        let two: BTreeSet<u32> = [2, 3].into_iter().collect();
+        d.save_shift_preset(Some(monday.id), 1, "09:00", "11:00", "Market square", Needs { anyone: 2, ..Default::default() }, two, true).ok();
+        d.set_apart(2, &[3].into_iter().collect());
+        assert_eq!(d.apart_from(3), vec![2]);
+        assert_eq!(d.apart_in(&[2, 3, 4]), vec![(2, 3)]);
+        let r = d.fill_shift_month((2026, 11), true);
+        assert_eq!((r.assigned, r.empty), (5, 5));
+        for s in d.shifts_in((2026, 11)) {
+            assert!(d.apart_in(&s.current().people()).is_empty(), "together on {}", s.date);
+        }
+        d.set_partners(3, &[2].into_iter().collect(), &BTreeSet::new());
+        assert!(d.apart_from(2).is_empty());
+    }
+
+    /// 3 and 4 always go together. With one place they can both take, neither goes (when
+    /// possible would send one); with two, both go. When 4 is away, 3 goes alone.
+    #[test]
+    fn partners_who_always_go_together() {
+        let mut d = setup();
+        d.set_supervisors_on(false);
+        let monday = d.shift_presets[0].clone();
+        let pair: BTreeSet<u32> = [3, 4].into_iter().collect();
+        d.save_shift_preset(Some(monday.id), 1, "09:00", "11:00", "Market square", Needs { anyone: 1, ..Default::default() }, pair.clone(), true).ok();
+        d.set_partners(3, &[4].into_iter().collect(), &[4].into_iter().collect());
+        assert_eq!(d.always_with(4), vec![3]);
+        d.set_together_on(true);
+        d.save_absence(None, Some(4), "2026-11-02", "2026-11-02", "").ok();
+        d.fill_shift_month((2026, 11), true);
+        for s in d.shifts_in((2026, 11)) {
+            let people = s.current().people();
+            if s.date == "2026-11-02" {
+                assert_eq!(people, vec![3], "4 is away: 3 goes alone");
+            } else {
+                assert!(people.is_empty(), "one place: neither goes on {}", s.date);
+            }
+        }
+        d.clear_shift_month((2026, 11));
+        d.save_shift_preset(Some(monday.id), 1, "09:00", "11:00", "Market square", Needs { anyone: 2, ..Default::default() }, pair, true).ok();
+        d.fill_shift_month((2026, 11), true);
+        for s in d.shifts_in((2026, 11)).iter().filter(|s| s.date != "2026-11-02") {
+            assert_eq!(s.current().people().len(), 2, "both on {}", s.date);
+        }
+        // Only when possible: one place, one of them goes.
+        d.set_partners(3, &[4].into_iter().collect(), &BTreeSet::new());
+        assert!(d.always_with(3).is_empty());
     }
 
     #[test]

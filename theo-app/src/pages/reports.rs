@@ -199,7 +199,7 @@ fn MonthTab() -> Element {
     let summary_text = tr!("reports-publishers-shown", shown = cards.len(), total = reporters.len());
 
     let on_export = {
-        let (dir, prefs, congregation) = (dir.clone(), prefs.clone(), congregation.clone());
+        let (dir, prefs, congregation) = (dir.clone(), state.report_preferences(), congregation.clone());
         let ids: Vec<u32> = shown.iter().map(|p| p.id).collect();
         move |id: String| {
             let Some(format) = Format::parse(&id) else { return };

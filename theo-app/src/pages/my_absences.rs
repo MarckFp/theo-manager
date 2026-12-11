@@ -86,6 +86,9 @@ pub fn MyAbsencesPage() -> Element {
                             if !own {
                                 tags.push(Tag::new(tr("people-absence-by-congregation"), Tone::Neutral).with_icon(Icon::Congregation));
                             }
+                            if a.witnessing_only {
+                                tags.push(Tag::new(tr("people-absence-witnessing-tag"), Tone::Info).with_icon(Icon::PublicWitnessing));
+                            }
                             rsx! {
                                 RecordCard {
                                     key: "{own}-{id}",
@@ -125,12 +128,13 @@ fn OwnAbsenceDialog(person: u32, id: Option<u32>, onclose: EventHandler<()>) -> 
     let mut from = use_signal(|| existing.as_ref().map(|a| a.from.clone()).unwrap_or_else(|| today.clone()));
     let mut to = use_signal(|| existing.as_ref().map(|a| a.to.clone()).unwrap_or_else(|| today.clone()));
     let mut notes = use_signal(|| existing.as_ref().and_then(|a| a.notes.clone()).unwrap_or_default());
+    let mut witnessing_only = use_signal(|| existing.as_ref().is_some_and(|a| a.witnessing_only));
     let mut errors = use_signal(Vec::<(&'static str, String)>::new);
     let mut confirm = use_signal(|| false);
     let err = move |f: &str| errors.read().iter().find(|(k, _)| *k == f).map(|(_, m)| m.clone());
     let save = move |_| {
-        let (f, t, n) = (from(), to(), notes());
-        match state.update_directory(|d| d.save_own_absence(person, id, &f, &t, &n)) {
+        let (f, t, n, w) = (from(), to(), notes(), Some(witnessing_only()));
+        match state.update_directory(|d| d.save_own_absence_kind(person, id, &f, &t, &n, w)) {
             Ok(_) => {
                 toaster.success(tr!("people-absence-saved", count = 1));
                 onclose.call(());
@@ -162,6 +166,12 @@ fn OwnAbsenceDialog(person: u32, id: Option<u32>, onclose: EventHandler<()>) -> 
                 }
                 Field { label: tr("common-notes"), help: tr("people-absence-notes-help"),
                     TextArea { value: notes(), rows: 3, oninput: move |v| notes.set(v) }
+                }
+                Switch {
+                    checked: witnessing_only(),
+                    onchange: move |v| witnessing_only.set(v),
+                    label: tr("people-absence-witnessing-only"),
+                    description: tr("people-absence-witnessing-only-help"),
                 }
             }
         }

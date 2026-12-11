@@ -15,12 +15,16 @@ pub fn Dialog(
     title: String,
     #[props(default)] description: Option<String>,
     #[props(default)] actions: Option<Element>,
+    /// Wider on bigger screens (to show a photo or a document).
+    #[props(default)]
+    wide: bool,
     children: Element,
 ) -> Element {
     if !open {
         return rsx! {};
     }
     let has_actions = actions.is_some();
+    let width = if wide { "sm:max-w-4xl" } else { "sm:max-w-lg" };
     rsx! {
         div {
             class: "fixed inset-0 z-[55] flex items-end justify-center overscroll-contain sm:items-center sm:p-6",
@@ -46,7 +50,7 @@ pub fn Dialog(
                 role: "dialog",
                 "aria-modal": "true",
                 "aria-label": "{title}",
-                class: "relative flex max-h-[88dvh] w-full flex-col rounded-t-box border border-base-300 bg-base-100 shadow-2xl animate-sheet-in sm:max-w-lg sm:rounded-box sm:animate-dialog-in pb-[env(safe-area-inset-bottom)]",
+                class: "relative flex max-h-[88dvh] w-full flex-col rounded-t-box border border-base-300 bg-base-100 shadow-2xl animate-sheet-in {width} sm:rounded-box sm:animate-dialog-in pb-[env(safe-area-inset-bottom)]",
                 div { class: "mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-base-300 sm:hidden", "aria-hidden": "true" }
                 div { class: "flex items-start gap-3 px-5 pb-2 pt-3 sm:pt-5",
                     div { class: "flex min-w-0 flex-1 flex-col gap-1",

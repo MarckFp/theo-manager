@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(times[0].people, people[..2]);
         assert_eq!(times[1].people, people[2..4]);
         // The first person is away the first Saturday: the next one cleans.
-        d.absences.push(crate::absences::Absence { id: 1, person: Some(people[0]), from: "2026-12-05".into(), to: "2026-12-05".into(), notes: None, event: None });
+        d.absences.push(crate::absences::Absence { id: 1, person: Some(people[0]), from: "2026-12-05".into(), to: "2026-12-05".into(), notes: None, event: None, witnessing_only: false });
         let again = d.cleaning_times("2026-12-05", "2026-12-05");
         assert_eq!(again[0].people, people[1..3]);
         // A change of one time: other people, then undone.

@@ -270,6 +270,11 @@ pub struct Person {
     pub id: u32,
     pub first_name: String,
     pub last_name: String,
+    /// The name the person goes by: the app shows it instead of the first and last name
+    /// ([`Person::display_name`]); exports follow the congregation's choice
+    /// ([`Preferences::report_alias`]).
+    #[serde(default)]
+    pub alias: Option<String>,
     pub birthday: Option<String>,
     pub gender: Gender,
     pub email: Option<String>,
@@ -420,7 +425,18 @@ pub struct Label {
 
 impl Person {
     pub fn display_name(&self, p: &Preferences) -> String {
-        p.format_name(&self.first_name, &self.last_name)
+        match self.alias.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+            Some(alias) if p.shows_alias() => alias.to_string(),
+            _ => p.format_name(&self.first_name, &self.last_name),
+        }
+    }
+
+    /// The name everyone knows: the alias, else "First Last" (in texts such as "With …").
+    pub fn known_name(&self) -> String {
+        match self.alias.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+            Some(a) => a.to_string(),
+            None => format!("{} {}", self.first_name, self.last_name),
+        }
     }
 
     /// Only current baptised brothers can be a group overseer or assistant (M-09).
@@ -793,6 +809,7 @@ impl Directory {
             id: n,
             first_name: d.first_name.trim().into(),
             last_name: d.last_name.trim().into(),
+            alias: opt(&d.alias),
             birthday: opt(&d.birthday),
             gender: Gender::parse(&d.gender).unwrap_or(Gender::Male),
             email: opt(&d.email),
@@ -1401,6 +1418,8 @@ fn opt(s: &str) -> Option<String> {
 pub struct PersonDraft {
     pub first_name: String,
     pub last_name: String,
+    /// Empty: none.
+    pub alias: String,
     pub birthday: String,
     pub gender: String,
     pub email: String,
@@ -1430,6 +1449,7 @@ impl Default for PersonDraft {
         Self {
             first_name: String::new(),
             last_name: String::new(),
+            alias: String::new(),
             birthday: String::new(),
             gender: String::new(),
             email: String::new(),
@@ -1473,6 +1493,7 @@ impl PersonDraft {
         Self {
             first_name: p.first_name.clone(),
             last_name: p.last_name.clone(),
+            alias: s(&p.alias),
             birthday: s(&p.birthday),
             gender: p.gender.value().into(),
             email: s(&p.email),

@@ -1092,7 +1092,7 @@ fn StatisticsTab() -> Element {
 
 /// The assignments of whole months, one line per part, as a table (PDF, Word or CSV).
 fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export::Table {
-    let prefs = state.preferences();
+    let prefs = state.report_preferences();
     let dir = state.directory();
     let wd = weekday(state);
     let start = state.active_congregation().and_then(|c| crate::midweek::minutes_of(&c.midweek.time)).unwrap_or(19 * 60);

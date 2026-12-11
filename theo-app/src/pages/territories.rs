@@ -343,7 +343,7 @@ pub fn TerritoriesPage() -> Element {
 
     let on_export = {
         let dir = dir.clone();
-        let prefs = prefs.clone();
+        let prefs = state.report_preferences();
         let congregation = congregation.clone();
         let ids = ids.clone();
         move |id: String| {

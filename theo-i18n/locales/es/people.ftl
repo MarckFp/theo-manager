@@ -338,3 +338,6 @@ people-absence-by-congregation = Añadida por la congregación
 people-absence-own-tag = Añadida por la persona
 people-absence-own-title = { $name } añadió esta ausencia
 people-absence-own-help = La añadió en Mis ausencias, y solo esa persona puede cambiarla allí.
+people-absence-witnessing-only = Solo predicación pública y reuniones para la predicación
+people-absence-witnessing-only-help = Sigue recibiendo asignaciones en las reuniones y otras tareas. Solo los turnos de predicación pública y las reuniones para la predicación lo dejan fuera.
+people-absence-witnessing-tag = Solo predicación

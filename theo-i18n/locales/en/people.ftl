@@ -332,3 +332,6 @@ people-absence-by-congregation = Added by the congregation
 people-absence-own-tag = Added by them
 people-absence-own-title = { $name } added this absence
 people-absence-own-help = They added it in My absences, and only they can change it there.
+people-absence-witnessing-only = Only public witnessing and field service meetings
+people-absence-witnessing-only-help = They still get meeting parts and other duties. Only public witnessing shifts and field service meetings leave them out.
+people-absence-witnessing-tag = Witnessing only

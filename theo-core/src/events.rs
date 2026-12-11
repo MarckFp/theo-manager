@@ -271,7 +271,7 @@ impl Directory {
         };
         let first = self.absences.iter().map(|a| a.id).max().unwrap_or(0) + 1;
         for (next, person) in (first..).zip(who) {
-            self.absences.push(Absence { id: next, person, from: e.from.clone(), to: e.to.clone(), notes: notes.clone(), event: Some(id) });
+            self.absences.push(Absence { id: next, person, from: e.from.clone(), to: e.to.clone(), notes: notes.clone(), event: Some(id), witnessing_only: false });
         }
     }
 }

@@ -435,6 +435,12 @@ fn SettingsDialog(onclose: EventHandler<()>) -> Element {
                     description: tr("meetings-weekend-bilingual-help"),
                     onchange: move |v: bool| state.update_directory(|d| d.weekend_settings.interpreter = v),
                 }
+                Switch {
+                    checked: s.hospitality,
+                    label: tr("meetings-weekend-hospitality-setting"),
+                    description: tr("meetings-weekend-hospitality-setting-help"),
+                    onchange: move |v: bool| state.update_directory(|d| d.weekend_settings.hospitality = v),
+                }
             }
         }
     }
@@ -502,6 +508,7 @@ fn WeekTab(monday: String, planner: bool) -> Element {
         _ => Vec::new(),
     };
     let visiting = matches!(w.speaker, Some(Speaker::Visiting(_)));
+    let hospitality = dir.weekend_settings.hospitality;
     let local_prays = w.speaker_says_prayer();
     let can_pray = w.speaker.is_some() && !w.co_visit;
     let study = w.watchtower.as_ref().map(|r| match study_title(&state, r) {
@@ -612,12 +619,12 @@ fn WeekTab(monday: String, planner: bool) -> Element {
                         title: talk_line.clone(),
                         minutes: tr!("meetings-time-minutes", time = at(TALK_AT), minutes = 30),
                         detail: if local_prays { tr("meetings-weekend-speaker-prays-short") } else { String::new() },
-                        slots: if visiting {
+                        slots: if visiting && hospitality {
                             vec![slot(&dir, &prefs, &w, WeRole::Host, tr("meetings-weekend-hospitality"), planner, &date)]
                         } else {
                             Vec::new()
                         },
-                        on_slot: if visiting { open_role(WeRole::Host) } else { None },
+                        on_slot: if visiting && hospitality { open_role(WeRole::Host) } else { None },
                         on_edit: if planner { Some(EventHandler::new(move |_| editing_talk.set(true))) } else { None },
                     }
                     for (i, text) in warnings.iter().enumerate() {
@@ -801,9 +808,18 @@ fn TalkDialog(monday: String, onclose: EventHandler<()>) -> Element {
         _ => None,
     };
     let number: Option<u16> = talk().trim().parse().ok();
+    let hospitality = dir.weekend_settings.hospitality;
+    // The speaker's talks; all talks when there is no list. The current one stays.
+    let theirs: Vec<u16> = speaker.map(|s| dir.talks_of(s).into_iter().collect()).unwrap_or_default();
+    let mut listed: Vec<u16> = if theirs.is_empty() { dir.talk_numbers() } else { theirs.clone() };
+    if let Some(n) = number.filter(|n| !listed.contains(n)) {
+        listed.push(n);
+    }
+    let talk_options: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("meetings-outgoing-choose-talk")))
+        .chain(listed.into_iter().map(|n| SelectOption::new(n.to_string(), super::talks::talk_label(&dir, n))))
+        .collect();
     let warnings = number.map(|n| dir.talk_warnings(&monday, speaker, n, &prefs)).unwrap_or_default();
     let their_talks = speaker.map(|s| dir.talks_of(s)).filter(|t| !t.is_empty()).map(|t| tr!("meetings-weekend-gives-talks", talks = talks_text(&t)));
-    let title_of_number = number.and_then(|n| dir.talk_title(n));
     let mut locals: Vec<(u32, String)> = dir.local_speakers().into_iter().map(|p| (p, name(&dir, &prefs, p))).collect();
     locals.sort_by_cached_key(|(_, n)| crate::people::fold(n));
     let local_options: Vec<SelectOption> = std::iter::once(SelectOption::new("", tr("meetings-weekend-choose-speaker"))).chain(locals.iter().map(|(p, n)| SelectOption::new(p.to_string(), n.clone()))).collect();
@@ -823,7 +839,7 @@ fn TalkDialog(monday: String, onclose: EventHandler<()>) -> Element {
         let draft = TalkDraft {
             speaker,
             talk: number,
-            host: if kind() == "visiting" { host().parse().ok() } else { None },
+            host: if kind() == "visiting" && hospitality { host().parse().ok() } else { None },
         };
         if !talk().trim().is_empty() && number.is_none() {
             error.set(Some(tr!("meetings-error-not-talk-number", number = talk())));
@@ -878,16 +894,13 @@ fn TalkDialog(monday: String, onclose: EventHandler<()>) -> Element {
                         }
                     }
                 }
-                Field { label: tr("meetings-weekend-talk-number-label"), help: their_talks.unwrap_or_else(|| tr("meetings-weekend-talk-number-help")),
-                    TextInput { kind: InputKind::Count, value: talk(), oninput: move |v| { talk.set(v); error.set(None); } }
-                }
-                if let Some(title) = title_of_number {
-                    Text { tone: TextTone::Strong, "{title}" }
+                Field { label: tr("meetings-outgoing-talk-label"), help: their_talks.unwrap_or_else(|| tr("meetings-weekend-talk-all-help")),
+                    Select { value: talk(), options: talk_options, onchange: move |v| { talk.set(v); error.set(None); } }
                 }
                 for (i, text) in warnings.iter().enumerate() {
                     Alert { key: "{i}", tone: Tone::Warning, "{text}" }
                 }
-                if kind() == "visiting" {
+                if kind() == "visiting" && hospitality {
                     Field { label: tr("meetings-weekend-hospitality"), help: tr("meetings-weekend-hospitality-help"),
                         Select { value: host(), options: hosts, onchange: move |v| host.set(v) }
                     }
@@ -1080,11 +1093,13 @@ fn StatisticsTab() -> Element {
 
 /// The meetings of whole months, one line per meeting, as a table (PDF, Word or CSV).
 fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export::Table {
-    let prefs = state.preferences();
+    let prefs = state.report_preferences();
     let dir = state.directory();
     let wd = weekday(state);
     let mondays: Vec<String> = months.iter().flat_map(|m| mondays_in(*m, wd)).collect();
     let bilingual = dir.weekend_settings.interpreter;
+    // Without hospitality there is no host column (index 3).
+    let hosting = dir.weekend_settings.hospitality;
     let mut rows: Vec<Vec<String>> = Vec::new();
     for w in mondays.iter().filter_map(|m| dir.weekend_week(m)).filter(|w| planner || w.sent.is_some()) {
         let date = day_title(&prefs, &meeting_date(&w.monday, wd));
@@ -1092,6 +1107,9 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
             let mut row = vec![date, tr("meetings-no-meeting"), String::new(), String::new(), String::new(), String::new(), String::new()];
             if bilingual {
                 row.push(String::new());
+            }
+            if !hosting {
+                row.remove(3);
             }
             rows.push(row);
             continue;
@@ -1102,6 +1120,9 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
         if bilingual {
             row.insert(4, who(WeRole::Interpreter));
         }
+        if !hosting {
+            row.remove(3);
+        }
         rows.push(row);
     }
     let mut columns: Vec<String> = ["common-date", "common-public-talk", "common-chairman", "meetings-weekend-hospitality", "meetings-weekend-wt-conductor", "meetings-weekend-wt-reader", "meetings-weekend-prayers"].iter().map(|c| tr(c)).collect();
@@ -1109,6 +1130,10 @@ fn export_table(state: &AppState, months: &[Ym], planner: bool) -> crate::export
     if bilingual {
         columns.insert(4, tr("meetings-weekend-interpreter"));
         widths.insert(4, 1.4);
+    }
+    if !hosting {
+        columns.remove(3);
+        widths.remove(3);
     }
     let range = match (months.first(), months.last()) {
         (Some(a), Some(b)) if a != b => format!("{} – {}", month_label(*a), month_label(*b)),

@@ -394,7 +394,7 @@ account-congregation-ready-imported = { $count ->
 
 # A save failed: shown on every page until a save works again.
 account-save-failed-title = Deine letzten Änderungen sind nicht gespeichert
-account-save-failed = { $error } Sie bleiben auf diesem Bildschirm. Prüfe die Verbindung und nimm eine Änderung vor, um es erneut zu versuchen; falls das bleibt, exportiere eine Sicherung.
+account-save-failed = { $error } Sie bleiben auf diesem Bildschirm, und die App versucht es von selbst erneut. Schließe die Seite nicht und lade sie nicht neu, bis diese Meldung verschwindet; falls sie bleibt, exportiere eine Sicherung.
 
 # Sign-in and unlock: what to do without the password.
 account-forgot-password = Passwort vergessen?

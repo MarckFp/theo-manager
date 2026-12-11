@@ -378,3 +378,5 @@ settings-collection-own-absences = Absences people added themselves
 settings-page-announcements = Announcements
 settings-collection-announcements = Announcements
 settings-collection-files = Announcement files
+settings-report-alias = Aliases in reports and exports
+settings-report-alias-help = On: printed and exported lists use the alias of people who have one. Off: they use the name, in the order chosen above.

@@ -1082,17 +1082,23 @@ fn the_weekend_meeting_is_planned_and_sent() -> Result<(), String> {
     let reader = reader.as_str().unwrap_or_default().to_string();
     b.wait("!document.querySelector('[role=dialog]')", 10)?;
     b.wait(&format!("document.body.innerText.includes({reader:?})"), 10).map_err(|e| format!("the reader is not shown: {e}"))?;
-    // The talk: a visiting speaker with talk 12; a hospitality place appears.
+    // The talk: a visiting speaker with one of their talks; a hospitality place appears.
     b.click("Talk and speaker")?;
     b.wait("!!document.querySelector('[role=dialog]')", 10)?;
     b.click("Visiting speaker")?;
     b.wait("[...document.querySelectorAll('[role=dialog] select')].length >= 2", 10)?;
     b.eval("(() => { const s = document.querySelectorAll('[role=dialog] select')[0]; s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")?;
     std::thread::sleep(std::time::Duration::from_millis(300));
-    b.type_into("[role=dialog] input[type=number]", 0, "12")?;
+    // The talk is chosen from a list (the speaker's talks, or all of them).
+    let talk = b.eval("(() => { const s = [...document.querySelectorAll('[role=dialog] select')][1]; const o = [...s.options].find(o => o.value !== ''); if (!o) return ''; s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return o.value; })()")?;
+    let talk = talk.as_str().unwrap_or_default().to_string();
+    if talk.is_empty() {
+        return Err("the list of talks is empty".into());
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
     b.click("Save")?;
     b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("the talk was not saved: {e}"))?;
-    b.wait("document.body.innerText.includes('Talk 12') && document.body.innerText.toLowerCase().includes('hospitality')", 10)
+    b.wait(&format!("document.body.innerText.includes('Talk {talk}') && document.body.innerText.toLowerCase().includes('hospitality')"), 10)
         .map_err(|e| format!("the talk or the hospitality place is not shown: {e}"))?;
     // The month lists the meetings.
     b.click("Month")?;

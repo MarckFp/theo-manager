@@ -251,7 +251,7 @@ fn PeopleTab() -> Element {
     let mut managing = use_signal(|| false);
 
     let on_export = {
-        let (dir, list, prefs, congregation) = (dir.clone(), list.clone(), prefs.clone(), congregation.clone());
+        let (dir, list, prefs, congregation) = (dir.clone(), list.clone(), state.report_preferences(), congregation.clone());
         move |id: String| {
             let Some(format) = Format::parse(&id) else { return };
             if list.is_empty() {
@@ -691,6 +691,9 @@ fn PersonEditor(id: Option<u32>) -> Element {
                                 }
                                 Field { label: tr("common-last-name"), required: true, error: err("last_name"),
                                     TextInput { value: d.last_name.clone(), autocomplete: "off", invalid: err("last_name").is_some(), oninput: move |v| draft.write().last_name = v }
+                                }
+                                Field { label: tr("users-alias"), help: tr("users-alias-help"),
+                                    TextInput { value: d.alias.clone(), autocomplete: "off", oninput: move |v| draft.write().alias = v }
                                 }
                                 Field { label: tr("common-gender"), required: true, error: err("gender"),
                                     Select {

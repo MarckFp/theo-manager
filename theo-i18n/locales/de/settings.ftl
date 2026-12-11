@@ -372,3 +372,5 @@ settings-collection-own-absences = Selbst eingetragene Abwesenheiten
 settings-page-announcements = Bekanntmachungen
 settings-collection-announcements = Bekanntmachungen
 settings-collection-files = Dateien der Bekanntmachungen
+settings-report-alias = Aliasnamen in Berichten und Exporten
+settings-report-alias-help = An: Gedruckte und exportierte Listen verwenden den Aliasnamen, wenn jemand einen hat. Aus: Sie verwenden den Namen in der oben gewählten Reihenfolge.

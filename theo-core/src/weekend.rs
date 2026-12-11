@@ -134,11 +134,13 @@ pub struct WeekendSettings {
     pub main_conductor: Option<u32>,
     /// A bilingual congregation: the public talk has an interpreter (privilege *Interpreter*).
     pub interpreter: bool,
+    /// Visiting speakers are given hospitality (a host is planned for them).
+    pub hospitality: bool,
 }
 
 impl Default for WeekendSettings {
     fn default() -> Self {
-        WeekendSettings { chairman_prays: false, speaker_prays: true, main_conductor: None, interpreter: false }
+        WeekendSettings { chairman_prays: false, speaker_prays: true, main_conductor: None, interpreter: false, hospitality: true }
     }
 }
 
@@ -166,7 +168,8 @@ impl WeekendWeek {
         }
         if !self.co_visit {
             match self.speaker {
-                Some(Speaker::Visiting(_)) => v.push((WeRole::Host, self.host)),
+                Some(Speaker::Visiting(_)) if settings.hospitality => v.push((WeRole::Host, self.host)),
+                Some(Speaker::Visiting(_)) => {}
                 Some(Speaker::Local(p)) => v.push((WeRole::Speaker, Some(p))),
                 None => v.push((WeRole::Speaker, None)),
             }
@@ -560,6 +563,9 @@ mod tests {
         assert!(d.set_weekend_talk("2026-12-07", &TalkDraft { speaker: Some(Speaker::Visiting(v)), talk: Some(40), host: None }).is_ok());
         let roles: Vec<WeRole> = d.weekend_week("2026-12-07").map(|w| w.places().iter().map(|(r, _)| *r).collect()).unwrap_or_default();
         assert!(roles.contains(&WeRole::Host) && roles.contains(&WeRole::ClosingPrayer) && !roles.contains(&WeRole::Speaker));
+        // Without hospitality, no host place.
+        let no_host = WeekendSettings { hospitality: false, ..Default::default() };
+        assert!(d.weekend_week("2026-12-07").is_some_and(|w| !w.places_with(&no_host).iter().any(|(r, _)| *r == WeRole::Host)));
         // Someone without the privilege cannot speak.
         let sister = d.people.iter().find(|p| p.gender == crate::people::Gender::Female).map(|p| p.id).unwrap_or(0);
         assert!(d.set_weekend_talk("2026-12-07", &TalkDraft { speaker: Some(Speaker::Local(sister)), talk: None, host: None }).is_err());
@@ -584,7 +590,7 @@ mod tests {
             assert_eq!(d.weekend_week(w).and_then(|x| x.wt_conductor), Some(main), "week {w}");
         }
         // Away: an auxiliary conductor takes the study.
-        d.absences.push(crate::absences::Absence { id: 99, person: Some(main), from: "2026-12-27".into(), to: "2026-12-27".into(), notes: None, event: None });
+        d.absences.push(crate::absences::Absence { id: 99, person: Some(main), from: "2026-12-27".into(), to: "2026-12-27".into(), notes: None, event: None, witnessing_only: false });
         d.add_weekend_week("2026-12-21", SUNDAY);
         d.assign_weekend("2026-12-21", WeRole::WtConductor, None);
         d.autofill_weekend(&["2026-12-21".to_string()], SUNDAY);

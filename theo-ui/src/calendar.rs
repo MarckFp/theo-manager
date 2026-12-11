@@ -90,7 +90,8 @@ fn dot_class(tone: Tone) -> &'static str {
     }
 }
 
-/// Most bars shown per week row on larger screens; the rest is "+n more" on the day.
+/// Most bars shown per week row on larger screens; the rest is "+n more" on the day. Tapping
+/// "+n more" scrolls the week row by one bar (and "+n more" at the top scrolls back).
 const MAX_LANES: usize = 3;
 
 /// One bar in a week row: the entry, its first and last column (0–6) and its lane.
@@ -120,6 +121,8 @@ pub fn Calendar(
     empty_text: Option<String>,
 ) -> Element {
     let mut picked = use_signal(|| None::<Date>);
+    // Bars scrolled past per week row of a month (larger screens).
+    let mut skipped = use_signal(std::collections::BTreeMap::<(YearMonth, usize), usize>::new);
 
     let first = day_number((month.0, month.1, 1));
     let (ny, nm) = if month.1 == 12 { (month.0 + 1, 1) } else { (month.0, month.1 + 1) };
@@ -205,7 +208,10 @@ pub fn Calendar(
                 }
                 for (w, (ws, bars)) in rows.iter().enumerate() {
                     {
-                        let shown_lanes = bars.iter().map(|b| b.lane + 1).max().unwrap_or(0).min(MAX_LANES);
+                        let lanes = bars.iter().map(|b| b.lane + 1).max().unwrap_or(0);
+                        let skip = skipped.read().get(&(month, w)).copied().unwrap_or(0).min(lanes.saturating_sub(MAX_LANES));
+                        let shown_lanes = (lanes - skip).min(MAX_LANES);
+                        let shown = move |b: &Bar| b.lane >= skip && b.lane < skip + MAX_LANES;
                         let template = format!("--lane: 1.625rem; grid-template-rows: 2rem repeat({shown_lanes}, var(--lane)) minmax(1.5rem, 1fr);");
                         let lane_size = if two_lines { "xl:[--lane:2.5rem]" } else { "" };
                         rsx! {
@@ -214,25 +220,42 @@ pub fn Calendar(
                                     {
                                         let z = ws + c as i64;
                                         let (_, _, d) = date_of(z);
-                                        let hidden = bars.iter().filter(|b| b.lane >= MAX_LANES && b.start <= c && c <= b.end).count();
+                                        let here = |b: &&Bar| b.start <= c && c <= b.end;
+                                        let before = bars.iter().filter(here).filter(|b| b.lane < skip).count();
+                                        let hidden = bars.iter().filter(here).filter(|b| b.lane >= skip + MAX_LANES).count();
                                         let is_today = z == today_n;
                                         rsx! {
                                             div {
                                                 key: "d{c}",
                                                 class: if c > 0 { "flex flex-col justify-between border-l border-base-300 px-1.5 pt-1" } else { "flex flex-col justify-between px-1.5 pt-1" },
                                                 style: "grid-column: {c + 1}; grid-row: 1 / -1;",
-                                                span {
-                                                    class: if is_today { "grid size-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-content" } else if in_month(z) { "grid size-6 place-items-center text-xs font-medium" } else { "grid size-6 place-items-center text-xs text-base-content/35" },
-                                                    "{d}"
+                                                div { class: "flex h-6 items-center justify-between gap-1",
+                                                    span {
+                                                        class: if is_today { "grid size-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-content" } else if in_month(z) { "grid size-6 place-items-center text-xs font-medium" } else { "grid size-6 place-items-center text-xs text-base-content/35" },
+                                                        "{d}"
+                                                    }
+                                                    if before > 0 {
+                                                        button {
+                                                            r#type: "button",
+                                                            class: "truncate text-[11px] text-base-content/60 hover:text-primary hover:underline",
+                                                            onclick: move |_| { skipped.write().insert((month, w), skip - 1); },
+                                                            {theo_i18n::tr!("ui-calendar-more", count = before)}
+                                                        }
+                                                    }
                                                 }
                                                 if hidden > 0 {
-                                                    span { class: "pb-0.5 text-[11px] text-base-content/60", {theo_i18n::tr!("ui-calendar-more", count = hidden)} }
+                                                    button {
+                                                        r#type: "button",
+                                                        class: "pb-0.5 text-left text-[11px] text-base-content/60 hover:text-primary hover:underline",
+                                                        onclick: move |_| { skipped.write().insert((month, w), skip + 1); },
+                                                        {theo_i18n::tr!("ui-calendar-more", count = hidden)}
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                for b in bars.iter().filter(|b| b.lane < MAX_LANES) {
+                                for b in bars.iter().filter(|b| shown(b)) {
                                     {
                                         let e = &entries[b.entry];
                                         let id = e.id.clone();
@@ -243,7 +266,7 @@ pub fn Calendar(
                                                 key: "b{b.entry}",
                                                 r#type: "button",
                                                 class: "z-10 flex min-w-0 flex-col justify-center px-2 text-left text-xs font-medium transition-colors {bar_class(e.tone)} {left} {right}",
-                                                style: "grid-column: {b.start + 1} / {b.end + 2}; grid-row: {b.lane + 2};",
+                                                style: "grid-column: {b.start + 1} / {b.end + 2}; grid-row: {b.lane - skip + 2};",
                                                 title: "{e.title} · {e.subtitle}",
                                                 onclick: move |_| on_select.call(id.clone()),
                                                 span { class: "w-full truncate", "{e.title}" }

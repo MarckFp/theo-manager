@@ -51,7 +51,7 @@ const OWN_ITEMS: &[&str] = &["own_absences"];
 /// would lose or misread when it saves (a new field, a new value of an enum): older apps then
 /// refuse to open or save the congregation and ask to be updated, instead of damaging it. It is
 /// kept in the details (`data_format`); data without it is format 0.
-pub const DATA_FORMAT: u64 = 1;
+pub const DATA_FORMAT: u64 = 2;
 const FORMAT_FIELD: &str = "data_format";
 
 /// Takes the format out of the details (the app never sees it); refuses a newer format.
@@ -107,6 +107,14 @@ impl std::fmt::Display for StoreError {
 }
 
 impl std::error::Error for StoreError {}
+
+impl StoreError {
+    /// A failure that may pass by itself: no connection, a server that is busy or failing, a
+    /// token that ran out, another writer at the same moment. Saving again later can work.
+    pub fn may_pass(&self) -> bool {
+        matches!(self, StoreError::Db(DbError::Unreachable(_) | DbError::Service(_) | DbError::Storage(_) | DbError::Auth(_) | DbError::Conflict { .. }))
+    }
+}
 
 impl From<DbError> for StoreError {
     fn from(e: DbError) -> Self {
@@ -165,6 +173,9 @@ pub struct Store {
     touched: Cell<u64>,
     /// Another device saved a newer data format while this one was open: no more saves.
     too_new: Cell<bool>,
+    /// The last save failed in a way that may pass ([`StoreError::may_pass`]): changes made here
+    /// are not stored yet, so a pull must not replace them with what is stored (D-100).
+    unsaved: Cell<bool>,
 }
 
 impl std::fmt::Debug for Store {
@@ -305,6 +316,7 @@ impl Store {
             seen: Cell::new(0),
             touched: Cell::new(0),
             too_new: Cell::new(false),
+            unsaved: Cell::new(false),
         }
     }
 
@@ -502,7 +514,7 @@ impl Store {
     /// this store has no key for are left out, as when opening.
     pub async fn pull(&self) -> Result<Option<(Value, Directory)>, StoreError> {
         let before = self.touched.get();
-        if self.saving.get() || self.pending.borrow().is_some() {
+        if self.saving.get() || self.pending.borrow().is_some() || self.unsaved.get() {
             return Ok(None);
         }
         let records = self.db.changes(self.seen.get()).await?;
@@ -594,7 +606,17 @@ impl Store {
             }
         };
         self.saving.set(false);
+        match &result {
+            Ok(_) => self.unsaved.set(false),
+            Err(e) if e.may_pass() => self.unsaved.set(true),
+            Err(_) => {}
+        }
         result
+    }
+
+    /// Changes made here that a failed save did not store yet (they are saved again later).
+    pub fn unsaved(&self) -> bool {
+        self.unsaved.get()
     }
 
     /// After a failed batch: reads the stored version of each record in it and updates the cache,
@@ -721,6 +743,12 @@ impl Store {
             }
         }
         Ok(changes.len())
+    }
+
+    /// Is a save running or waiting? File writes wait for it, so this device never sends two
+    /// writes at the same time.
+    pub fn busy(&self) -> bool {
+        self.saving.get() || self.pending.borrow().is_some()
     }
 
     /// Stores a file (an announcement's attachment): one record of [`FILES`], sealed with the

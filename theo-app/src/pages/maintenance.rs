@@ -569,7 +569,7 @@ fn StatisticsTab() -> Element {
 
 /// Every task: category, title, labels, state and date, how often, who, and the latest report.
 fn maintenance_table(state: &crate::state::AppState) -> crate::export::Table {
-    let prefs = state.preferences();
+    let prefs = state.report_preferences();
     let dir = state.directory();
     let today = today_iso();
     let mut tasks: Vec<&MaintenanceTask> = dir.maintenance_tasks.iter().collect();

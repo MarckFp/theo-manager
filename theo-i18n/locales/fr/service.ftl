@@ -620,3 +620,21 @@ service-together-family = Famille
 service-together-partners-of = Partenaires de { $name }
 service-together-partners-help = Ils sont attribués ensemble quand les deux peuvent venir. Les membres de la famille apparaissent en premier.
 service-together-saved = Partenaires enregistrés.
+service-apart-title = Ne pas affecter ensemble
+service-apart-help = Le remplissage d'un mois ne met jamais ces personnes dans le même créneau. Les choisir à la main affiche un avertissement.
+service-apart-count = { $count ->
+    [one] 1 paire
+   *[other] { $count } paires
+}
+service-apart-dialog-help = Choisissez quelqu'un pour indiquer avec qui il n'est jamais affecté.
+service-apart-from = Pas avec { $names }
+service-apart-of = Séparer { $name }
+service-apart-people-help = Ils ne sont jamais dans le même créneau. Une personne choisie ici n'est plus un partenaire.
+service-apart-tag = Pas ensemble
+service-apart-warning = Personnes à ne pas mettre ensemble
+service-apart-warning-help = Ces personnes ne sont pas affectées ensemble : { $names }.
+service-together-always-title = Toujours ensemble
+service-together-always-help = Activé : si les deux peuvent venir, le remplissage d'un mois met les deux dans le créneau ou aucun. Désactivé : ensemble si possible.
+service-together-always-with = Toujours avec { $name }
+service-together-suggested = Partenaires d'une personne de ce créneau
+service-together-with-always = Avec { $names } · { $count } toujours

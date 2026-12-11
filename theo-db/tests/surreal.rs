@@ -12,7 +12,7 @@
 
 use theo_crypto::invite::InviteToken;
 use theo_db::surreal::{join, sign_in, sign_up, Server};
-use theo_db::{conformance, Db, DbConfig, DbError, RecordId};
+use theo_db::{conformance, Db, DbConfig, DbError, NewRecord, RecordId, Write};
 
 fn url() -> Option<String> {
     std::env::var("THEO_SURREAL_URL").ok().filter(|u| !u.is_empty())
@@ -458,6 +458,138 @@ fn the_server_keeps_its_limits() -> Result<(), String> {
             return Err(format!("the space used is not counted: {mine} of {all}"));
         }
         Db::destroy(DbConfig::Surreal { session: a.clone(), congregation: cong.to_hex() }).await.map_err(err)?;
+        Ok(())
+    })
+}
+
+/// Polls two futures together (two requests in flight at once).
+async fn both<A: std::future::Future, B: std::future::Future>(a: A, b: B) -> (Option<A::Output>, Option<B::Output>) {
+    use std::task::Poll;
+    let (mut a, mut b) = (std::pin::pin!(a), std::pin::pin!(b));
+    let (mut ra, mut rb) = (None, None);
+    std::future::poll_fn(|cx| {
+        if ra.is_none()
+            && let Poll::Ready(v) = a.as_mut().poll(cx)
+        {
+            ra = Some(v);
+        }
+        if rb.is_none()
+            && let Poll::Ready(v) = b.as_mut().poll(cx)
+        {
+            rb = Some(v);
+        }
+        if ra.is_some() && rb.is_some() { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
+    (ra, rb)
+}
+
+#[test]
+fn writes_at_the_same_time_all_go_through() -> Result<(), String> {
+    let Some(url) = url() else {
+        eprintln!("THEO_SURREAL_URL is not set: skipped");
+        return Ok(());
+    };
+    pollster::block_on(async {
+        let server = Server::new(&url);
+        let tag = RecordId::random().map_err(err)?.to_hex();
+        let a = sign_up(&server, &format!("race-{}", &tag[..8]), "auth-key-of-race").await.map_err(err)?;
+        let cong = RecordId::random().map_err(err)?;
+        a.create_congregation(cong, "label").await.map_err(err)?;
+        let db = Db::open(DbConfig::Surreal { session: a.clone(), congregation: cong.to_hex() }).await.map_err(err)?;
+        db.write_header(b"h", None).await.map_err(err)?;
+        let (x, y, f) = (RecordId::random().map_err(err)?, RecordId::random().map_err(err)?, RecordId::random().map_err(err)?);
+        let mut v = [None::<u64>; 3];
+        for round in 0..15 {
+            let w1 = [
+                Write::Put(NewRecord { collection: "announcements", record_id: x, scope_id: None, envelope: b"a" }, v[0]),
+                Write::Put(NewRecord { collection: "announcements", record_id: y, scope_id: None, envelope: b"b" }, v[1]),
+            ];
+            let w2 = [Write::Put(NewRecord { collection: "files", record_id: f, scope_id: None, envelope: b"c" }, v[2])];
+            let (r1, r2) = both(db.write_many(&w1), db.write_many(&w2)).await;
+            let r1 = r1.ok_or("no answer")?.map_err(|e| format!("round {round}: {e}"))?;
+            let r2 = r2.ok_or("no answer")?.map_err(|e| format!("round {round}: {e}"))?;
+            v = [r1.first().copied(), r1.get(1).copied(), r2.first().copied()];
+        }
+        let mut top = 0;
+        for (c, id) in [("announcements", x), ("announcements", y), ("files", f)] {
+            top = top.max(db.get(c, id).await.map_err(err)?.map(|r| r.seq).unwrap_or(0));
+        }
+        let last = db.last_seq().await.map_err(err)?;
+        if last < top {
+            return Err(format!("the change number {last} is behind a record ({top}), versions {v:?}"));
+        }
+        Ok(())
+    })
+}
+
+/// The server's tokens run out after an hour: a session signs in again by itself and the request
+/// goes through, for every clone (the store's database holds one).
+#[test]
+fn an_expired_token_is_renewed() -> Result<(), String> {
+    let Some(url) = url() else {
+        eprintln!("THEO_SURREAL_URL is not set: skipped");
+        return Ok(());
+    };
+    pollster::block_on(async {
+        let server = Server::new(&url);
+        let tag = RecordId::random().map_err(err)?.to_hex();
+        let a = sign_up(&server, &format!("renew-{}", &tag[..8]), "auth-key-of-renew").await.map_err(err)?;
+        let cong = RecordId::random().map_err(err)?;
+        a.create_congregation(cong, "label").await.map_err(err)?;
+        let db = Db::open(DbConfig::Surreal { session: a.clone(), congregation: cong.to_hex() }).await.map_err(err)?;
+        db.write_header(b"h", None).await.map_err(err)?;
+        a.spoil_token();
+        let x = RecordId::random().map_err(err)?;
+        db.write_many(&[Write::Put(NewRecord { collection: "people", record_id: x, scope_id: None, envelope: b"p" }, None)]).await.map_err(|e| format!("after the token ran out: {e}"))?;
+        a.schema_version().await.map_err(|e| format!("the renewed token is not shared: {e}"))?;
+        Ok(())
+    })
+}
+
+/// A congregation whose change number fell behind its records (servers before the fix of D-99
+/// could lose an update of it) saves again: the record gets a number above its own, and the
+/// counter catches up. Needs owner credentials to set the counter back: `THEO_SURREAL_ROOT`
+/// (`user:pass`) and `curl`; skipped without them.
+#[test]
+fn a_change_number_left_behind_catches_up() -> Result<(), String> {
+    let (Some(url), Some(root)) = (url(), std::env::var("THEO_SURREAL_ROOT").ok().filter(|r| !r.is_empty())) else {
+        eprintln!("THEO_SURREAL_URL or THEO_SURREAL_ROOT is not set: skipped");
+        return Ok(());
+    };
+    pollster::block_on(async {
+        let server = Server::new(&url);
+        let tag = RecordId::random().map_err(err)?.to_hex();
+        let a = sign_up(&server, &format!("behind-{}", &tag[..8]), "auth-key-of-behind").await.map_err(err)?;
+        let cong = RecordId::random().map_err(err)?;
+        a.create_congregation(cong, "label").await.map_err(err)?;
+        let db = Db::open(DbConfig::Surreal { session: a.clone(), congregation: cong.to_hex() }).await.map_err(err)?;
+        db.write_header(b"h", None).await.map_err(err)?;
+        let x = RecordId::random().map_err(err)?;
+        let put = |expected| [Write::Put(NewRecord { collection: "people", record_id: x, scope_id: None, envelope: b"p" }, expected)];
+        let mut version = None;
+        for _ in 0..3 {
+            version = db.write_many(&put(version)).await.map_err(err)?.first().copied();
+        }
+        let c = cong.to_hex();
+        let sql = format!("DELETE type::record('counter', '{c}'); CREATE type::record('counter', '{c}') SET congregation = type::record('congregation', '{c}'), seq = 0;");
+        let out = std::process::Command::new("curl")
+            .args(["-s", "-X", "POST", &format!("{url}/sql"), "-u", &root, "-H", "Accept: application/json", "-H", "Surreal-NS: theo", "-H", "Surreal-DB: theo", "--data-binary", &sql])
+            .output()
+            .map_err(|e| format!("curl: {e}"))?;
+        let answer = String::from_utf8_lossy(&out.stdout).to_string();
+        if !answer.contains("\"OK\"") || answer.contains("\"ERR\"") {
+            return Err(format!("the counter was not set back: {answer}"));
+        }
+        if db.last_seq().await.map_err(err)? != 0 {
+            return Err("the counter is not behind".into());
+        }
+        db.write_many(&put(version)).await.map_err(|e| format!("a record above the counter: {e}"))?;
+        let top = db.get("people", x).await.map_err(err)?.map(|r| r.seq).unwrap_or(0);
+        let last = db.last_seq().await.map_err(err)?;
+        if last < top {
+            return Err(format!("the change number {last} is still behind the record ({top})"));
+        }
         Ok(())
     })
 }

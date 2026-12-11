@@ -4,7 +4,7 @@
 //! tasks on set days (each time of the task, for the people who do it).
 //! Rules: `docs/model/m15-field-service-meetings.md`, "Notices".
 
-use crate::people::Directory;
+use crate::people::{Directory, Person};
 
 /// Where an assignment comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -209,7 +209,7 @@ impl Directory {
         for t in self.care_tasks.iter().filter(|t| t.helpers.contains(&person) && t.days.is_empty()) {
             let Some(schedule) = &t.schedule else { continue };
             let kind = self.care_kind(t.kind).map(|k| k.label()).unwrap_or_default();
-            let helped = self.person(t.person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default();
+            let helped = self.person(t.person).map(Person::known_name).unwrap_or_default();
             for (from, _) in schedule.times_between(&first, &last) {
                 let mut detail = format!("{kind} · {helped}");
                 if let (Some(a), Some(b)) = (&schedule.start, &schedule.end) {
@@ -252,7 +252,7 @@ impl Directory {
 
     /// "Ana Garcia": a name as everyone of the congregation knows it.
     fn full_name(&self, person: u32) -> String {
-        self.person(person).map(|p| format!("{} {}", p.first_name, p.last_name)).unwrap_or_default()
+        self.person(person).map(Person::known_name).unwrap_or_default()
     }
 
     /// What one person does in a sent midweek week: a line per place, with who they share the

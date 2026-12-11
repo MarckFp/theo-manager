@@ -370,6 +370,12 @@ fn TalkPicker(selected: Signal<std::collections::BTreeSet<u16>>) -> Element {
     }
 }
 
+/// The text with a capital first letter ("sábado" → "Sábado").
+fn capitalized(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 /// "12. Title" (just the number for a talk without a title).
 pub(super) fn talk_label(dir: &crate::people::Directory, n: u16) -> String {
     match dir.talk_title(n) {
@@ -497,8 +503,20 @@ fn VisitingDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
 fn CongregationsTab(planner: bool) -> Element {
     let state = use_app_state();
     let mut editing = use_signal(|| None::<Option<u32>>);
+    let mut query = use_signal(String::new);
     let dir = state.directory();
-    let mut congs = dir.other_congregations.clone();
+    let total = dir.other_congregations.len();
+    // The name, number, coordinator and address are searched.
+    let tokens: Vec<String> = crate::people::fold(&query()).split_whitespace().map(str::to_string).collect();
+    let mut congs: Vec<_> = dir
+        .other_congregations
+        .iter()
+        .filter(|c| {
+            let hay = crate::people::fold(&format!("{} {} {} {}", c.name, c.number.clone().unwrap_or_default(), c.coordinator_name.clone().unwrap_or_default(), c.address.clone().unwrap_or_default()));
+            tokens.iter().all(|t| hay.contains(t.as_str()))
+        })
+        .cloned()
+        .collect();
     congs.sort_by_cached_key(|c| crate::people::fold(&c.name));
     rsx! {
         Stack {
@@ -507,8 +525,14 @@ fn CongregationsTab(planner: bool) -> Element {
                     ActionButton { action: Action::Add, label: tr("meetings-congregations-add"), onclick: move |_| editing.set(Some(None)) }
                 }
             }
-            if congs.is_empty() {
+            if total > 0 {
+                TextInput { kind: InputKind::Search, value: query(), icon: Icon::Search, placeholder: tr("meetings-congregations-search"), oninput: move |v| query.set(v) }
+                Text { tone: TextTone::Small, {tr!("common-of-total", shown = congs.len(), total = total)} }
+            }
+            if total == 0 {
                 EmptyState { icon: Icon::Congregation, title: tr("meetings-congregations-empty"), description: tr("meetings-congregations-empty-help") }
+            } else if congs.is_empty() {
+                EmptyState { icon: Icon::Search, title: tr("meetings-congregations-none-found") }
             } else {
                 Grid { cols: 3, gap: Gap::Sm,
                     for c in congs {
@@ -618,8 +642,9 @@ fn CongregationDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                     Field { label: tr("meetings-congregations-meeting-day"), help: tr("meetings-congregations-meeting-time-help"),
                         Select {
                             value: meeting_day(),
+                            // Weekend meetings: Saturday or Sunday (another day saved before stays).
                             options: std::iter::once(SelectOption::new("", tr("common-none")))
-                                .chain([6u8, 0, 1, 2, 3, 4, 5].into_iter().map(|d| SelectOption::new(d.to_string(), theo_core::service_meetings::weekday_label(d))))
+                                .chain([6u8, 0].into_iter().chain(meeting_day().parse::<u8>().ok().filter(|d| *d != 6 && *d != 0)).map(|d| SelectOption::new(d.to_string(), capitalized(&theo_core::service_meetings::weekday_label(d)))))
                                 .collect(),
                             onchange: move |v| meeting_day.set(v),
                         }

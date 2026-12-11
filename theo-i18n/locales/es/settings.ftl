@@ -378,3 +378,5 @@ settings-collection-own-absences = Ausencias añadidas por cada persona
 settings-page-announcements = Anuncios
 settings-collection-announcements = Anuncios
 settings-collection-files = Archivos de los anuncios
+settings-report-alias = Alias en informes y exportaciones
+settings-report-alias-help = Activado: las listas impresas y exportadas usan el alias de quien lo tenga. Desactivado: usan el nombre, en el orden elegido arriba.

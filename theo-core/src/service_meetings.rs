@@ -264,7 +264,7 @@ impl Directory {
     /// itself when checking the other meetings of that day.
     pub fn availability(&self, person: u32, date: &str, preset: Option<u32>, meeting: Option<u32>) -> Availability {
         let Some(p) = self.person(person) else { return Availability::NoPrivilege };
-        if self.is_away(person, date) {
+        if self.is_away_from_witnessing(person, date) {
             return Availability::Away;
         }
         if !p.privileges.contains(&Privilege::FieldServiceMeeting) {

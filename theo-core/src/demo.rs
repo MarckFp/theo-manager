@@ -114,6 +114,12 @@ pub fn demo_directory(size: usize) -> Directory {
                 id: n,
                 first_name: first.into(),
                 last_name: last.into(),
+                // Two people go by another name.
+                alias: match (first, last) {
+                    ("Michael", "Brown") => Some("Mike Brown".into()),
+                    ("Margaret", "Novak") => Some("Peggy Novak".into()),
+                    _ => None,
+                },
                 birthday: Some(birthday.into()),
                 gender,
                 email: (!n.is_multiple_of(3)).then(|| format!("{local}@example.org")),
@@ -800,6 +806,7 @@ fn demo_absences(count: u32) -> Vec<crate::absences::Absence> {
         to: day(to),
         notes: (!notes.is_empty()).then(|| notes.to_string()),
         event: None,
+        witnessing_only: false,
     };
     vec![
         a(1, Some(5), -2, 5, "Holiday"),

@@ -217,6 +217,15 @@ pub fn SettingsPage() -> Element {
                             toaster.success(tr("settings-defaults-saved"));
                         },
                     }
+                    Switch {
+                        checked: c.defaults.report_alias,
+                        label: tr("settings-report-alias"),
+                        description: tr("settings-report-alias-help"),
+                        onchange: move |v: bool| {
+                            state.update_congregation_defaults(|d| d.report_alias = v);
+                            toaster.success(tr("settings-defaults-saved"));
+                        },
+                    }
                     Text { tone: TextTone::Small, "{example}" }
                 }
             }

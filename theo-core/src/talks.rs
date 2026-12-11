@@ -142,9 +142,15 @@ impl OtherCongregation {
 
     /// Their weekend meeting as text ("Sunday 10:00"), in the language in use.
     pub fn meeting_label(&self) -> Option<String> {
+        // "Sábado 10:00": it starts the tag, so with a capital letter.
+        let day = |d: u8| {
+            let name = crate::service_meetings::weekday_label(d);
+            let mut c = name.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+        };
         match self.meeting() {
-            (Some(d), Some(h)) => Some(format!("{} {h}", crate::service_meetings::weekday_label(d))),
-            (Some(d), None) => Some(crate::service_meetings::weekday_label(d)),
+            (Some(d), Some(h)) => Some(format!("{} {h}", day(d))),
+            (Some(d), None) => Some(day(d)),
             (None, Some(h)) => Some(h),
             (None, None) => self.meeting_time.clone(),
         }

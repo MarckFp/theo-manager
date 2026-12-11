@@ -110,13 +110,15 @@ pub fn Grow(children: Element) -> Element {
 pub fn Grid(
     #[props(default = 3)] cols: u8,
     #[props(default)] gap: Gap,
-    /// Two columns already on phones (for small tiles such as statistics).
+    /// Two columns already on phones (for small tiles such as statistics); with `cols: 2`, two
+    /// columns on every screen.
     #[props(default)]
     compact: bool,
     children: Element,
 ) -> Element {
     let cols_class = match (cols, compact) {
         (1, _) => "grid-cols-1",
+        (2, true) => "grid-cols-2",
         (_, true) => "grid-cols-2 lg:grid-cols-4",
         (2, _) => "grid-cols-1 md:grid-cols-2",
         (3, _) => "grid-cols-1 md:grid-cols-2 lg:grid-cols-3",

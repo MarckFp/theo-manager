@@ -142,7 +142,7 @@ pub fn WitnessingPage() -> Element {
 
     let on_export = {
         let dir = dir.clone();
-        let prefs = state.preferences();
+        let prefs = state.report_preferences();
         let congregation = congregation.clone();
         move |id: String| {
             let Some(format) = crate::export::Format::parse(&id) else { return };
@@ -505,6 +505,7 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
     let presets = dir.shift_presets_sorted(first);
     let mut choosing = use_signal(|| false);
     let mut partners = use_signal(|| false);
+    let mut apart = use_signal(|| false);
     let toaster = use_toaster();
     let settings = dir.witnessing.clone();
     rsx! {
@@ -555,6 +556,13 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
                 }
             }
         }
+        Card { title: tr("service-apart-title"), icon: Icon::UserMinus,
+            Text { tone: TextTone::Muted, {tr("service-apart-help")} }
+            Cluster { justify: Justify::Between,
+                Text { tone: TextTone::Small, {tr!("service-apart-count", count = settings.apart.len())} }
+                ActionButton { action: Action::Edit, variant: ButtonVariant::Secondary, label: tr("service-choose-who"), onclick: move |_| apart.set(true) }
+            }
+        }
         if presets.is_empty() {
             EmptyState { icon: Icon::Settings, title: tr("service-no-presets-title"), description: tr("service-shifts-presets-example") }
         } else {
@@ -590,18 +598,24 @@ fn PresetsTab(on_open: EventHandler<u32>) -> Element {
         if partners() {
             PartnersDialog { onclose: move |_| partners.set(false) }
         }
+        if apart() {
+            PartnersDialog { apart: true, onclose: move |_| apart.set(false) }
+        }
     }
 }
 
-/// Who may be assigned with whom: first a witness, then their partners (family first).
+/// Who may be assigned with whom: first a witness, then their partners (family first) and which
+/// of them always go together. With `apart`: who is never put in a shift with whom.
 #[component]
-fn PartnersDialog(onclose: EventHandler<()>) -> Element {
+fn PartnersDialog(#[props(default)] apart: bool, onclose: EventHandler<()>) -> Element {
     let mut state = use_app_state();
     let toaster = use_toaster();
     let prefs = state.preferences();
     let dir = state.directory();
     let mut person = use_signal(|| None::<u32>);
     let mut chosen = use_signal(BTreeSet::<u32>::new);
+    let mut always = use_signal(BTreeSet::<u32>::new);
+    let linked = move |d: &crate::people::Directory, id: u32| if apart { d.apart_from(id) } else { d.partners_of(id) };
     let mut witnesses: Vec<&Person> = dir.witnesses();
     witnesses.sort_by_cached_key(|p| crate::people::fold(&p.display_name(&prefs)));
     let name = |id: u32| dir.person(id).map(|p| p.display_name(&prefs)).unwrap_or_default();
@@ -610,11 +624,17 @@ fn PartnersDialog(onclose: EventHandler<()>) -> Element {
         let items: Vec<ListEntry> = witnesses
             .iter()
             .map(|p| {
-                let with: Vec<String> = dir.partners_of(p.id).into_iter().map(name).collect();
+                let with: Vec<String> = linked(&dir, p.id).into_iter().map(name).collect();
+                let always = dir.always_with(p.id).len();
                 ListEntry {
                     icon: Icon::User,
                     title: p.display_name(&prefs),
-                    subtitle: if with.is_empty() { tr("service-together-nobody") } else { tr!("service-together-with", names = with.join(", ")) },
+                    subtitle: match (with.is_empty(), apart) {
+                        (true, _) => tr("service-together-nobody"),
+                        (false, true) => tr!("service-apart-from", names = with.join(", ")),
+                        (false, false) if always > 0 => tr!("service-together-with-always", names = with.join(", "), count = always),
+                        (false, false) => tr!("service-together-with", names = with.join(", ")),
+                    },
                     meta: String::new(),
                 }
             })
@@ -623,14 +643,16 @@ fn PartnersDialog(onclose: EventHandler<()>) -> Element {
             Dialog {
                 open: true,
                 onclose: move |_| onclose.call(()),
-                title: tr("service-together-title"),
-                description: tr("service-together-dialog-help"),
+                title: if apart { tr("service-apart-title") } else { tr("service-together-title") },
+                description: if apart { tr("service-apart-dialog-help") } else { tr("service-together-dialog-help") },
                 actions: rsx! { ActionButton { action: Action::Cancel, label: tr("people-close"), onclick: move |_| onclose.call(()) } },
                 ItemList {
                     items,
                     on_select: move |i: usize| {
                         if let Some(id) = ids.get(i).copied() {
-                            chosen.set(state.directory().partners_of(id).into_iter().collect());
+                            let d = state.directory();
+                            chosen.set(linked(&d, id).into_iter().collect());
+                            always.set(d.always_with(id).into_iter().collect());
                             person.set(Some(id));
                         }
                     },
@@ -641,43 +663,74 @@ fn PartnersDialog(onclose: EventHandler<()>) -> Element {
     // Their family first (the usual partners), then everyone else.
     let family = dir.family_others(me);
     let mut others: Vec<&&Person> = witnesses.iter().filter(|p| p.id != me).collect();
-    others.sort_by_key(|p| !family.contains(&p.id));
+    if !apart {
+        others.sort_by_key(|p| !family.contains(&p.id));
+    }
     let rows: Vec<Row> = others
         .iter()
         .map(|p| {
             let row = Row::new(p.id.to_string(), p.display_name(&prefs));
-            if family.contains(&p.id) { row.with_subtitle(tr("service-together-family")) } else { row }
+            if family.contains(&p.id) && !apart { row.with_subtitle(tr("service-together-family")) } else { row }
         })
         .collect();
     let selected: BTreeSet<String> = chosen().iter().map(|p| p.to_string()).collect();
+    // Partners chosen, by name: each gets an "always" switch.
+    let mut partners: Vec<(u32, String)> = if apart { Vec::new() } else { chosen().iter().map(|p| (*p, name(*p))).collect() };
+    partners.sort_by_cached_key(|(_, n)| crate::people::fold(n));
     rsx! {
         Dialog {
             open: true,
             onclose: move |_| onclose.call(()),
-            title: tr!("service-together-partners-of", name = name(me)),
-            description: tr("service-together-partners-help"),
+            title: if apart { tr!("service-apart-of", name = name(me)) } else { tr!("service-together-partners-of", name = name(me)) },
+            description: if apart { tr("service-apart-people-help") } else { tr("service-together-partners-help") },
             actions: rsx! {
                 ActionButton { action: Action::Back, onclick: move |_| person.set(None) }
                 ActionButton {
                     action: Action::Save,
                     onclick: move |_| {
-                        state.update_directory(|d| d.set_partners(me, &chosen()));
+                        if apart {
+                            state.update_directory(|d| d.set_apart(me, &chosen()));
+                        } else {
+                            state.update_directory(|d| d.set_partners(me, &chosen(), &always()));
+                        }
                         toaster.success(tr("service-together-saved"));
                         person.set(None);
                     },
                 }
             },
-            PickList {
-                rows,
-                selected,
-                on_toggle: move |pid: String| {
-                    if let Ok(p) = pid.parse::<u32>() {
-                        let mut c = chosen.write();
-                        if !c.remove(&p) {
-                            c.insert(p);
+            Stack {
+                PickList {
+                    rows,
+                    selected,
+                    on_toggle: move |pid: String| {
+                        if let Ok(p) = pid.parse::<u32>() {
+                            let mut c = chosen.write();
+                            if !c.remove(&p) {
+                                c.insert(p);
+                            }
+                        }
+                    },
+                }
+                if !partners.is_empty() {
+                    Card { title: tr("service-together-always-title"), icon: Icon::Family,
+                        Text { tone: TextTone::Muted, {tr("service-together-always-help")} }
+                        for (p, n) in partners {
+                            Switch {
+                                key: "{p}",
+                                checked: always().contains(&p),
+                                label: tr!("service-together-always-with", name = n),
+                                onchange: move |on: bool| {
+                                    let mut a = always.write();
+                                    if on {
+                                        a.insert(p);
+                                    } else {
+                                        a.remove(&p);
+                                    }
+                                },
+                            }
                         }
                     }
-                },
+                }
             }
         }
     }
@@ -901,6 +954,16 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
         .collect();
     let status = existing.as_ref().map(|s| s.status());
     let no_supervisor = supervisors_on && !d.slots.is_empty() && !d.slots.iter().any(|s| s.role == Role::Supervisor && s.person.is_some());
+    // People kept apart who are in this shift together.
+    let in_shift: Vec<u32> = d.slots.iter().filter_map(|s| s.person).collect();
+    let apart: Vec<String> = dir
+        .apart_in(&in_shift)
+        .into_iter()
+        .map(|(a, b)| {
+            let n = |p: u32| dir.person(p).map(|p| p.display_name(&prefs)).unwrap_or_default();
+            format!("{} – {}", n(a), n(b))
+        })
+        .collect();
 
     let save = move |_| {
         let d = draft();
@@ -1034,6 +1097,11 @@ fn ShiftDialog(id: Option<u32>, month: Ym, onclose: EventHandler<()>) -> Element
                         {tr("service-no-shift-supervisor-help")}
                     }
                 }
+                if !apart.is_empty() {
+                    Alert { tone: Tone::Warning, title: tr("service-apart-warning"),
+                        {tr!("service-apart-warning-help", names = apart.join(", "))}
+                    }
+                }
             }
         }
         if let Some(i) = picking() {
@@ -1086,9 +1154,13 @@ fn PersonPicker(draft: ShiftDraft, shift: Option<u32>, index: usize, onpick: Eve
     let taken: BTreeSet<u32> = draft.slots.iter().enumerate().filter(|(i, _)| *i != index).filter_map(|(_, s)| s.person).collect();
     let tokens: Vec<String> = people::fold(&query()).split_whitespace().map(str::to_string).collect();
     let found = |p: &Person| {
-        let hay = people::fold(&format!("{} {}", p.first_name, p.last_name));
+        let hay = people::fold(&format!("{} {} {}", p.first_name, p.last_name, p.alias.as_deref().unwrap_or("")));
         tokens.iter().all(|t| hay.contains(t.as_str()))
     };
+    // Kept apart from someone already in the shift: a warning, and further down the list.
+    let apart: BTreeSet<u32> = taken.iter().flat_map(|t| dir.apart_from(*t)).collect();
+    // Partners of someone already in the shift who can come: suggested first.
+    let partners: BTreeSet<u32> = if dir.witnessing.together_on { taken.iter().flat_map(|t| dir.partners_of(*t)).filter(|p| !apart.contains(p)).collect() } else { BTreeSet::new() };
     let order = |f: Fit| match f {
         Fit::Available => 0,
         Fit::NotForThisSlot | Fit::BusyThatDay => 1,
@@ -1103,7 +1175,8 @@ fn PersonPicker(draft: ShiftDraft, shift: Option<u32>, index: usize, onpick: Eve
         .map(|p| (p, dir.shift_fit(p.id, slot.role, &draft.date, draft.preset, shift)))
         .filter(|(_, f)| fits_role(*f))
         .collect();
-    with.sort_by_cached_key(|(p, f)| (order(*f), people::fold(&p.display_name(&prefs))));
+    with.sort_by_cached_key(|(p, f)| (order(*f).max(if apart.contains(&p.id) { 1 } else { 0 }), people::fold(&p.display_name(&prefs))));
+    let (suggested, with): (Vec<_>, Vec<_>) = with.into_iter().partition(|(p, f)| *f == Fit::Available && partners.contains(&p.id));
     let privileged: BTreeSet<u32> = dir.witnesses().iter().map(|p| p.id).collect();
     let gender_ok = |p: &Person| match slot.role {
         Role::Man => p.gender == crate::people::Gender::Male,
@@ -1121,24 +1194,30 @@ fn PersonPicker(draft: ShiftDraft, shift: Option<u32>, index: usize, onpick: Eve
     others.sort_by_cached_key(|p| people::fold(&p.display_name(&prefs)));
     let row = |p: &Person, f: Fit| {
         let mut r = Row::new(p.id.to_string(), p.display_name(&prefs));
-        if let Some(t) = fit_tag(f) {
+        if apart.contains(&p.id) {
+            r = r.with_tag(Tag::new(tr("service-apart-tag"), Tone::Warning).with_icon(Icon::UserMinus));
+        } else if let Some(t) = fit_tag(f) {
             r = r.with_tag(t);
         }
         r
     };
-    let groups = vec![
+    let mut groups = Vec::new();
+    if !suggested.is_empty() {
+        groups.push(RowGroup { title: tr("service-together-suggested"), rows: suggested.iter().map(|(p, f)| row(p, *f)).collect() });
+    }
+    groups.extend([
         RowGroup { title: if slot.role == Role::Supervisor { tr("service-role-supervisors") } else { tr("common-public-witnessing") }, rows: with.iter().map(|(p, f)| row(p, *f)).collect() },
         RowGroup {
             title: tr("service-other-baptised"),
             rows: others
                 .iter()
                 .map(|p| {
-                    let f = if dir.is_away(p.id, &draft.date) { Fit::Away } else { Fit::NoPrivilege };
+                    let f = if dir.is_away_from_witnessing(p.id, &draft.date) { Fit::Away } else { Fit::NoPrivilege };
                     row(p, f).with_subtitle(p.publisher_type.label())
                 })
                 .collect(),
         },
-    ];
+    ]);
     rsx! {
         Dialog {
             open: true,

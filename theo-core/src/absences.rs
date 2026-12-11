@@ -20,6 +20,10 @@ pub struct Absence {
     /// The event that created this absence (M-12). It changes with the event, not on its own.
     #[serde(default)]
     pub event: Option<u32>,
+    /// Away only from public witnessing and field service meetings (the meetings and other
+    /// assignments still count on the person).
+    #[serde(default)]
+    pub witnessing_only: bool,
 }
 
 /// Where an absence is in time, compared with today.
@@ -81,14 +85,22 @@ impl Directory {
 
     /// Adds (`id` = None) or changes an absence. `person` None: the whole congregation.
     pub fn save_absence(&mut self, id: Option<u32>, person: Option<u32>, from: &str, to: &str, notes: &str) -> Result<u32, Vec<(&'static str, String)>> {
+        self.save_absence_kind(id, person, from, to, notes, None)
+    }
+
+    /// [`Directory::save_absence`], and whether it is only from witnessing (None: as it was; a
+    /// new absence counts for everything).
+    pub fn save_absence_kind(&mut self, id: Option<u32>, person: Option<u32>, from: &str, to: &str, notes: &str, witnessing_only: Option<bool>) -> Result<u32, Vec<(&'static str, String)>> {
         let e = self.absence_errors(person, from, to);
         if !e.is_empty() {
             return Err(e);
         }
         let notes = Some(notes.trim().to_string()).filter(|n| !n.is_empty());
         let new_id = id.unwrap_or_else(|| self.absences.iter().map(|a| a.id).max().unwrap_or(0) + 1);
-        let event = self.absences.iter().find(|x| x.id == new_id).and_then(|x| x.event);
-        let a = Absence { id: new_id, person, from: from.into(), to: to.into(), notes, event };
+        let before = self.absences.iter().find(|x| x.id == new_id);
+        let event = before.and_then(|x| x.event);
+        let witnessing_only = witnessing_only.unwrap_or_else(|| before.is_some_and(|x| x.witnessing_only));
+        let a = Absence { id: new_id, person, from: from.into(), to: to.into(), notes, event, witnessing_only };
         match self.absences.iter_mut().find(|x| x.id == new_id) {
             Some(slot) => *slot = a,
             None => self.absences.push(a),
@@ -101,7 +113,14 @@ impl Directory {
     }
 
     /// Is the person away on that day (their own absence or one of the whole congregation)?
+    /// Absences only from witnessing do not count here ([`Directory::is_away_from_witnessing`]).
     pub fn is_away(&self, person: u32, day: &str) -> bool {
+        self.all_absences().any(|a| !a.witnessing_only && a.covers(person) && a.from.as_str() <= day && day <= a.to.as_str())
+    }
+
+    /// Is the person away from public witnessing and field service meetings on that day (any
+    /// absence, also one only from witnessing)?
+    pub fn is_away_from_witnessing(&self, person: u32, day: &str) -> bool {
         self.all_absences().any(|a| a.covers(person) && a.from.as_str() <= day && day <= a.to.as_str())
     }
 
@@ -128,6 +147,11 @@ impl Directory {
     /// without reading the others' (person × 100 000 + their own count), so two people adding one
     /// at the same time never clash.
     pub fn save_own_absence(&mut self, person: u32, id: Option<u32>, from: &str, to: &str, notes: &str) -> Result<u32, Vec<(&'static str, String)>> {
+        self.save_own_absence_kind(person, id, from, to, notes, None)
+    }
+
+    /// [`Directory::save_own_absence`], and whether it is only from witnessing (None: as it was).
+    pub fn save_own_absence_kind(&mut self, person: u32, id: Option<u32>, from: &str, to: &str, notes: &str, witnessing_only: Option<bool>) -> Result<u32, Vec<(&'static str, String)>> {
         let e = self.absence_errors(Some(person), from, to);
         if !e.is_empty() {
             return Err(e);
@@ -138,7 +162,8 @@ impl Directory {
         let base = person.saturating_mul(100_000);
         let new_id = id.unwrap_or_else(|| self.own_absences.iter().filter(|a| a.person == Some(person)).map(|a| a.id).max().unwrap_or(base) + 1);
         let notes = Some(notes.trim().to_string()).filter(|n| !n.is_empty());
-        let a = Absence { id: new_id, person: Some(person), from: from.into(), to: to.into(), notes, event: None };
+        let witnessing_only = witnessing_only.unwrap_or_else(|| self.own_absences.iter().any(|x| x.id == new_id && x.witnessing_only));
+        let a = Absence { id: new_id, person: Some(person), from: from.into(), to: to.into(), notes, event: None, witnessing_only };
         match self.own_absences.iter_mut().find(|x| x.id == new_id) {
             Some(slot) => *slot = a,
             None => self.own_absences.push(a),
@@ -205,6 +230,13 @@ mod tests {
         // The whole congregation.
         assert!(d.save_absence(None, None, "2027-01-08", "2027-01-10", "Convention").is_ok());
         assert!(d.is_away(5, "2027-01-09") && d.is_away(3, "2027-01-10"));
+        // Only from witnessing: the other schedules still count on the person.
+        let w = d.save_absence_kind(None, Some(4), "2027-03-01", "2027-03-02", "", Some(true)).unwrap_or(0);
+        assert!(!d.is_away(4, "2027-03-01") && d.is_away_from_witnessing(4, "2027-03-01"));
+        assert!(d.is_away_from_witnessing(3, "2026-12-05"));
+        // Saving it again without saying keeps it so.
+        d.save_absence(Some(w), Some(4), "2027-03-01", "2027-03-03", "").ok();
+        assert!(d.absences.iter().any(|a| a.id == w && a.witnessing_only));
         let a = d.absences.iter().find(|a| a.id == id).cloned();
         assert!(a.is_some_and(|a| a.when("2026-11-18") == When::Upcoming));
     }

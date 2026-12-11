@@ -154,7 +154,7 @@ pub fn CleaningPage() -> Element {
 /// The cleaning times of whole months: date, time, schedule, who (a group with its members, or
 /// the people) and whether the time was changed or cancelled.
 fn cleaning_table(state: &crate::state::AppState, months: &[Ym]) -> crate::export::Table {
-    let prefs = state.preferences();
+    let prefs = state.report_preferences();
     let dir = state.directory();
     let (Some(first), Some(last)) = (months.first(), months.last()) else {
         return crate::export::Table { title: String::new(), subtitle: String::new(), columns: Vec::new(), widths: Vec::new(), rows: Vec::new() };

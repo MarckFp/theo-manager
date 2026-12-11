@@ -332,3 +332,6 @@ people-absence-by-congregation = Von der Versammlung eingetragen
 people-absence-own-tag = Selbst eingetragen
 people-absence-own-title = { $name } hat diese Abwesenheit eingetragen
 people-absence-own-help = Sie wurde unter Meine Abwesenheiten eingetragen und kann nur dort von dieser Person geändert werden.
+people-absence-witnessing-only = Nur öffentliches Zeugnisgeben und Treffpunkte für den Predigtdienst
+people-absence-witnessing-only-help = Die Person bekommt weiterhin Programmpunkte und andere Aufgaben. Nur Schichten im öffentlichen Zeugnisgeben und Treffpunkte für den Predigtdienst lassen sie aus.
+people-absence-witnessing-tag = Nur Predigtdienst

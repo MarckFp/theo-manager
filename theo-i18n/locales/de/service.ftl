@@ -599,3 +599,21 @@ service-together-family = Familie
 service-together-partners-of = Partner von { $name }
 service-together-partners-help = Sie werden zusammen eingeteilt, wenn beide können. Familienmitglieder stehen oben.
 service-together-saved = Partner gespeichert.
+service-apart-title = Nicht zusammen einteilen
+service-apart-help = Beim Füllen eines Monats kommen diese Personen nie in dieselbe Schicht. Wählst du sie von Hand, erscheint eine Warnung.
+service-apart-count = { $count ->
+    [one] 1 Paar
+   *[other] { $count } Paare
+}
+service-apart-dialog-help = Wähle eine Person, um festzulegen, mit wem sie nie eingeteilt wird.
+service-apart-from = Nicht mit { $names }
+service-apart-of = { $name } trennen
+service-apart-people-help = Sie kommen nie in dieselbe Schicht. Wer hier gewählt wird, ist kein Partner mehr.
+service-apart-tag = Nicht zusammen
+service-apart-warning = Personen, die nicht zusammen sein sollen
+service-apart-warning-help = Diese Personen werden nicht zusammen eingeteilt: { $names }.
+service-together-always-title = Immer zusammen
+service-together-always-help = An: Wenn beide können, kommen beim Füllen eines Monats beide in die Schicht oder keiner. Aus: zusammen, wenn möglich.
+service-together-always-with = Immer mit { $name }
+service-together-suggested = Partner von jemandem in dieser Schicht
+service-together-with-always = Mit { $names } · { $count } immer

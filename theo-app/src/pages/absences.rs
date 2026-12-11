@@ -149,6 +149,9 @@ pub fn AbsencesPage() -> Element {
                             if a.event.is_some() {
                                 tags.push(Tag::new(tr("people-absence-event-tag"), Tone::Info).with_icon(Icon::Calendar));
                             }
+                            if a.witnessing_only {
+                                tags.push(Tag::new(tr("people-absence-witnessing-tag"), Tone::Info).with_icon(Icon::PublicWitnessing));
+                            }
                             if own {
                                 tags.push(Tag::new(tr("people-absence-own-tag"), Tone::Info).with_icon(Icon::User));
                             }
@@ -282,6 +285,7 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
     let mut from = use_signal(|| existing.as_ref().map(|a| a.from.clone()).unwrap_or_else(|| today.clone()));
     let mut to = use_signal(|| existing.as_ref().map(|a| a.to.clone()).unwrap_or_else(|| today.clone()));
     let mut notes = use_signal(|| existing.as_ref().and_then(|a| a.notes.clone()).unwrap_or_default());
+    let mut witnessing_only = use_signal(|| existing.as_ref().is_some_and(|a| a.witnessing_only));
     let mut errors = use_signal(Vec::<(&'static str, String)>::new);
     // Adding: the step that asks whether other family members are away too.
     let mut family_step = use_signal(|| false);
@@ -327,12 +331,12 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
             return;
         }
         let extra: Vec<u32> = if with_family { with().iter().filter_map(|s| s.parse().ok()).collect() } else { Vec::new() };
-        let (f, t, n) = (from(), to(), notes());
+        let (f, t, n, w) = (from(), to(), notes(), Some(witnessing_only()));
         let result = state.update_directory(|d| {
-            let r = d.save_absence(id, target, &f, &t, &n);
+            let r = d.save_absence_kind(id, target, &f, &t, &n, w);
             if r.is_ok() {
                 for m in &extra {
-                    let _ = d.save_absence(None, Some(*m), &f, &t, &n);
+                    let _ = d.save_absence_kind(None, Some(*m), &f, &t, &n, w);
                 }
             }
             r
@@ -410,6 +414,12 @@ fn AbsenceDialog(id: Option<u32>, onclose: EventHandler<()>) -> Element {
                     }
                     Field { label: tr("common-notes"), help: tr("people-absence-notes-help"),
                         TextArea { value: notes(), rows: 3, oninput: move |v| notes.set(v) }
+                    }
+                    Switch {
+                        checked: witnessing_only(),
+                        onchange: move |v| witnessing_only.set(v),
+                        label: tr("people-absence-witnessing-only"),
+                        description: tr("people-absence-witnessing-only-help"),
                     }
                 }
             }

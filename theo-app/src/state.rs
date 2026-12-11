@@ -49,9 +49,27 @@ const LOG_LINES: usize = 1000;
 /// Why the last save failed, until a save works again: every page shows it (`AppLayout`).
 pub static SAVE_ERROR: GlobalSignal<Option<String>> = Signal::global(|| None);
 
+thread_local! {
+    /// Saves tried again since the last one that went through ([`AppState::save_again_later`]).
+    static SAVE_RETRIES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// A save is already planned to run again.
+    static SAVE_RETRY_WAITING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// A change this account may not make was undone (members of a Cloud congregation): shown on
 /// every page until the next page change (`AppLayout`).
 pub static DENIED: GlobalSignal<Option<String>> = Signal::global(|| None);
+
+/// Waits until the store has no save running, so a file write never runs at the same time as
+/// one (some servers lose an update of the change number then).
+async fn wait_for_saves(store: &Store) {
+    for _ in 0..600 {
+        if !store.busy() {
+            return;
+        }
+        theo_ui::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
 
 /// The demo's announcement files: in memory only (the demo has no store).
 static DEMO_FILES: GlobalSignal<BTreeMap<String, Vec<u8>>> = Signal::global(BTreeMap::new);
@@ -434,6 +452,11 @@ impl AppState {
     pub fn sign_out(&mut self) {
         self.impersonating.set(None);
         self.forget_session();
+        // What was not saved is given up on purpose: no more "Leave site?" question.
+        crate::platform::warn_before_leaving(false);
+        if SAVE_ERROR.peek().is_some() {
+            *SAVE_ERROR.write() = None;
+        }
         crate::platform::device_set(ACCOUNT_KEY, None);
         self.unlocked.set(None);
         self.session.set(None);
@@ -1371,7 +1394,10 @@ impl AppState {
             return Err(tr("meetings-announcement-file-too-big"));
         }
         match self.open_store() {
-            Some(store) => store.put_file(&bytes).await.map_err(|e| e.to_string()),
+            Some(store) => {
+                wait_for_saves(&store).await;
+                store.put_file(&bytes).await.map_err(|e| e.to_string())
+            }
             None => {
                 let id = format!("demo-{}", DEMO_FILES.peek().len() + 1);
                 DEMO_FILES.write().insert(id.clone(), bytes);
@@ -1393,6 +1419,9 @@ impl AppState {
         match self.open_store() {
             Some(store) => {
                 spawn(async move {
+                    // After the save of the change that dropped the file (started just before).
+                    theo_ui::sleep(std::time::Duration::from_millis(50)).await;
+                    wait_for_saves(&store).await;
                     if let Err(e) = store.delete_file(&id).await {
                         dioxus::logger::tracing::warn!("file not deleted: {e}");
                     }
@@ -1869,6 +1898,11 @@ impl AppState {
     pub fn lock(&mut self) {
         self.impersonating.set(None);
         self.forget_session();
+        // What was not saved is given up on purpose: no more "Leave site?" question.
+        crate::platform::warn_before_leaving(false);
+        if SAVE_ERROR.peek().is_some() {
+            *SAVE_ERROR.write() = None;
+        }
         let current = self.unlocked.read().clone();
         // A stored congregation forgets its keys and its data (R-310); the demo stays in memory.
         if let Some(id) = current.as_ref().filter(|id| self.is_stored(id)) {
@@ -1891,6 +1925,11 @@ impl AppState {
             Some(a) => base.with(&a.overrides),
             None => base,
         }
+    }
+
+    /// The preferences of exports (PDF, Word, CSV): names follow the congregation's alias choice.
+    pub fn report_preferences(&self) -> Preferences {
+        self.preferences().for_report()
     }
 
     pub fn update_overrides(&mut self, f: impl FnOnce(&mut Overrides)) {
@@ -2048,17 +2087,51 @@ impl AppState {
         let details = details_value(&c);
         // Not `spawn`: that task would end with the page that made the change (for example a
         // form that closes after saving), possibly half-way through the write.
+        let state = *self;
+        crate::platform::warn_before_leaving(true);
         dioxus::core::spawn_forever(async move {
             match store.save(details, &dir).await {
                 Ok(_) => {
+                    SAVE_RETRIES.with(|r| r.set(0));
                     if SAVE_ERROR.peek().is_some() {
                         *SAVE_ERROR.write() = None;
+                    }
+                    if !store.busy() {
+                        crate::platform::warn_before_leaving(false);
                     }
                 }
                 Err(e) => {
                     dioxus::logger::tracing::error!("saving the congregation failed: {e}");
                     *SAVE_ERROR.write() = Some(e.to_string());
+                    if e.may_pass() {
+                        state.save_again_later(id);
+                    } else {
+                        crate::platform::warn_before_leaving(false);
+                    }
                 }
+            }
+        });
+    }
+
+    /// After a save that failed in a way that may pass (no connection, a busy server): saves
+    /// again by itself, sooner first (10 s, 20 s, 40 s, then every minute), while the same
+    /// congregation is open. The changes stay on screen meanwhile, and leaving the page asks
+    /// first (D-100).
+    fn save_again_later(&self, congregation: String) {
+        if SAVE_RETRY_WAITING.with(|w| w.replace(true)) {
+            return;
+        }
+        let tries = SAVE_RETRIES.with(|r| {
+            r.set(r.get().saturating_add(1));
+            r.get()
+        });
+        let wait = (5u64 << tries.min(4)).min(60);
+        let state = *self;
+        dioxus::core::spawn_forever(async move {
+            theo_ui::sleep(std::time::Duration::from_secs(wait)).await;
+            SAVE_RETRY_WAITING.with(|w| w.set(false));
+            if SAVE_ERROR.peek().is_some() && state.unlocked.peek().as_deref() == Some(congregation.as_str()) {
+                state.persist();
             }
         });
     }

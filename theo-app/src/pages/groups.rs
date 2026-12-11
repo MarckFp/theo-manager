@@ -117,7 +117,7 @@ pub fn GroupList() -> Element {
 
     // The export always has every group, whatever the search (decided 2026-11-17).
     let on_export = {
-        let (dir, prefs, congregation) = (dir.clone(), prefs.clone(), congregation.clone());
+        let (dir, prefs, congregation) = (dir.clone(), state.report_preferences(), congregation.clone());
         let every: Vec<u32> = all.iter().map(|g| g.id).collect();
         move |id: String| {
             let Some(format) = Format::parse(&id) else { return };

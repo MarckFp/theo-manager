@@ -620,3 +620,21 @@ service-together-family = Familia
 service-together-partners-of = Parejas de { $name }
 service-together-partners-help = Se asignan juntos cuando ambos pueden. Los familiares aparecen primero.
 service-together-saved = Parejas guardadas.
+service-apart-title = No asignar juntos
+service-apart-help = Al rellenar un mes, estas personas nunca van al mismo turno. Si las eliges a mano, aparece un aviso.
+service-apart-count = { $count ->
+    [one] 1 pareja
+   *[other] { $count } parejas
+}
+service-apart-dialog-help = Elige a alguien para indicar con quién no se le asigna nunca.
+service-apart-from = No con { $names }
+service-apart-of = Separar a { $name }
+service-apart-people-help = Nunca van al mismo turno. Quien elijas aquí deja de ser su pareja.
+service-apart-tag = No juntos
+service-apart-warning = Personas que no deben ir juntas
+service-apart-warning-help = Estas personas no se asignan juntas: { $names }.
+service-together-always-title = Siempre juntos
+service-together-always-help = Activado: si ambos pueden, al rellenar un mes van los dos al turno o ninguno. Desactivado: juntos cuando sea posible.
+service-together-always-with = Siempre con { $name }
+service-together-suggested = Parejas de alguien de este turno
+service-together-with-always = Con { $names } · { $count } siempre
