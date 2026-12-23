@@ -386,6 +386,29 @@ pub async fn render_tiles(tiles: &[(String, f64, f64)], width: u32, height: u32)
 }
 
 /// A `data:` URL of a file, to show a photo in the page.
+/// Can this device hand a file to another app (the system's share sheet: Android, iOS, and the
+/// browsers on Windows and macOS that have one)? Asked of the page, so the same everywhere.
+pub async fn can_share_files() -> bool {
+    let ask = document::eval(
+        r#"try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.pdf", { type: "application/pdf" })] })); } catch (e) { return false; }"#,
+    );
+    ask.join::<bool>().await.unwrap_or(false)
+}
+
+/// Opens the system's share sheet with the file. Call it straight from a tap: the share sheet
+/// opens only during one. A share the user closed is not an error.
+pub fn share_file(name: &str, mime: &str, bytes: &[u8]) {
+    let b64 = crate::territory_card::base64_encode(bytes);
+    let name = serde_json::to_string(name).unwrap_or_else(|_| "\"file\"".into());
+    let mime = serde_json::to_string(mime).unwrap_or_else(|_| "\"application/octet-stream\"".into());
+    let _ = document::eval(&format!(
+        r#"try {{
+            const bin = Uint8Array.from(atob("{b64}"), c => c.charCodeAt(0));
+            navigator.share({{ files: [new File([bin], {name}, {{ type: {mime} }})] }}).catch(() => {{}});
+        }} catch (e) {{}}"#
+    ));
+}
+
 pub fn data_url(mime: &str, bytes: &[u8]) -> String {
     format!("data:{mime};base64,{}", crate::territory_card::base64_encode(bytes))
 }

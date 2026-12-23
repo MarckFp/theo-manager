@@ -564,6 +564,7 @@ meetings-announcement-deleted = Anuncio borrado
 meetings-announcement-delete-title = ¿Borrar este anuncio?
 meetings-announcement-delete-message = Se borra para todos, junto con su archivo.
 meetings-announcement-download = Descargar
+meetings-announcement-share = Compartir
 meetings-announcement-no-pdf-viewer = Este PDF no se puede mostrar aquí (puede estar dañado o protegido con contraseña). Descárgalo para abrirlo.
 meetings-congregations-search = Buscar por nombre, número, coordinador o dirección
 meetings-congregations-none-found = Ninguna congregación coincide con la búsqueda.

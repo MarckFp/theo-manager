@@ -259,6 +259,15 @@ fn FileViewer(file: FileRef, onclose: EventHandler<()>) -> Element {
         }
     };
     let ready = bytes.read().is_some();
+    // Share (the system's share sheet) where the device has one.
+    let shareable = use_resource(crate::platform::can_share_files);
+    let can_share = shareable.read().unwrap_or(false);
+    let f = file.clone();
+    let share = move |_| {
+        if let Some(b) = &*bytes.peek() {
+            crate::platform::share_file(&f.name, &f.mime, b);
+        }
+    };
     let detail = if pdf && total() > 0 { format!("{} · {}", size_text(file.size), tr!("meetings-announcement-pages", count = total())) } else { size_text(file.size) };
     rsx! {
         Viewer {
@@ -266,6 +275,9 @@ fn FileViewer(file: FileRef, onclose: EventHandler<()>) -> Element {
             detail,
             onclose: move |_| onclose.call(()),
             actions: rsx! {
+                if can_share {
+                    Button { icon: Icon::Share, variant: ButtonVariant::Ghost, size: ButtonSize::Sm, compact: true, disabled: !ready, onclick: share, {tr("meetings-announcement-share")} }
+                }
                 Button { icon: Icon::Download, variant: ButtonVariant::Primary, size: ButtonSize::Sm, compact: true, disabled: !ready, onclick: download, {tr("meetings-announcement-download")} }
             },
             match status() {

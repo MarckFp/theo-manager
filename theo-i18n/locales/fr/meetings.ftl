@@ -564,6 +564,7 @@ meetings-announcement-deleted = Annonce supprimée
 meetings-announcement-delete-title = Supprimer cette annonce ?
 meetings-announcement-delete-message = Elle est supprimée pour tout le monde, avec son fichier.
 meetings-announcement-download = Télécharger
+meetings-announcement-share = Partager
 meetings-announcement-no-pdf-viewer = Ce PDF ne peut pas être affiché ici (il est peut-être endommagé ou protégé par un mot de passe). Téléchargez-le pour l’ouvrir.
 meetings-congregations-search = Rechercher par nom, numéro, coordinateur ou adresse
 meetings-congregations-none-found = Aucune assemblée ne correspond à la recherche.

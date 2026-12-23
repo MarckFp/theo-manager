@@ -28,6 +28,7 @@ mod layout;
 mod map;
 mod media;
 mod menu;
+mod native;
 mod overlay;
 mod page;
 mod period;
@@ -54,6 +55,7 @@ pub use icon::{Icon, IconSize, IconView};
 pub use illustration::{Illustration, IllustrationKind};
 pub use landing::{CompareCard, FeatureCard, Hero, PublicLayout, Section, StepCard};
 pub use layout::{Align, Cluster, Container, Divider, Gap, Grid, Grow, Justify, Spacer, Split, Stack, StickyBar};
+pub use native::{haptic, BackCloses};
 pub use media::{FileLink, PageStack, Photo, Viewer, ViewerMessage, ZoomImage};
 pub use map::{fit_camera, project, tile_grid, to_pixels, unproject, GeoPoint, MapCamera, MapShape, MapSize, MapTone, MapView, ShapeKind, TileSource};
 pub use menu::{
@@ -178,11 +180,13 @@ pub fn ThemeRoot(
         Theme::Light => light,
         Theme::Dark => dark,
     };
+    let theme_now = data_theme.clone();
     rsx! {
         document::Stylesheet { href: STYLESHEET }
         document::Meta { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" }
         document::Meta { name: "color-scheme", content: "light dark" }
-        div { "data-theme": data_theme, class: "min-h-dvh bg-base-100 font-sans text-base-content",
+        div { "data-theme": data_theme, "data-theme-root": "true", class: "min-h-dvh bg-base-100 font-sans text-base-content",
+            native::ThemeColor { theme: theme_now }
             {children}
             feedback::ToastHost {}
         }

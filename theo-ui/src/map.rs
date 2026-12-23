@@ -853,6 +853,10 @@ pub fn MapView(
                     box_size.set((s.width, s.height));
                 }
             },
+            // Full screen: *back* (button, gesture) leaves full screen first.
+            if full() {
+                crate::native::BackCloses { onclose: move |_| full.set(false) }
+            }
             // Keys must be unique: zoomed out, the world repeats side by side and the same tile is
             // shown more than once (a duplicate key makes Dioxus fail with "invalid key"). The
             // copy number keeps a tile's key while the map moves.

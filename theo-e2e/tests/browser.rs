@@ -1490,6 +1490,58 @@ fn an_announcement_pdf_shows_its_pages() -> Result<(), String> {
         .map_err(|e| format!("the viewer does not show the page: {e}"))?;
     b.eval("document.querySelector('[role=dialog] button[aria-label=\"Close\"]').click(); true")?;
     b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("the viewer does not close: {e}"))?;
+    // Closed with Close: its step in the history is gone again.
+    b.wait("!(history.state && history.state.theoLayer)", 5).map_err(|e| format!("closing the viewer left a history step: {e}"))?;
+    // *Back* (Android's back, a mouse's back button) closes the viewer and stays on the page.
+    b.eval("document.querySelector('main button[title=\"rota.pdf\"]').click(); true")?;
+    b.wait("!!document.querySelector('[role=dialog][aria-label=\"rota.pdf\"]') && !!(history.state && history.state.theoLayer)", 15)?;
+    b.eval("history.back(); true")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("back does not close the viewer: {e}"))?;
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    b.wait("location.pathname.endsWith('/meetings/announcements') && document.querySelector('main').innerText.includes('Cleaning rota')", 5)
+        .map_err(|e| format!("back left the page: {e}"))?;
+    if !b.errors.is_empty() {
+        return Err(format!("JavaScript errors: {:?}", b.errors));
+    }
+    Ok(())
+}
+
+/// Sheets on a phone behave like the system's: *back* closes them (not the page under them), a
+/// form pulled down by its title springs back (what was typed stays), and Cancel leaves no step in
+/// the history.
+#[test]
+fn back_closes_a_sheet_and_a_form_springs_back() -> Result<(), String> {
+    let Some(url) = site() else { return Ok(()) };
+    let url = url?;
+    let mut b = Browser::launch("en-US")?;
+    open_demo(&mut b, &url)?;
+    b.size_phone(390, 844)?;
+    b.call("Emulation.setTouchEmulationEnabled", serde_json::json!({ "enabled": true, "maxTouchPoints": 5 }))?;
+    b.go("/app/me/absences")?;
+    b.wait("[...document.querySelectorAll('button')].some(e => e.innerText.trim() === 'Add absence')", 10)?;
+    b.click("Add absence")?;
+    b.wait("!!document.querySelector('[role=dialog] h2') && !!(history.state && history.state.theoLayer)", 10)?;
+    // Pull the form down by its title, 200 px.
+    let at = b.eval("(() => { const r = document.querySelector('[role=dialog] h2').getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()")?;
+    let (x, y) = (at[0].as_f64().unwrap_or(0.0), at[1].as_f64().unwrap_or(0.0));
+    b.call("Input.dispatchTouchEvent", serde_json::json!({ "type": "touchStart", "touchPoints": [{ "x": x, "y": y }] }))?;
+    for step in 1..=10 {
+        b.call("Input.dispatchTouchEvent", serde_json::json!({ "type": "touchMove", "touchPoints": [{ "x": x, "y": y + 20.0 * step as f64 }] }))?;
+    }
+    b.call("Input.dispatchTouchEvent", serde_json::json!({ "type": "touchEnd", "touchPoints": [] }))?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    b.wait("!!document.querySelector('[role=dialog] h2')", 2).map_err(|e| format!("a pulled form closed: {e}"))?;
+    // Back closes the form and stays on My absences.
+    b.eval("history.back(); true")?;
+    b.wait("!document.querySelector('[role=dialog]')", 10).map_err(|e| format!("back does not close the sheet: {e}"))?;
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    b.wait("location.pathname.endsWith('/me/absences')", 5).map_err(|e| format!("back left the page: {e}"))?;
+    // Cancel: no step is left behind.
+    b.click("Add absence")?;
+    b.wait("!!document.querySelector('[role=dialog] h2')", 10)?;
+    b.eval("[...document.querySelectorAll('[role=dialog] button')].find(e => e.innerText.trim() === 'Cancel').click(); true")?;
+    b.wait("!document.querySelector('[role=dialog]') && !(history.state && history.state.theoLayer)", 10)
+        .map_err(|e| format!("Cancel left a history step: {e}"))?;
     if !b.errors.is_empty() {
         return Err(format!("JavaScript errors: {:?}", b.errors));
     }

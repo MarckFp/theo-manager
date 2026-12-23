@@ -565,6 +565,7 @@ meetings-announcement-deleted = Announcement deleted
 meetings-announcement-delete-title = Delete this announcement?
 meetings-announcement-delete-message = It is deleted for everyone, with its file.
 meetings-announcement-download = Download
+meetings-announcement-share = Share
 meetings-announcement-no-pdf-viewer = This PDF cannot be shown here (it may be damaged or locked with a password). Download it to open it.
 meetings-congregations-search = Search by name, number, coordinator or address
 meetings-congregations-none-found = No congregation matches the search.

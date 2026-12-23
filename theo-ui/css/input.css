@@ -168,6 +168,25 @@
      4 and 2 columns at a width near 1000 px, for example while a widget is moved. */
   html { scrollbar-gutter: stable; }
   body { @apply bg-base-100 text-base-content antialiased; }
+
+  /* Like an app of the device (Android, iOS, Windows, macOS), not a web page: */
+  /* no grey flash on a tap (Android, iOS) and no wait for a double-tap zoom; */
+  html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  /* buttons, links, menus and the dock are not selected as text, and a long press on them shows
+     no callout (iOS); what is written on the pages stays selectable; */
+  button, a, [role="button"], [role="menuitem"], [role="tab"], label, nav, summary {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* on touch screens, fields have at least 16 px text: iOS zooms into smaller ones; */
+  @media (pointer: coarse) {
+    input, select, textarea { font-size: max(16px, 1em); }
+  }
+  /* the installed app does not bounce or reload when pulled past the top (the app updates live). */
+  @media (display-mode: standalone) {
+    html, body { overscroll-behavior-y: none; }
+  }
 }
 
 /* ---------- Scroll lock ----------

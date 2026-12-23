@@ -392,6 +392,8 @@ pub fn Dashboard(
                                                 e.prevent_default();
                                                 let p = e.client_coordinates();
                                                 gesture.set(Some(Gesture::Move { from: i, start: (p.x, p.y), cur: (p.x, p.y) }));
+                                                // Picked up: a tick, where the device has one.
+                                                crate::native::haptic();
                                                 target.set(Some(i));
                                                 drop_cell.set(None);
                                                 let width = *grid_width.peek();

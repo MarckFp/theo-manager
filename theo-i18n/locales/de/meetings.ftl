@@ -564,6 +564,7 @@ meetings-announcement-deleted = Bekanntmachung gelöscht
 meetings-announcement-delete-title = Diese Bekanntmachung löschen?
 meetings-announcement-delete-message = Sie wird für alle gelöscht, mit ihrer Datei.
 meetings-announcement-download = Herunterladen
+meetings-announcement-share = Teilen
 meetings-announcement-no-pdf-viewer = Dieses PDF kann hier nicht angezeigt werden (es ist vielleicht beschädigt oder mit einem Passwort geschützt). Lade es herunter, um es zu öffnen.
 meetings-congregations-search = Nach Name, Nummer, Koordinator oder Adresse suchen
 meetings-congregations-none-found = Keine Versammlung passt zur Suche.

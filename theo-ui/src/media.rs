@@ -96,6 +96,8 @@ pub fn Viewer(
                     onclose.call(())
                 }
             },
+            // *Back* (button, gesture) closes it, like Close.
+            crate::native::BackCloses { onclose }
             div { class: "flex shrink-0 items-center gap-2 border-b border-white/10 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]",
                 button {
                     r#type: "button",

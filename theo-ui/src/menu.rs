@@ -49,6 +49,8 @@ pub fn Popover(
             },
             {trigger}
             if open {
+                // *Back* (button, gesture) closes the menu first.
+                crate::native::BackCloses { onclose }
                 div { class: "fixed inset-0 z-40", onclick: move |_| onclose.call(()) }
                 div { class: "absolute z-50 {pos} origin-top animate-fade-in rounded-box border border-base-300 bg-base-100 p-1.5 shadow-xl shadow-base-content/10",
                     {children}
